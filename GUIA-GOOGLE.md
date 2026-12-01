@@ -60,6 +60,17 @@ En cada dispositivo (móvil, tablet, ordenador) solo tienes que pulsar **Conecta
 - **Widget de agenda**: el de Google Calendar o el del Calendario de Samsung muestran tus eventos y tus bloques de trabajo.
 - **Widget de tareas**: instala **Google Tasks** y añade su widget con la lista **Centralita**. Si marcas una tarea como hecha en el widget, se marca también en la app.
 
+## 8. Ver cuándo está libre tu novia
+
+Para que la Centralita pueda buscar huecos libres de los dos, ella tiene que dejarte ver su disponibilidad (solo si está libre u ocupada, sin detalles):
+
+1. Ella abre <https://calendar.google.com> en el ordenador.
+2. A la izquierda, en su calendario principal → ⋮ → **Configuración y uso compartido**.
+3. **Compartir con determinadas personas** → **Añadir personas** → tu Gmail → permiso **Ver solo si está libre u ocupado (ocultar detalles)** → **Enviar**.
+4. Tú, en la Centralita: **Ajustes → Los dos** → escribe su Gmail, elige vuestro calendario compartido → **Guardar** → **Comprobar su disponibilidad**.
+
+A partir de ahí, en la Agenda pulsa **Hueco juntos**: te propone ratos en los que estáis libres los dos y, al tocar uno, crea el plan en vuestro calendario compartido.
+
 ## Problemas frecuentes
 
 - **«Error 400: redirect_uri_mismatch»**: la URI del paso 4.4 no coincide exactamente con la que muestra la app. Cópiala con el botón y revisa la mayúscula y la barra final.

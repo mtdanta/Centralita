@@ -2,7 +2,7 @@
 
 Tu centralita personal: agenda, tareas, correo, fechas importantes, proyectos y notas en un solo sitio. App web instalable (PWA) que funciona sin conexión en móvil, tablet y ordenador.
 
-**Abrir:** https://mtdanta.github.io/Centralita/ · **Conectar Google:** [GUIA-GOOGLE.md](GUIA-GOOGLE.md)
+**Abrir:** https://mtdanta.github.io/Centralita/ · **Conectar Google:** [GUIA-GOOGLE.md](GUIA-GOOGLE.md) · **Conectar Outlook:** [GUIA-MICROSOFT.md](GUIA-MICROSOFT.md)
 
 ## Etapas
 
@@ -23,10 +23,13 @@ Tu centralita personal: agenda, tareas, correo, fechas importantes, proyectos y 
 - Paleta de comandos (Ctrl + K): buscar y hacer cosas sin soltar el teclado.
 - Sección Web rediseñada, con iconos de cada página y modo organizar.
 
-### Etapa 3 · Outlook y pareja
-- Outlook personal (correo, calendario y To Do) y, si la US lo permite, el de la Universidad.
-- Huecos libres en común con tu novia para proponer planes.
-- Fechas de los dos (aniversarios, viajes) destacadas.
+### ✅ Etapa 3 · Outlook y pareja
+- Varias cuentas de Microsoft (personal y, si la US lo permite, la de la Universidad): calendarios, correo e importación de To Do.
+- Correo unificado (Gmail + Outlook) con filtro por cuenta, y agenda con todos los calendarios.
+- Panel «Los dos»: vuestros próximos planes y fechas.
+- Buscar huecos libres de los dos (con su disponibilidad de Google) y crear el plan en vuestro calendario compartido.
+- Fechas de los dos, que pueden añadirse también al calendario compartido.
+- Fórmulas LaTeX en títulos de tareas y subtareas; subtareas desplegables y marcables desde la lista.
 
 ### Etapa 4 · Que te organice casi solo
 - Planificación del día en 2 minutos y revisión semanal guiada.

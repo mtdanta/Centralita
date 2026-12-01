@@ -42,6 +42,11 @@
     close();
     return html.replace(/\u0000(\d+)\u0000/g, (m, k) => `<span class="md-math">${esc(math[+k])}</span>`);
   }
+  /** Una sola línea: negrita, cursiva, código y fórmulas (para títulos) */
+  function renderInline(text) {
+    const { src, math } = protectMath(String(text || ''));
+    return inline(esc(src)).replace(/<a [^>]*>([^<]*)<\/a>/g, '$1').replace(/\u0000(\d+)\u0000/g, (m, k) => `<span class="md-math">${esc(math[+k])}</span>`);
+  }
   const hasMath = t => /\$[^$\s]/.test(String(t || ''));
 
   // Carga KaTeX solo cuando hace falta
@@ -66,5 +71,5 @@
       try { k.render(tex, sp, { displayMode: display, throwOnError: false }); sp.dataset.done = '1'; } catch (e) { /* deja el texto */ }
     }
   }
-  g.CentralitaMD = { render, typeset, hasMath };
+  g.CentralitaMD = { render, inline: renderInline, typeset, hasMath };
 })(window);

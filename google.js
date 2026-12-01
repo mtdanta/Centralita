@@ -91,7 +91,7 @@
       date: allDay ? sd : localDate(e.start.dateTime), endDate: allDay ? ed : localDate(e.end.dateTime || e.start.dateTime),
       start: allDay ? '' : hm(e.start.dateTime), end: allDay ? '' : hm(e.end.dateTime), place: e.location || '', notes: e.description || '',
       color: cal.color, recurring: !!e.recurringEventId, link: e.htmlLink || '',
-      taskId: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.centralitaTask) || null
+      src: 'g', taskId: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.centralitaTask) || null
     };
   }
   const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -106,6 +106,7 @@
       b.end = { dateTime: `${ev.date}T${ev.end || ev.start}:00`, timeZone: tz() };
     }
     if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',')];
+    if (ev.yearly) b.recurrence = ['RRULE:FREQ=YEARLY'];
     if (ev.taskId) b.extendedProperties = { private: { centralitaTask: ev.taskId } };
     return b;
   }
@@ -167,5 +168,11 @@
     modify: (id, add, remove) => api(`gmail/v1/users/me/messages/${id}/modify`, { method: 'POST', body: J({ addLabelIds: add || [], removeLabelIds: remove || [] }) })
   };
 
-  g.CentralitaGoogle = { signIn, signOut, handleRedirect, valid, has, api, drive, cal, tasks, gmail, redirectUri, token: () => tok };
+  /* ---- Disponibilidad (libre/ocupado) ---- */
+  async function freeBusy(ids, fromDs, toDs) {
+    const r = await api('calendar/v3/freeBusy', { method: 'POST', body: J({ timeMin: new Date(fromDs + 'T00:00:00').toISOString(), timeMax: new Date(toDs + 'T23:59:59').toISOString(), timeZone: tz(), items: ids.map(id => ({ id })) }) });
+    return r.calendars || {};
+  }
+
+  g.CentralitaGoogle = { freeBusy, signIn, signOut, handleRedirect, valid, has, api, drive, cal, tasks, gmail, redirectUri, token: () => tok };
 })(window);

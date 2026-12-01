@@ -36,13 +36,16 @@
     projects = projects || [];
     const base = mk(now.getFullYear(), now.getMonth(), now.getDate());
     let s = ' ' + String(input || '').replace(/\s+/g, ' ').trim() + ' ';
+    const maths = [];
+    s = s.replace(/\$\$[^$]+\$\$|\$[^$]+\$/g, m => { maths.push(m); return ' \u0001' + (maths.length - 1) + '\u0001 '; });
+    const unmath = t => t.replace(/\s?\u0001(\d+)\u0001\s?/g, (m, k, off, str) => (off > 0 && str[off - 1] !== ' ' ? ' ' : '') + maths[+k] + ' ').replace(/\s+/g, ' ').trim();
     const out = { kind: null, title: '', date: null, time: null, end: null, minutes: null, prio: 0, project: null, projectName: null, yearly: false };
     const cut = re => { const m = s.match(re); if (m) s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length); return m; };
     let m;
 
     m = cut(/^\s*(tarea|evento|nota|idea|fecha)\s*:\s*/i);
     if (m) out.kind = { tarea: 'task', evento: 'event', nota: 'note', idea: 'note', fecha: 'date' }[m[1].toLowerCase()];
-    if (out.kind === 'note') { out.title = s.trim(); return out; }
+    if (out.kind === 'note') { out.title = unmath(s); return out; }
 
     if (cut(/\s!{1,3}(?=\s)/) || cut(/\s(urgente)(?=\s)/i)) out.prio = 2;
     else if (cut(/\s(importante)(?=\s)/i)) out.prio = 1;
@@ -130,7 +133,7 @@
     if (out.kind === 'date' && !out.date) out.date = ds(base);
 
     // Título
-    let t = s.replace(/\s+/g, ' ').trim()
+    let t = unmath(s)
       .replace(/^(el|la|a|para|de)\s+/i, '')
       .replace(/\s+(el|la|a|para|de|del|y|en|que)$/i, '')
       .replace(/\s+(el|la|a|para|de|del|y|en|que)$/i, '')

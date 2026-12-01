@@ -305,3 +305,26 @@ a.btn{text-decoration:none;color:inherit}
 a.btn.pri{color:#fff}
 .srow a{color:inherit;text-decoration:none;font-weight:500}
 .srow a:hover{color:var(--accent)}
+
+/* ---- Etapa 3 ---- */
+.subbtn{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 9px;border-radius:99px;border:1px solid var(--line);background:var(--soft);color:var(--mute);font-size:12px;font-weight:600;flex:none}
+.subbtn.open{background:var(--accent);border-color:var(--accent);color:#fff}
+.subwrap{list-style:none;padding:0 0 10px 32px;border-bottom:1px solid var(--line)}
+.sublist{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:2px}
+.sublist li{display:flex;align-items:center;gap:8px;min-height:36px}
+.sublist label{flex:1;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px}
+.sublist input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.sublist .mini{width:30px;height:30px;opacity:.6}
+.sublist .mini:hover{opacity:1}
+.subwrap .inline-add input{height:36px}
+.task:has(+ .subwrap){border-bottom:0}
+.subset{border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;margin:0;display:flex;flex-direction:column;gap:8px}
+.subset legend{font-size:13px;color:var(--mute);padding:0 4px}
+.tprev{font-size:16px;padding:6px 10px;background:var(--bg);border-radius:10px;margin-top:-6px}
+.srcchip{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.heart{color:#d4537e;display:inline-flex;vertical-align:-2px;margin-right:4px}
+.pareja h2{display:flex;align-items:center;gap:6px}
+.pareja h2 svg,.settings h2 svg{color:#d4537e}
+.settings h2{display:flex;align-items:center;gap:6px}
+.acct{border:1px solid var(--line);border-radius:12px;padding:4px 12px 10px}
+.md .md-math .katex{font-size:1.05em}
