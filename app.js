@@ -1,8 +1,11 @@
-/* Centralita — etapa 1 */
+/* Centralita — etapa 2 */
 (() => {
 'use strict';
 const { parse, pad, ds, addMinutes } = window.CentralitaParse;
-const VERSION = '1.0.0';
+const MD = window.CentralitaMD;
+const G = window.CentralitaGoogle;
+const VERSION = '2.0.0';
+const GUIDE = 'https://github.com/mtdanta/Centralita/blob/main/GUIA-GOOGLE.md';
 
 /* ---------- utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -11,6 +14,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const fromDs = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const today = () => ds(new Date());
+const T = today;
 const addDays = (s, n) => { const d = fromDs(s); return ds(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
 const wd = s => fromDs(s).getDay();
 const mondayOf = s => addDays(s, -((wd(s) + 6) % 7));
@@ -18,14 +22,19 @@ const fmt = (s, o) => fromDs(s).toLocaleDateString('es-ES', o);
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const daysBetween = (a, b) => Math.round((fromDs(b) - fromDs(a)) / 864e5);
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; };
 const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const COLORS = ['#2747d0', '#0f8a5f', '#c2410c', '#7c3aed', '#be185d', '#0e7490', '#a16207', '#64748b'];
-const TINT = c => c + '22';
+const TINT = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#2747d0') + '22';
+const safeUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u || '').replace(/^[a-z]+:/i, '');
+const host = u => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
 const I = {
   hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   tareas: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   fechas: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   notas: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/>',
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
@@ -34,49 +43,107 @@ const I = {
   buscar: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   mas1: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  up: '<path d="M6 15l6-6 6 6"/>',
-  down: '<path d="M6 9l6 6 6-6"/>',
+  up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  izq: '<path d="M15 6l-6 6 6 6"/>',
-  der: '<path d="M9 6l6 6-6 6"/>',
-  repe: '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/>'
+  izq: '<path d="M15 6l-6 6 6 6"/>', der: '<path d="M9 6l6 6-6 6"/>',
+  repe: '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 13a8 8 0 0 0 14.6 4.5"/><path d="M5 3v4h4M19 21v-4h-4"/>',
+  lapiz: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  abrir: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  archivo: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+  carpeta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  plantilla: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'
 };
 const ic = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
 /* ---------- datos ---------- */
 const KEY = 'centralita.v1';
-const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', fechas: 'Fechas importantes', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días' };
+const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates'];
+const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', correo: 'Correo sin atender', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días' };
+const NEW_PANELS_ON = ['correo', 'proyectos'];
+const freshGoogle = () => ({ clientId: '', email: '', cals: [], target: 'primary', blocks: true, tasksMirror: true, mail: true, mailQuery: 'in:inbox is:unread', tasksList: '' });
 const fresh = () => ({
-  v: 1, tasks: [], events: [], dates: [], notes: [],
+  v: 2, tasks: [], events: [], dates: [], notes: [], tomb: {},
   projects: [
-    { id: 'p1', name: 'TFG', color: '#2747d0' }, { id: 'p2', name: 'Máster', color: '#7c3aed' },
-    { id: 'p3', name: 'Clases', color: '#c2410c' }, { id: 'p4', name: 'Personal', color: '#0f8a5f' }
+    { id: 'p1', name: 'TFG', color: '#2747d0', desc: '', links: [] }, { id: 'p2', name: 'Máster', color: '#7c3aed', desc: '', links: [] },
+    { id: 'p3', name: 'Clases', color: '#c2410c', desc: '', links: [] }, { id: 'p4', name: 'Personal', color: '#0f8a5f', desc: '', links: [] }
   ],
   links: [
     { id: 'l1', name: 'Enseñanza Virtual', url: 'https://ev.us.es' }, { id: 'l2', name: 'arXiv', url: 'https://arxiv.org' },
     { id: 'l3', name: 'zbMATH', url: 'https://zbmath.org' }, { id: 'l4', name: 'Lichess', url: 'https://lichess.org' }
   ],
-  settings: { name: '', theme: 'auto', accent: '#2747d0', density: 'normal', panels: Object.keys(PANELS).map(id => ({ id, on: id !== 'semana' })) }
+  templates: [
+    { id: 't1', name: 'Reseña zbMATH', title: 'Reseña zbMATH: ', project: null, est: 180, prio: 1, subtasks: ['Leer el artículo', 'Escribir el borrador', 'Revisar y pulir', 'Enviar la reseña'] },
+    { id: 't2', name: 'Solicitud de máster', title: 'Solicitud de máster: ', project: 'p2', est: null, prio: 1, subtasks: ['Carta de motivación', 'CV actualizado', 'Cartas de recomendación', 'Expediente académico', 'Enviar la solicitud'] }
+  ],
+  settings: { name: '', theme: 'auto', accent: '#2747d0', density: 'normal', panels: Object.keys(PANELS).map(id => ({ id, on: id !== 'semana' })), google: freshGoogle() }
 });
+function upgrade(d) {
+  const f = fresh();
+  const out = Object.assign(f, d);
+  out.settings = Object.assign(fresh().settings, d.settings || {});
+  out.settings.google = Object.assign(freshGoogle(), (d.settings || {}).google || {});
+  for (const id of Object.keys(PANELS)) if (!out.settings.panels.some(p => p.id === id)) out.settings.panels.push({ id, on: NEW_PANELS_ON.includes(id) });
+  out.settings.panels = out.settings.panels.filter(p => PANELS[p.id]);
+  if (!d.templates) out.templates = fresh().templates;
+  out.tomb = d.tomb || {};
+  out.projects.forEach(p => { p.desc = p.desc || ''; p.links = p.links || []; });
+  out.v = 2;
+  return out;
+}
 let db = load();
 function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return fresh();
-    const d = Object.assign(fresh(), JSON.parse(raw));
-    d.settings = Object.assign(fresh().settings, d.settings);
-    for (const id of Object.keys(PANELS)) if (!d.settings.panels.some(p => p.id === id)) d.settings.panels.push({ id, on: false });
-    return d;
-  } catch (e) { return fresh(); }
+  try { const raw = localStorage.getItem(KEY); return raw ? upgrade(JSON.parse(raw)) : fresh(); } catch (e) { return fresh(); }
 }
+const gs = () => db.settings.google;
+
+/* Marcas de cambio para sincronizar entre dispositivos */
+let snap = new Map();
+const strip = x => { const { u, ...r } = x; return JSON.stringify(r); };
+function rebuildSnap() {
+  snap = new Map();
+  for (const c of COLS) for (const x of db[c]) snap.set(c + ':' + x.id, strip(x));
+  snap.set('settings', strip(db.settings));
+}
+function stamp() {
+  const now = Date.now(); const seen = new Set(); let changed = false;
+  for (const c of COLS) for (const x of db[c]) {
+    const k = c + ':' + x.id; seen.add(k); const s = strip(x);
+    if (snap.get(k) !== s) { x.u = now; snap.set(k, s); delete db.tomb[x.id]; changed = true; }
+  }
+  for (const k of [...snap.keys()]) if (k !== 'settings' && !seen.has(k)) { db.tomb[k.slice(k.indexOf(':') + 1)] = now; snap.delete(k); changed = true; }
+  const ss = strip(db.settings);
+  if (snap.get('settings') !== ss) { db.settings.u = now; snap.set('settings', ss); changed = true; }
+  return changed;
+}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
-function save() {
-  clearTimeout(saveT);
-  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }, 150);
+function save(quiet) {
+  const changed = stamp();
+  clearTimeout(saveT); saveT = setTimeout(persist, 120);
+  if (changed && !quiet) schedulePush();
 }
 function commit() { save(); render(); }
+rebuildSnap();
+
 const proj = id => db.projects.find(p => p.id === id);
 const byId = (col, id) => db[col].find(x => x.id === id);
+
+/* ---------- caché de Google ---------- */
+const GKEY = 'centralita.gcache';
+const GC = { events: new Map(), ranges: {}, mail: [], mailAt: 0, lastSync: 0, status: '', err: '' };
+try {
+  const c = JSON.parse(localStorage.getItem(GKEY) || '{}');
+  (c.events || []).forEach(e => GC.events.set(e.cal + '|' + e.gid, e));
+  GC.mail = c.mail || []; GC.mailAt = c.mailAt || 0; GC.lastSync = c.lastSync || 0;
+} catch (e) { /* vacía */ }
+let gcT = null;
+function saveGC() { clearTimeout(gcT); gcT = setTimeout(() => { try { localStorage.setItem(GKEY, JSON.stringify({ events: [...GC.events.values()], mail: GC.mail, mailAt: GC.mailAt, lastSync: GC.lastSync })); } catch (e) { /* lleno */ } }, 300); }
+const gConnected = () => !!(gs().clientId && gs().email);
+const gOnline = () => gConnected() && G.valid();
+const calOn = id => { const c = gs().cals.find(c => c.id === id); return c ? c.on !== false : true; };
+const writableCals = () => gs().cals.filter(c => c.writable);
+const targetCal = () => { const t = gs().target; if (t === 'local') return null; const c = writableCals().find(c => c.id === t) || writableCals().find(c => c.primary); return c ? c.id : null; };
 
 /* ---------- consultas ---------- */
 function eventsOn(d) {
@@ -84,24 +151,31 @@ function eventsOn(d) {
     ? (e.days || []).includes(wd(d)) && (!e.date || e.date <= d) && (!e.until || d <= e.until) && !(e.skip || []).includes(d)
     : e.date === d);
 }
+function gEventsOn(d) {
+  if (!gConnected()) return [];
+  const out = [];
+  for (const e of GC.events.values()) {
+    if (e.taskId || !calOn(e.cal)) continue;
+    if (e.allDay ? (e.date <= d && d < e.endDate) : e.date === d) out.push(e);
+  }
+  return out;
+}
 function agendaOn(d) {
   const items = eventsOn(d).map(e => ({ k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
+  for (const e of gEventsOn(d)) items.push({ k: 'gevent', id: e.cal + '|' + e.gid, title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · ') });
   for (const t of db.tasks) if (t.plan === d && t.time) {
     const p = proj(t.project);
     items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: addMinutes(t.time, t.est || 60), color: p ? p.color : COLORS[1], sub: 'bloque de trabajo' + (p ? ' · ' + p.name : ''), done: t.done });
   }
   return items.sort((a, b) => (a.start || '00').localeCompare(b.start || '00'));
 }
-const T = () => today();
 const isToday = t => !t.done && ((t.plan && t.plan <= T()) || (t.due && t.due <= T()));
 const isOverdue = t => !t.done && ((t.due && t.due < T()) || (!t.due && t.plan && t.plan < T()));
-const taskSort = (a, b) => ((a.plan || a.due || '9999') .localeCompare(b.plan || b.due || '9999')) || (b.prio || 0) - (a.prio || 0) || (a.time || '99').localeCompare(b.time || '99') || a.created - b.created;
+const taskSort = (a, b) => (a.plan || a.due || '9999').localeCompare(b.plan || b.due || '9999') || (b.prio || 0) - (a.prio || 0) || (a.time || '99').localeCompare(b.time || '99') || (a.created || 0) - (b.created || 0);
 function nextOcc(x) {
   if (!x.yearly) return x.date;
-  const t = T(); const [, m, d] = x.date.split('-');
-  let y = +t.slice(0, 4); let n = `${y}-${m}-${d}`;
-  if (n < t) n = `${y + 1}-${m}-${d}`;
-  return n;
+  const t = T(); const [, m, d] = x.date.split('-'); const y = +t.slice(0, 4);
+  let n = `${y}-${m}-${d}`; if (n < t) n = `${y + 1}-${m}-${d}`; return n;
 }
 function upcomingDates(days) {
   const t = T();
@@ -115,27 +189,36 @@ function dueLabel(d) {
 }
 const inDays = n => n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días`;
 const minLabel = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) : ''}` : `${m} min`;
+const projStats = id => { const ts = db.tasks.filter(t => t.project === id); const done = ts.filter(t => t.done).length; const next = ts.filter(t => !t.done && t.due).sort((a, b) => a.due.localeCompare(b.due))[0]; return { total: ts.length, done, open: ts.length - done, next }; };
 
 /* ---------- navegación ---------- */
-const VIEWS = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['fechas', 'Fechas'], ['notas', 'Notas'], ['web', 'Web']];
-const ui = { view: 'hoy', week: mondayOf(today()), agMode: 'semana', tf: 'hoy', tp: null };
+const VIEWS = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo'], ['fechas', 'Fechas'], ['notas', 'Notas'], ['web', 'Web']];
+const ui = { view: 'hoy', pid: null, week: mondayOf(today()), agMode: 'semana', tf: 'hoy', tp: null, webEdit: false };
 function route() {
-  const h = location.hash.slice(1);
-  ui.view = [...VIEWS.map(v => v[0]), 'ajustes'].includes(h) ? h : 'hoy';
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
+  else ui.view = [...VIEWS.map(v => v[0]), 'ajustes'].includes(h) ? h : 'hoy';
   render(); $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
 function renderNav() {
-  const side = VIEWS.map(([id, n]) => `<a class="nav ${ui.view === id ? 'on' : ''}" href="#${id}" aria-label="${n}">${ic(id)}${n}</a>`).join('')
-    + `<span class="spacer"></span><a class="nav ${ui.view === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes">${ic('ajustes')}Ajustes</a>`;
-  $('#sidenav').innerHTML = side;
-  const more = ['fechas', 'web', 'ajustes'].includes(ui.view);
-  $('#bottomnav').innerHTML = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['notas', 'Notas']]
-    .map(([id, n]) => `<a class="nav ${ui.view === id ? 'on' : ''}" href="#${id}">${ic(id, 22)}${n}</a>`).join('')
+  const cur = ui.view === 'proyecto' ? 'tareas' : ui.view;
+  $('#sidenav').innerHTML = VIEWS.map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}">${ic(id)}${n}</a>`).join('')
+    + `<span class="spacer"></span><a class="nav ${cur === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes">${ic('ajustes')}Ajustes</a>`;
+  const more = ['fechas', 'notas', 'web', 'ajustes'].includes(cur);
+  $('#bottomnav').innerHTML = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo']]
+    .map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}">${ic(id, 22)}${n}</a>`).join('')
     + `<button class="nav ${more ? 'on' : ''}" data-a="more">${ic('mas', 22)}Más</button>`;
 }
+function syncChip() {
+  if (!gs().clientId) return '';
+  if (!gConnected()) return '';
+  if (!G.valid()) return `<button class="btn sm warn" data-a="gConnect">${ic('sync', 16)}Reconectar Google</button>`;
+  const label = GC.status === 'busy' ? 'Sincronizando…' : GC.err ? 'Error al sincronizar' : GC.lastSync ? 'Sincronizado ' + ago(GC.lastSync) : 'Conectado';
+  return `<button class="btn sm ghost syncchip ${GC.err ? 'err' : ''}" data-a="syncNow" title="${esc(GC.err || 'Sincronizar ahora')}">${ic('sync', 16)}${esc(label)}</button>`;
+}
 function topbar(title, sub) {
-  return `<div class="top"><div class="grow">${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}<h1>${esc(title)}</h1></div>
-  <button class="iconbtn" data-a="search" aria-label="Buscar (Ctrl+K)">${ic('buscar')}</button>
+  return `<div class="top"><div class="grow">${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}<h1>${esc(title)}</h1></div>${syncChip()}
+  <button class="iconbtn" data-a="search" aria-label="Buscar o ejecutar comando (Ctrl+K)">${ic('buscar')}</button>
   <button class="btn pri" data-a="new">${ic('mas1', 18)}Nuevo</button></div>`;
 }
 function capture(ph) {
@@ -147,17 +230,17 @@ function capture(ph) {
 /* ---------- render ---------- */
 function render() {
   renderNav();
-  const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes }[ui.view];
-  const focusId = document.activeElement && document.activeElement.id;
-  const val = focusId === 'cap' ? $('#cap').value : null;
+  const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, correo: vCorreo, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes, proyecto: vProyecto }[ui.view];
+  const ae = document.activeElement; const focusId = ae && ae.id;
+  const val = focusId && ae.value !== undefined ? ae.value : null;
   $('#main').innerHTML = v();
-  if (focusId === 'cap' && $('#cap')) { const c = $('#cap'); c.value = val; c.focus(); preview(); }
+  if (focusId && $('#' + focusId) && $('#main').contains($('#' + focusId)) && ['cap', 'nt'].includes(focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
+  MD.typeset($('#main'));
+  ensureVisibleRange();
 }
 
 function taskRow(t, opts = {}) {
-  const p = proj(t.project);
-  const od = isOverdue(t);
-  const meta = [];
+  const p = proj(t.project); const od = isOverdue(t); const meta = [];
   if (p && !opts.noProject) meta.push(`<span class="tag"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`);
   if (t.due) meta.push(`<span class="${t.due < T() && !t.done ? 'od' : ''}">vence ${esc(dueLabel(t.due))}</span>`);
   if (t.plan && t.plan !== t.due && !opts.hidePlan) meta.push(`<span class="${od && !t.due ? 'od' : ''}">${t.plan === T() ? 'para hoy' : 'hacer ' + esc(dueLabel(t.plan))}</span>`);
@@ -171,12 +254,22 @@ function taskRow(t, opts = {}) {
     <button class="tt" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.title)}</b>${meta.length ? `<span class="meta">${meta.join('')}</span>` : ''}</button>
     ${opts.quick ? `<button class="btn sm ghost" data-a="planToday" data-id="${esc(t.id)}">Hoy</button>` : ''}</li>`;
 }
+function taskGroups(list, opts = {}) {
+  let body = '';
+  const groups = [['Atrasadas', t => isOverdue(t)], ['Hoy', t => !isOverdue(t) && isToday(t)], ['Próximas', t => !isToday(t) && (t.plan || t.due)], ['Sin fecha', t => !t.plan && !t.due]];
+  for (const [g, f] of groups) {
+    const xs = list.filter(t => !t.done).filter(f).sort(taskSort); if (!xs.length) continue;
+    body += `<div class="sec ${g === 'Atrasadas' ? 'od' : ''}">${g} · ${xs.length}</div><ul class="tasks">${xs.map(t => taskRow(t, opts)).join('')}</ul>`;
+  }
+  return body;
+}
 
 /* Hoy */
 function vHoy() {
   const t = T(); const h = new Date().getHours();
   const hello = (h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + (db.settings.name ? ', ' + db.settings.name : '');
-  const panels = db.settings.panels.filter(p => p.on).map(p => ({ agenda: pAgenda, tareas: pTareas, fechas: pFechas, notas: pNotas, accesos: pAccesos, semana: pSemana }[p.id])).filter(Boolean).map(f => f()).join('');
+  const F = { agenda: pAgenda, tareas: pTareas, correo: pCorreo, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
+  const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(t, { weekday: 'long', day: 'numeric', month: 'long' })))
     + `<div>${capture()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div>`;
 }
@@ -187,7 +280,7 @@ function agendaList(d, withNow) {
   for (const it of items) {
     if (!nowShown && it.start && it.start > now) { out += `<li class="now"><time style="padding:0;color:inherit">${now}</time><i></i>ahora</li>`; nowShown = true; }
     const past = withNow && it.end && it.end < now;
-    out += `<li class="${past ? 'past' : ''}"><time>${esc(it.start || 'Todo el día')}</time><button class="blk" data-a="${it.k === 'event' ? 'editEvent' : 'editTask'}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}">
+    out += `<li class="${past ? 'past' : ''}"><time>${esc(it.start || 'Todo el día')}</time><button class="blk" data-a="${{ event: 'editEvent', gevent: 'editGEvent', task: 'editTask' }[it.k]}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}">
       <b style="${it.done ? 'text-decoration:line-through' : ''}">${esc(it.title)}</b><span>${esc([it.end ? 'hasta ' + it.end : '', it.sub].filter(Boolean).join(' · '))}</span></button></li>`;
   }
   if (!nowShown) out += `<li class="now"><time style="padding:0;color:inherit">${now}</time><i></i>ahora</li>`;
@@ -209,6 +302,22 @@ function pTareas() {
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
 }
+function mailRow(m, compact) {
+  const d = new Date(m.date); const isT = ds(d) === T();
+  const when = isT ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  return `<div class="mail ${m.unread ? 'unread' : ''}"><div class="mail-h"><b>${esc(m.from)}</b><span class="small muted">${esc(when)}</span></div>
+    <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}
+    <div class="acts"><button class="btn sm" data-a="mailTask" data-id="${esc(m.id)}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${esc(m.id)}">${ic('archivo', 15)}Archivar</button>
+    ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${esc(m.id)}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir</a></div></div>`;
+}
+const mailLink = m => `https://mail.google.com/mail/?authuser=${encodeURIComponent(gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+function pCorreo() {
+  if (!gConnected()) return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2></div><p class="empty">Conecta tu cuenta de Google en <a href="#ajustes">Ajustes</a> para ver aquí tu Gmail.</p></section>`;
+  if (!gs().mail) return '';
+  const ms = GC.mail.slice(0, 4);
+  return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2><a href="#correo">${GC.mail.length ? GC.mail.length + ' en total' : 'Abrir'}</a></div>
+    ${ms.length ? ms.map(m => mailRow(m, true)).join('') : `<p class="empty">${GC.mailAt ? 'Bandeja al día.' : 'Cargando correo…'}</p>`}</section>`;
+}
 function pFechas() {
   const list = upcomingDates(60).slice(0, 5);
   const soon = db.tasks.filter(t => !t.done && t.due && t.due >= T() && daysBetween(T(), t.due) <= 14 && t.prio > 0).sort(taskSort).slice(0, 3);
@@ -219,19 +328,38 @@ function pFechas() {
 function dateRow(x) {
   const n = daysBetween(T(), x.next);
   const age = x.yearly && x.year ? ` · ${+x.next.slice(0, 4) - x.year} años` : '';
-  return `<button class="drow" data-a="editDate" data-id="${esc(x.id)}"><span class="dnum">${esc(fmt(x.next, { day: 'numeric', month: 'short' }))}</span><span class="grow">${esc(x.title)}<span class="small muted">${esc(age)}</span></span><span class="small ${n <= (x.remind ?? 7) ? '' : 'muted'}" style="${n <= (x.remind ?? 7) ? 'color:var(--accent);font-weight:600' : ''}">${esc(inDays(n))}</span></button>`;
+  const hot = n <= (x.remind ?? 7);
+  return `<button class="drow" data-a="editDate" data-id="${esc(x.id)}"><span class="dnum">${esc(fmt(x.next, { day: 'numeric', month: 'short' }))}</span><span class="grow">${esc(x.title)}<span class="small muted">${esc(age)}</span></span><span class="small ${hot ? '' : 'muted'}" style="${hot ? 'color:var(--accent);font-weight:600' : ''}">${esc(inDays(n))}</span></button>`;
+}
+function bar(done, total, color) { const p = total ? Math.round(done / total * 100) : 0; return `<div class="bar" role="img" aria-label="${p}% hecho"><i style="width:${p}%;background:${esc(color)}"></i></div>`; }
+function pProyectos() {
+  const ps = db.projects.map(p => ({ p, s: projStats(p.id) })).filter(x => x.s.total);
+  return `<section class="card"><div class="card-h"><h2>Proyectos</h2><a href="#tareas">Todos</a></div>
+    ${ps.length ? ps.map(({ p, s }) => `<a class="prow" href="#p-${esc(p.id)}"><span class="prow-h"><i class="dot" style="background:${esc(p.color)}"></i><b>${esc(p.name)}</b><span class="small muted">${s.done}/${s.total}</span></span>${bar(s.done, s.total, p.color)}${s.next ? `<span class="small muted">Próximo: ${esc(s.next.title)} · ${esc(dueLabel(s.next.due))}</span>` : ''}</a>`).join('')
+      : '<p class="empty">Cuando añadas tareas a un proyecto (#tfg), verás aquí su progreso.</p>'}</section>`;
+}
+function noteCard(n, opts = {}) {
+  const p = proj(n.project);
+  return `<article class="card note"><div class="md">${MD.render(n.text, { checkAttr: i => `data-ch="noteChk" data-id="${esc(n.id)}" data-n="${i}"` })}</div>
+    <div class="small muted">${esc(fmt(ds(new Date(n.created)), { day: 'numeric', month: 'short' }))}${p && !opts.noProject ? ` · <a href="#p-${esc(p.id)}">${esc(p.name)}</a>` : ''}</div>
+    <div class="acts"><button class="btn sm" data-a="noteTask" data-id="${esc(n.id)}">→ Tarea</button><button class="btn sm" data-a="noteEvent" data-id="${esc(n.id)}">→ Evento</button><button class="btn sm" data-a="noteEdit" data-id="${esc(n.id)}">Editar</button><button class="btn sm danger" data-a="noteDel" data-id="${esc(n.id)}">Borrar</button></div></article>`;
 }
 function pNotas() {
   const ns = db.notes.slice(-3).reverse();
   return `<section class="card"><div class="card-h"><h2>Bandeja de ideas</h2><a href="#notas">${db.notes.length} en total</a></div>
-  ${ns.length ? ns.map(n => `<div class="small" style="border-bottom:1px solid var(--line);padding-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(n.text.length > 140 ? n.text.slice(0, 140) + '…' : n.text)}</div>`).join('') : '<p class="empty">Vacía. Apunta ideas al vuelo y ordénalas luego.</p>'}
+  ${ns.length ? ns.map(n => `<div class="md small mini-note">${MD.render(n.text.length > 160 ? n.text.slice(0, 160) + '…' : n.text)}</div>`).join('') : '<p class="empty">Vacía. Apunta ideas al vuelo y ordénalas luego.</p>'}
   <form class="inline-add" data-f="addNote"><input name="t" placeholder="Apuntar una idea" aria-label="Apuntar una idea"></form></section>`;
 }
-function linkTile(l) {
-  return `<a class="lnk" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener"><i>${esc((l.name || '?').charAt(0).toUpperCase())}</i>${esc(l.name)}</a>`;
+function linkTile(l, i, edit) {
+  const h = host(l.url);
+  return `<div class="wtile">
+    <a class="wlink" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">
+      <span class="wico"><b>${esc((l.name || '?').charAt(0).toUpperCase())}</b>${h ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&amp;sz=64" alt="" loading="lazy" onload="this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">` : ''}</span>
+      <span class="wname">${esc(l.name)}</span><span class="wdom">${esc(h)}</span></a>
+    ${edit ? `<div class="wtools"><button class="mini" data-a="linkUp" data-i="${i}" aria-label="Mover antes">${ic('izq', 16)}</button><button class="mini" data-a="editLink" data-id="${esc(l.id)}" aria-label="Editar ${esc(l.name)}">${ic('lapiz', 16)}</button><button class="mini" data-a="linkDown" data-i="${i}" aria-label="Mover después">${ic('der', 16)}</button></div>` : ''}</div>`;
 }
 function pAccesos() {
-  return `<section class="card"><div class="card-h"><h2>Accesos rápidos</h2><a href="#web">Editar</a></div><div class="links">${db.links.map(linkTile).join('') || '<p class="empty">Añade tus webs en la sección Web.</p>'}</div></section>`;
+  return `<section class="card"><div class="card-h"><h2>Accesos rápidos</h2><a href="#web">Organizar</a></div><div class="webgrid compact">${db.links.map((l, i) => linkTile(l, i, false)).join('') || '<p class="empty">Añade tus webs en la sección Web.</p>'}</div></section>`;
 }
 function pSemana() {
   let rows = '';
@@ -259,11 +387,12 @@ function vAgenda() {
     <p class="small muted" style="margin:0">Arrastra una tarea a un día, o pulsa «Hoy».</p>
     ${queue.length ? `<ul class="tasks">${queue.slice(0, 30).map(t => taskRow(t, { drag: true, quick: true })).join('')}</ul>` : '<p class="empty">Todo planificado.</p>'}</aside></div>`;
 }
+const actFor = k => ({ event: 'editEvent', gevent: 'editGEvent', task: 'editTask' }[k]);
 function weekGrid(ws) {
   let html = '';
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i);
-    const items = agendaOn(d).map(it => `<button class="ev" data-a="${it.k === 'event' ? 'editEvent' : 'editTask'}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}"><span>${esc(it.start ? it.start + (it.end ? '–' + it.end : '') : 'Todo el día')}</span><b style="${it.done ? 'text-decoration:line-through' : ''}">${esc(it.title)}</b></button>`).join('');
+    const items = agendaOn(d).map(it => `<button class="ev" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}"><span>${esc(it.start ? it.start + (it.end ? '–' + it.end : '') : 'Todo el día')}</span><b style="${it.done ? 'text-decoration:line-through' : ''}">${esc(it.title)}</b></button>`).join('');
     const tasks = db.tasks.filter(t => (t.due === d && !(t.plan === d && t.time)) || (t.plan === d && !t.time && t.due !== d)).sort(taskSort)
       .map(t => `<div class="ev task ${t.done ? 'done' : ''}"><button class="chk" style="width:18px;height:18px" data-a="toggle" data-id="${esc(t.id)}" aria-label="Completar">${ic('check')}</button><button class="tt" style="padding:0" data-a="editTask" data-id="${esc(t.id)}"><b style="font-size:12px">${esc(t.title)}</b></button></div>`).join('');
     const stars = db.dates.filter(x => nextOcc(x) === d || (!x.yearly && x.date === d)).map(x => `<button class="ev star" data-a="editDate" data-id="${esc(x.id)}">${ic('fechas', 12)} ${esc(x.title)}</button>`).join('');
@@ -284,11 +413,17 @@ function monthGrid(ref) {
   }
   return `<div class="month">${html}</div>`;
 }
+function visibleRange() {
+  if (ui.view === 'agenda') {
+    if (ui.agMode === 'semana') return [ui.week, addDays(ui.week, 6)];
+    const r = fromDs(ui.week); const st = mondayOf(ds(new Date(r.getFullYear(), r.getMonth(), 1))); return [st, addDays(st, 41)];
+  }
+  return [T(), addDays(T(), 7)];
+}
 
 /* Tareas */
 function vTareas() {
-  const open = db.tasks.filter(t => !t.done);
-  const t7 = addDays(T(), 7);
+  const open = db.tasks.filter(t => !t.done); const t7 = addDays(T(), 7);
   const F = {
     hoy: ['Hoy', t => isToday(t)],
     prox: ['Próximos 7 días', t => !t.done && ((t.plan || t.due) && (t.plan || t.due) <= t7)],
@@ -302,26 +437,59 @@ function vTareas() {
   let list, heading;
   if (ui.tp) { const p = proj(ui.tp); heading = p ? p.name : 'Proyecto'; list = db.tasks.filter(t => t.project === ui.tp && !t.done); }
   else { heading = F[ui.tf][0]; list = db.tasks.filter(F[ui.tf][1]); }
-  list.sort(ui.tf === 'hechas' && !ui.tp ? (a, b) => (b.doneAt || '').localeCompare(a.doneAt || '') : taskSort);
   let body = '';
-  if (ui.tf === 'hechas' && !ui.tp) body = list.length ? `<ul class="tasks">${list.slice(0, 100).map(t => taskRow(t)).join('')}</ul>` : '<p class="empty">Aún no has completado tareas.</p>';
-  else {
-    const groups = [['Atrasadas', t => isOverdue(t)], ['Hoy', t => !isOverdue(t) && isToday(t)], ['Próximas', t => !isToday(t) && (t.plan || t.due)], ['Sin fecha', t => !t.plan && !t.due]];
-    for (const [g, f] of groups) {
-      const xs = list.filter(f); if (!xs.length) continue;
-      body += `<div class="sec ${g === 'Atrasadas' ? 'od' : ''}">${g} · ${xs.length}</div><ul class="tasks">${xs.map(t => taskRow(t, { noProject: !!ui.tp })).join('')}</ul>`;
-    }
-    if (!body) body = '<p class="empty">Nada por aquí. Añade una tarea arriba.</p>';
-  }
+  if (ui.tf === 'hechas' && !ui.tp) { list.sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')); body = list.length ? `<ul class="tasks">${list.slice(0, 100).map(t => taskRow(t)).join('')}</ul>` : '<p class="empty">Aún no has completado tareas.</p>'; }
+  else body = taskGroups(list, { noProject: !!ui.tp }) || '<p class="empty">Nada por aquí. Añade una tarea arriba.</p>';
   return topbar('Tareas') + `<div class="split"><nav class="filters" aria-label="Filtros">${flt}</nav>
-    <section class="card"><div class="card-h"><h2>${esc(heading)}</h2>${ui.tp ? `<button class="link" data-a="editProject" data-id="${esc(ui.tp)}">Editar proyecto</button>` : ''}</div>
+    <section class="card"><div class="card-h"><h2>${esc(heading)}</h2>${ui.tp ? `<a href="#p-${esc(ui.tp)}">Abrir página del proyecto</a>` : ''}</div>
     <form class="inline-add" data-f="addTask"><input name="t" placeholder="Nueva tarea: «leer Hatcher 1.2 el viernes 2h»" aria-label="Nueva tarea"></form>${body}</section></div>`;
+}
+
+/* Página de proyecto */
+function vProyecto() {
+  const p = proj(ui.pid); if (!p) return topbar('Proyecto') + '<p class="empty">Este proyecto ya no existe.</p>';
+  const s = projStats(p.id);
+  const done = db.tasks.filter(t => t.project === p.id && t.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+  const notes = db.notes.filter(n => n.project === p.id).slice().reverse();
+  return topbar(p.name, 'Proyecto') + `<div class="proj">
+    <section class="card proj-head" style="box-shadow:inset 0 4px 0 ${esc(p.color)},var(--shadow)">
+      <div class="card-h"><h2>Progreso</h2><button class="link" data-a="editProject" data-id="${esc(p.id)}">Editar proyecto</button></div>
+      <div class="big-num">${s.done}<span class="muted"> / ${s.total} tareas</span></div>${bar(s.done, s.total, p.color)}
+      ${s.next ? `<p class="small" style="margin:0">Próxima fecha límite: <b>${esc(s.next.title)}</b> · ${esc(dueLabel(s.next.due))}</p>` : '<p class="small muted" style="margin:0">Sin fechas límite pendientes.</p>'}
+    </section>
+    <section class="card"><div class="card-h"><h2>Descripción</h2><button class="link" data-a="editDesc" data-id="${esc(p.id)}">Editar</button></div>
+      ${p.desc ? `<div class="md">${MD.render(p.desc, { checkAttr: i => `data-ch="descChk" data-id="${esc(p.id)}" data-n="${i}"` })}</div>` : '<p class="empty">Objetivo, ideas, pasos… Admite formato y fórmulas: $K^0(X)$.</p>'}
+    </section>
+    <section class="card proj-tasks"><div class="card-h"><h2>Tareas</h2><button class="link" data-a="tplFor" data-id="${esc(p.id)}">Usar plantilla</button></div>
+      <form class="inline-add" data-f="addTaskProj"><input name="t" placeholder="Nueva tarea en ${esc(p.name)}" aria-label="Nueva tarea en ${esc(p.name)}"></form>
+      ${taskGroups(db.tasks.filter(t => t.project === p.id), { noProject: true }) || '<p class="empty">Sin tareas pendientes.</p>'}
+      ${done.length ? `<details><summary class="small muted">Hechas (${done.length})</summary><ul class="tasks">${done.slice(0, 50).map(t => taskRow(t, { noProject: true })).join('')}</ul></details>` : ''}
+    </section>
+    <section class="card"><div class="card-h"><h2>Enlaces</h2></div>
+      ${(p.links || []).map((l, i) => `<div class="srow"><a class="grow" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.name || host(l.url))}</a><button class="mini" data-a="projLinkDel" data-id="${esc(p.id)}" data-i="${i}" aria-label="Quitar">${ic('x', 16)}</button></div>`).join('') || '<p class="empty">Documentos, carpetas, páginas de Notion…</p>'}
+      <form class="inline-add" data-f="projLink"><input name="t" placeholder="Pega un enlace (y opcionalmente un nombre delante)" aria-label="Añadir enlace"></form>
+    </section>
+    <section class="card proj-notes"><div class="card-h"><h2>Notas del proyecto</h2></div>
+      <form class="inline-add" data-f="addNoteProj"><input name="t" placeholder="Apuntar una idea para ${esc(p.name)}" aria-label="Nota del proyecto"></form>
+      <div class="notes">${notes.map(n => noteCard(n, { noProject: true })).join('') || '<p class="empty">Sin notas todavía.</p>'}</div>
+    </section></div>`;
+}
+
+/* Correo */
+function vCorreo() {
+  if (!gs().clientId || !gConnected()) return topbar('Correo') + `<section class="card"><h2>Tu Gmail, aquí</h2>
+    <p class="muted" style="margin:0">Conecta tu cuenta de Google para ver los correos sin atender, archivarlos o convertirlos en tareas sin salir de la Centralita.</p>
+    <div class="foot"><a class="btn pri" href="#ajustes">Ir a Ajustes → Google</a></div></section>`;
+  const q = gs().mailQuery;
+  return topbar('Correo', gs().email) + `<div class="toolbar"><div class="seg"><button class="${q === 'in:inbox is:unread' ? 'on' : ''}" data-a="mailQ" data-q="in:inbox is:unread">Sin leer</button><button class="${q === 'in:inbox' ? 'on' : ''}" data-a="mailQ" data-q="in:inbox">Bandeja</button><button class="${q === 'is:starred' ? 'on' : ''}" data-a="mailQ" data-q="is:starred">Destacados</button></div>
+    <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
+    <section class="card">${!G.valid() ? `<p class="small muted" style="margin:0">La sesión de Google ha caducado. <button class="link" data-a="gConnect">Reconectar</button></p>` : ''}
+    ${GC.mail.length ? GC.mail.map(m => mailRow(m)).join('') : `<p class="empty">${GC.mailAt ? 'Nada por aquí. Bandeja al día.' : 'Cargando…'}</p>`}</section>`;
 }
 
 /* Fechas */
 function vFechas() {
-  const list = upcomingDates();
-  let body = '', month = '';
+  const list = upcomingDates(); let body = '', month = '';
   for (const x of list) {
     const m = x.next.slice(0, 7);
     if (m !== month) { month = m; body += `<div class="sec">${esc(cap(fmt(x.next, { month: 'long', year: 'numeric' })))}</div>`; }
@@ -337,43 +505,63 @@ function vFechas() {
 /* Notas */
 function vNotas() {
   const ns = db.notes.slice().reverse();
-  return topbar('Bandeja de ideas') + `<form class="card" data-f="noteBig"><label class="sr" for="nt">Nueva nota</label><textarea id="nt" name="t" placeholder="Apunta lo que sea. Luego lo conviertes en tarea o evento."></textarea>
-    <div class="foot"><span class="small muted grow">Ctrl + Intro para guardar</span><button class="btn pri" type="submit">Guardar</button></div></form>
-    <div class="notes">${ns.map(n => `<article class="card note"><p>${esc(n.text)}</p><div class="small muted">${esc(fmt(ds(new Date(n.created)), { day: 'numeric', month: 'short' }))}</div>
-      <div class="acts"><button class="btn sm" data-a="noteTask" data-id="${esc(n.id)}">→ Tarea</button><button class="btn sm" data-a="noteEvent" data-id="${esc(n.id)}">→ Evento</button><button class="btn sm" data-a="noteEdit" data-id="${esc(n.id)}">Editar</button><button class="btn sm danger" data-a="noteDel" data-id="${esc(n.id)}">Borrar</button></div></article>`).join('') || '<p class="empty">La bandeja está vacía.</p>'}</div>`;
+  return topbar('Bandeja de ideas') + `<form class="card" data-f="noteBig"><label class="sr" for="nt">Nueva nota</label><textarea id="nt" name="t" placeholder="Apunta lo que sea. Admite formato: **negrita**, - listas, - [ ] casillas, # títulos y fórmulas $\\int_X \\omega$."></textarea>
+    <div class="foot"><select name="project" aria-label="Proyecto" style="height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px"><option value="">Sin proyecto</option>${db.projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+    <span class="small muted grow">Ctrl + Intro para guardar</span><button class="btn pri" type="submit">Guardar</button></div></form>
+    <div class="notes">${ns.map(n => noteCard(n)).join('') || '<p class="empty">La bandeja está vacía.</p>'}</div>`;
 }
 
 /* Web */
-const safeUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u).replace(/^[a-z]+:/i, '');
 function vWeb() {
-  return topbar('Web') + `<section class="card"><div class="card-h"><h2>Tus accesos</h2><button class="btn sm" data-a="newLink">${ic('mas1', 16)}Añadir</button></div>
-    <div class="links">${db.links.map(linkTile).join('')}</div></section>
-    <section class="card"><h2>Ordenar y editar</h2>${db.links.map((l, i) => `<div class="srow"><span class="grow">${esc(l.name)} <span class="small muted">${esc(l.url)}</span></span>
-      <button class="mini" data-a="linkUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="linkDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button><button class="btn sm" data-a="editLink" data-id="${esc(l.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin accesos.</p>'}</section>`;
+  return topbar('Web') + `<section class="card"><div class="card-h"><h2>Tus accesos</h2>
+      <button class="btn sm ${ui.webEdit ? 'pri' : ''}" data-a="webEdit">${ui.webEdit ? 'Hecho' : 'Organizar'}</button><button class="btn sm" data-a="newLink">${ic('mas1', 16)}Añadir</button></div>
+    ${ui.webEdit ? '<p class="small muted" style="margin:0">Usa las flechas para ordenar y el lápiz para editar o eliminar.</p>' : ''}
+    <div class="webgrid ${ui.webEdit ? 'editing' : ''}">${db.links.map((l, i) => linkTile(l, i, ui.webEdit)).join('') || '<p class="empty">Añade tus webs favoritas.</p>'}</div></section>`;
 }
 
 /* Ajustes */
 let installEvt = null;
+function googleCard() {
+  const g = gs();
+  if (!g.clientId) return `<section class="card"><h2>Google</h2>
+    <p class="small muted" style="margin:0">Conecta Google Calendar (y con él el calendario de Samsung y el de los dos), Gmail, Google Tasks y la sincronización entre tus dispositivos. Antes tienes que registrar la app en Google Cloud: <a href="${GUIDE}" target="_blank" rel="noopener">sigue la guía</a> (unos 15 minutos).</p>
+    <div class="srow"><span class="grow small">Dirección para «URI de redireccionamiento» y «Orígenes»:</span></div>
+    <div class="srow"><code class="grow">${esc(G.redirectUri())}</code><button class="btn sm" data-a="copyUri">Copiar</button></div>
+    <form class="srow" data-f="clientId"><input type="text" name="c" placeholder="Pega aquí tu ID de cliente (…apps.googleusercontent.com)" aria-label="ID de cliente de Google"><button class="btn sm pri" type="submit">Guardar</button></form></section>`;
+  if (!g.email || !G.valid()) return `<section class="card"><h2>Google</h2>
+    <p class="small muted" style="margin:0">${g.email ? `Sesión caducada para ${esc(g.email)}.` : 'ID de cliente guardado. Ya puedes conectar tu cuenta.'} Google te avisará de que la app no está verificada: es normal, porque es tu propia app. Pulsa «Configuración avanzada» → «Ir a Centralita».</p>
+    <div class="foot"><button class="btn pri" data-a="gConnect">Conectar con Google</button><span class="grow"></span><button class="btn sm ghost" data-a="gForget">Cambiar ID de cliente</button></div></section>`;
+  return `<section class="card"><div class="card-h"><h2>Google</h2><span class="small muted">${esc(g.email)}</span></div>
+    <div class="foot"><button class="btn sm" data-a="syncNow">${ic('sync', 16)}Sincronizar ahora</button><span class="grow"></span><button class="btn sm ghost danger" data-a="gOut">Desconectar</button></div>
+    <p class="small muted" style="margin:0">${GC.lastSync ? 'Última sincronización: ' + esc(ago(GC.lastSync)) : 'Aún sin sincronizar'}${GC.err ? ` · <span style="color:var(--danger)">${esc(GC.err)}</span>` : ''}</p>
+    <div class="sec">Calendarios que se muestran</div>
+    ${g.cals.map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span>${c.primary ? '<span class="small muted">principal</span>' : ''}</label>`).join('') || '<p class="empty">Cargando calendarios…</p>'}
+    <div class="srow"><label class="grow" for="tgt">Eventos nuevos en</label><select id="tgt" data-ch="target" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 8px;max-width:220px">
+      <option value="local" ${g.target === 'local' ? 'selected' : ''}>Solo en Centralita</option>${writableCals().map(c => `<option value="${esc(c.id)}" ${targetCal() === c.id && g.target !== 'local' ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="blocks" ${g.blocks ? 'checked' : ''}><span class="grow">Copiar los bloques de trabajo a Google Calendar <span class="small muted">(salen en Samsung y en el widget)</span></span></label>
+    <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="tasksMirror" ${g.tasksMirror ? 'checked' : ''}><span class="grow">Copiar las tareas con fecha a Google Tasks <span class="small muted">(para el widget)</span></span></label>
+    <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="mail" ${g.mail ? 'checked' : ''}><span class="grow">Mostrar mi Gmail</span></label>
+    <p class="small muted" style="margin:0">Tus datos de la Centralita se guardan en una carpeta oculta de tu Google Drive para sincronizarse entre el móvil, la tablet y el ordenador.</p></section>`;
+}
 function vAjustes() {
   const s = db.settings;
   const fixed = db.events.filter(e => e.repeat === 'weekly');
   return topbar('Ajustes') + `<div class="settings">
+  ${googleCard()}
   <section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>
   <section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
-    <div class="srow"><span class="grow">Color principal</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
+    <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
     <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>
   <section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
     ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
       <button class="mini" data-a="panelUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="panelDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button></div>`).join('')}</section>
   <section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
-    ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><span class="grow">${esc(p.name)}</span><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section>
+    ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section>
+  <section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
+    ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>
   <section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
-    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section>
-  <section class="card"><h2>Cuentas</h2>
-    <div class="srow"><span class="grow">Google <span class="small muted">Calendar, Gmail, Tasks</span></span><span class="small muted">Etapa 2</span></div>
-    <div class="srow"><span class="grow">Outlook <span class="small muted">personal y US</span></span><span class="small muted">Etapa 3</span></div>
-    <p class="small muted" style="margin:0">Mientras tanto, tus datos se guardan solo en este dispositivo. Haz copias de seguridad.</p></section>
+    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section>
   <section class="card"><h2>Copia de seguridad</h2>
     <div class="foot"><button class="btn" data-a="export">Descargar copia</button><label class="btn" for="imp">Restaurar copia</label><input id="imp" type="file" accept="application/json,.json" data-ch="import" class="sr"></div>
     <div class="foot"><button class="btn danger" data-a="wipe">Borrar todo</button></div></section>
@@ -389,12 +577,12 @@ const sheet = $('#sheet'), panel = $('#panel');
 let sheetCtx = null, lastFocus = null;
 function openSheet(html, ctx) {
   lastFocus = document.activeElement; sheetCtx = ctx || {};
-  panel.innerHTML = html; sheet.hidden = false;
+  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false;
   const f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,button');
   if (f) setTimeout(() => f.focus(), 30);
 }
-function closeSheet() { sheet.classList.remove('search'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-const sheetFoot = (del) => `<div class="foot">${del ? '<button type="button" class="btn danger" data-a="sheetDel">Eliminar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div>`;
+function closeSheet() { sheet.classList.remove('search'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
+const sheetFoot = (del, extra) => `<div class="foot">${del ? '<button type="button" class="btn danger" data-a="sheetDel">Eliminar</button>' : ''}${extra || ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div>`;
 const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
 
 function editTask(id, preset = {}) {
@@ -410,26 +598,35 @@ function editTask(id, preset = {}) {
       <label class="f">Duración estimada<select name="est">${opt('', t.est, '—')}${[15, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, t.est, minLabel(m))).join('')}</select></label>
       <label class="f">Repetir<select name="repeat">${opt('', t.repeat, 'No')}${opt('daily', t.repeat, 'Cada día')}${opt('weekly', t.repeat, 'Cada semana')}${opt('monthly', t.repeat, 'Cada mes')}</select></label></div>
     <div class="f">Subtareas<div class="subs" id="subs">${(t.subtasks || []).map(subRow).join('')}</div><button type="button" class="btn sm" data-a="addSub" style="align-self:flex-start">+ Subtarea</button></div>
-    <label class="f">Notas<textarea name="notes">${esc(t.notes || '')}</textarea></label>
-    ${sheetFoot(!!id)}</form>`, { kind: 'task', id, fromNote: preset.fromNote });
+    <label class="f">Notas<textarea name="notes" placeholder="Admite formato y fórmulas ($…$)">${esc(t.notes || '')}</textarea></label>
+    ${t.notes ? `<div class="md small preview-md">${MD.render(t.notes)}</div>` : ''}
+    ${sheetFoot(!!id, '<button type="button" class="btn ghost" data-a="saveTpl">Guardar como plantilla</button>')}</form>`, { kind: 'task', id, fromNote: preset.fromNote, fromMail: preset.fromMail });
+  MD.typeset(panel);
 }
 const subRow = s => `<div class="sub"><input type="checkbox" ${s && s.d ? 'checked' : ''} aria-label="Hecha"><input type="text" value="${esc(s ? s.t : '')}" placeholder="Subtarea" aria-label="Subtarea"><button type="button" class="mini" data-a="delSub" aria-label="Quitar">${ic('x')}</button></div>`;
 
-function editEvent(id, preset = {}) {
-  const e = id ? byId('events', id) : Object.assign({ title: '', date: T(), start: '', end: '', repeat: 'none', days: [], color: COLORS[0] }, preset);
+function calSelect(cur) {
+  if (!gConnected() || !writableCals().length) return '';
+  return `<label class="f">Calendario<select name="cal">${opt('local', cur, 'Solo en Centralita')}${writableCals().map(c => opt(c.id, cur, c.name)).join('')}</select></label>`;
+}
+function editEvent(id, preset = {}, g) {
+  const e = g ? Object.assign({ repeat: 'none', days: [] }, g) : id ? byId('events', id) : Object.assign({ title: '', date: T(), start: '', end: '', repeat: 'none', days: [], color: COLORS[0] }, preset);
   if (!e) return;
   const weekly = e.repeat === 'weekly';
-  openSheet(`<form data-f="event"><h2>${id ? 'Evento' : weekly ? 'Nuevo horario fijo' : 'Nuevo evento'}</h2>
+  const curCal = g ? g.cal : id ? 'local' : (targetCal() || 'local');
+  openSheet(`<form data-f="event"><h2>${g ? 'Evento de Google' : id ? 'Evento' : weekly ? 'Nuevo horario fijo' : 'Nuevo evento'}</h2>
     <label class="f">Título<input class="big" name="title" value="${esc(e.title)}" required autofocus></label>
-    <div class="seg" role="radiogroup"><label class="chip" style="border:0"><input type="radio" name="repeat" value="none" ${!weekly ? 'checked' : ''}>Una vez</label><label class="chip" style="border:0"><input type="radio" name="repeat" value="weekly" ${weekly ? 'checked' : ''}>Cada semana</label></div>
+    ${g && g.recurring ? '<p class="small muted" style="margin:0">Este evento se repite: los cambios afectan solo a este día.</p>' : `<div class="seg" role="radiogroup"><label class="chip" style="border:0"><input type="radio" name="repeat" value="none" ${!weekly ? 'checked' : ''}>Una vez</label><label class="chip" style="border:0"><input type="radio" name="repeat" value="weekly" ${weekly ? 'checked' : ''}>Cada semana</label></div>`}
     <label class="f" data-show="none" ${weekly ? 'hidden' : ''}>Fecha<input type="date" name="date" value="${esc(e.date || T())}"></label>
     <div class="f" data-show="weekly" ${weekly ? '' : 'hidden'}>Días<div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip"><input type="checkbox" name="days" value="${d}" ${(e.days || []).includes(d) ? 'checked' : ''}>${DOW[d]}</label>`).join('')}</div></div>
     <div class="row"><label class="f">Empieza<input type="time" name="start" value="${esc(e.start || '')}"></label><label class="f">Termina<input type="time" name="end" value="${esc(e.end || '')}"></label></div>
     <label class="check"><input type="checkbox" name="allDay" ${e.allDay ? 'checked' : ''}>Todo el día</label>
+    ${calSelect(curCal)}
     <label class="f">Lugar<input name="place" value="${esc(e.place || '')}"></label>
-    <div class="f">Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${e.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
+    <div class="f" data-cal-local ${curCal !== 'local' ? 'hidden' : ''}>Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${e.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
     <label class="f">Notas<textarea name="notes">${esc(e.notes || '')}</textarea></label>
-    ${sheetFoot(!!id)}</form>`, { kind: 'event', id, fromNote: preset.fromNote });
+    ${g && g.link ? `<a class="small" href="${esc(g.link)}" target="_blank" rel="noopener">Abrir en Google Calendar</a>` : ''}
+    ${sheetFoot(!!(id || g))}</form>`, { kind: g ? 'gevent' : 'event', id, g, fromNote: preset.fromNote });
 }
 function editDate(id, preset = {}) {
   const x = id ? byId('dates', id) : Object.assign({ title: '', date: T(), yearly: false, remind: 7 }, preset);
@@ -453,24 +650,53 @@ function editProject(id) {
   openSheet(`<form data-f="project"><h2>${id ? 'Proyecto' : 'Nuevo proyecto'}</h2>
     <label class="f">Nombre<input name="name" value="${esc(p.name)}" required autofocus></label>
     <div class="f">Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${p.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
-    ${id ? '<p class="small muted" style="margin:0">Si lo eliminas, sus tareas se quedan sin proyecto.</p>' : ''}${sheetFoot(!!id)}</form>`, { kind: 'project', id });
+    ${id ? '<p class="small muted" style="margin:0">Si lo eliminas, sus tareas y notas se quedan sin proyecto.</p>' : ''}${sheetFoot(!!id)}</form>`, { kind: 'project', id });
+}
+function editDesc(id) {
+  const p = proj(id); if (!p) return;
+  openSheet(`<form data-f="desc"><h2>Descripción de ${esc(p.name)}</h2><textarea name="text" autofocus style="min-height:220px" placeholder="# Objetivo&#10;- Paso 1&#10;- [ ] Algo pendiente&#10;Fórmula: $\\tilde K(S^n)$">${esc(p.desc || '')}</textarea>${sheetFoot(false)}</form>`, { kind: 'desc', id });
 }
 function editNote(id) {
   const n = byId('notes', id); if (!n) return;
-  openSheet(`<form data-f="note"><h2>Nota</h2><textarea name="text" autofocus style="min-height:160px">${esc(n.text)}</textarea>${sheetFoot(true)}</form>`, { kind: 'note', id });
+  openSheet(`<form data-f="note"><h2>Nota</h2><textarea name="text" autofocus style="min-height:180px">${esc(n.text)}</textarea>
+    <label class="f">Proyecto<select name="project">${opt('', n.project, 'Sin proyecto')}${db.projects.map(p => opt(p.id, n.project, p.name)).join('')}</select></label>${sheetFoot(true)}</form>`, { kind: 'note', id });
+}
+function editTpl(id) {
+  const t = id ? byId('templates', id) : { name: '', title: '', project: null, est: null, prio: 0, subtasks: [] };
+  if (!t) return;
+  openSheet(`<form data-f="tpl"><h2>${id ? 'Plantilla' : 'Nueva plantilla'}</h2>
+    <label class="f">Nombre de la plantilla<input name="name" value="${esc(t.name)}" required autofocus></label>
+    <label class="f">Título de la tarea<input name="title" value="${esc(t.title)}"></label>
+    <div class="row"><label class="f">Proyecto<select name="project">${opt('', t.project, 'Sin proyecto')}${db.projects.map(p => opt(p.id, t.project, p.name)).join('')}</select></label>
+      <label class="f">Duración<select name="est">${opt('', t.est, '—')}${[15, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, t.est, minLabel(m))).join('')}</select></label>
+      <label class="f">Prioridad<select name="prio">${opt(0, t.prio, 'Normal')}${opt(1, t.prio, 'Importante')}${opt(2, t.prio, 'Urgente')}</select></label></div>
+    <label class="f">Subtareas (una por línea)<textarea name="subs" style="min-height:140px">${esc(t.subtasks.join('\n'))}</textarea></label>${sheetFoot(!!id)}</form>`, { kind: 'tpl', id });
+}
+function useTpl(id, project) {
+  const t = byId('templates', id); if (!t) return;
+  editTask(null, { title: t.title, project: project || t.project, est: t.est, prio: t.prio, subtasks: t.subtasks.map(s => ({ t: s, d: false })) });
+  setTimeout(() => { const i = panel.querySelector('[name=title]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 60);
+}
+function tplChooser(project) {
+  openSheet(`<h2>Usar plantilla</h2><div class="row">${db.templates.map(t => `<button class="btn" data-a="useTpl" data-id="${esc(t.id)}" data-p="${esc(project || '')}">${ic('plantilla', 18)}${esc(t.name)}</button>`).join('') || '<p class="empty">No tienes plantillas.</p>'}</div>
+    <div class="foot"><button class="btn sm" data-a="newTpl">+ Nueva plantilla</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function newChooser() {
   openSheet(`<h2>Añadir</h2><div class="row">
     <button class="btn" data-a="newTask">${ic('tareas', 18)}Tarea</button><button class="btn" data-a="newEvent" data-d="${T()}">${ic('agenda', 18)}Evento</button>
     <button class="btn" data-a="newFixed">${ic('repe', 18)}Horario fijo</button><button class="btn" data-a="newDate">${ic('fechas', 18)}Fecha</button>
-    <button class="btn" data-a="newNote">${ic('notas', 18)}Nota</button><button class="btn" data-a="newLink">${ic('web', 18)}Acceso web</button></div>
+    <button class="btn" data-a="newNote">${ic('notas', 18)}Nota</button><button class="btn" data-a="newLink">${ic('web', 18)}Acceso web</button>
+    <button class="btn" data-a="newProject">${ic('carpeta', 18)}Proyecto</button></div>
+    ${db.templates.length ? `<div class="sec">Desde plantilla</div><div class="row">${db.templates.map(t => `<button class="btn" data-a="useTpl" data-id="${esc(t.id)}">${ic('plantilla', 18)}${esc(t.name)}</button>`).join('')}</div>` : ''}
     <p class="small muted" style="margin:0">Truco: en Hoy escribe directamente «cena el viernes a las 9» o «entregar reseña mañana !».</p>
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function moreMenu() {
   openSheet(`<h2>Más</h2><div class="row">
-    <a class="btn" href="#fechas" data-a="close">${ic('fechas', 18)}Fechas</a><a class="btn" href="#web" data-a="close">${ic('web', 18)}Web</a>
-    <a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a><button class="btn" data-a="search">${ic('buscar', 18)}Buscar</button></div>
+    <a class="btn" href="#notas" data-a="close">${ic('notas', 18)}Notas</a><a class="btn" href="#fechas" data-a="close">${ic('fechas', 18)}Fechas</a>
+    <a class="btn" href="#web" data-a="close">${ic('web', 18)}Web</a><a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a>
+    <button class="btn" data-a="search">${ic('buscar', 18)}Buscar</button></div>
+    ${db.projects.length ? `<div class="sec">Proyectos</div><div class="row">${db.projects.map(p => `<a class="btn" href="#p-${esc(p.id)}" data-a="close"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</a>`).join('')}</div>` : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function fixedList() {
@@ -480,7 +706,7 @@ function fixedList() {
     <div class="foot"><button class="btn" data-a="newFixed">+ Añadir</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 
-function saveForm(f) {
+async function saveForm(f) {
   const fd = new FormData(f); const g = k => String(fd.get(k) ?? '').trim();
   const c = sheetCtx || {};
   if (c.kind === 'task') {
@@ -489,13 +715,33 @@ function saveForm(f) {
     if (data.time && !data.plan) data.plan = data.due || T();
     if (c.id) Object.assign(byId('tasks', c.id), data);
     else db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false }, data));
-  } else if (c.kind === 'event') {
+  } else if (c.kind === 'event' || c.kind === 'gevent') {
     const repeat = g('repeat') === 'weekly' ? 'weekly' : 'none';
-    const data = { title: g('title') || 'Sin título', repeat, date: repeat === 'none' ? (g('date') || T()) : (c.id && byId('events', c.id).date) || T(), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
+    const data = { title: g('title') || 'Sin título', repeat, date: repeat === 'none' ? (g('date') || T()) : (c.id && byId('events', c.id) && byId('events', c.id).date) || T(), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
     if (data.start && !data.end) data.end = addMinutes(data.start, 60);
+    if (!data.start) data.allDay = true;
     if (repeat === 'weekly' && !data.days.length) { toast('Elige al menos un día'); return; }
-    if (c.id) Object.assign(byId('events', c.id), data);
-    else db.events.push(Object.assign({ id: uid(), created: Date.now() }, data));
+    const cal = f.elements.cal ? f.elements.cal.value : (c.kind === 'gevent' ? c.g.cal : 'local');
+    if (cal === 'local') {
+      if (c.kind === 'gevent') { closeSheet(); await gTry(async () => { db.events.push(Object.assign({ id: uid(), created: Date.now() }, data)); await G.cal.remove(c.g.cal, c.g.gid); GC.events.delete(c.g.cal + '|' + c.g.gid); saveGC(); }, 'Movido a la Centralita'); commit(); return; }
+      if (c.id) Object.assign(byId('events', c.id), data); else db.events.push(Object.assign({ id: uid(), created: Date.now() }, data));
+    } else {
+      const ev = Object.assign({}, data, { weekly: repeat === 'weekly' });
+      if (repeat === 'weekly') { ev.date = nextWeekday(T(), data.days); }
+      closeSheet();
+      await gTry(async () => {
+        if (c.kind === 'gevent' && c.g.cal === cal) { const r = await G.cal.update(cal, c.g.gid, ev); putG(r, cal); }
+        else {
+          const r = await G.cal.create(cal, ev); putG(r, cal);
+          if (c.kind === 'gevent') { await G.cal.remove(c.g.cal, c.g.gid); GC.events.delete(c.g.cal + '|' + c.g.gid); }
+          if (c.kind === 'event' && c.id) db.events = db.events.filter(e => e.id !== c.id);
+          if (repeat === 'weekly') GC.ranges = {};
+        }
+        saveGC();
+      }, 'Guardado en Google Calendar');
+      if (c.fromNote) db.notes = db.notes.filter(n => n.id !== c.fromNote);
+      commit(); return;
+    }
   } else if (c.kind === 'date') {
     const data = { title: g('title'), date: g('date'), yearly: !!fd.get('yearly'), remind: +g('remind'), year: +g('year') || null };
     if (c.id) Object.assign(byId('dates', c.id), data); else db.dates.push(Object.assign({ id: uid() }, data));
@@ -504,50 +750,71 @@ function saveForm(f) {
     if (c.id) Object.assign(byId('links', c.id), data); else db.links.push(Object.assign({ id: uid() }, data));
   } else if (c.kind === 'project') {
     const data = { name: g('name'), color: g('color') || COLORS[0] };
-    if (c.id) Object.assign(proj(c.id), data); else db.projects.push(Object.assign({ id: uid() }, data));
+    if (c.id) Object.assign(proj(c.id), data); else db.projects.push(Object.assign({ id: uid(), desc: '', links: [] }, data));
+  } else if (c.kind === 'desc') {
+    proj(c.id).desc = String(fd.get('text') || '');
   } else if (c.kind === 'note') {
-    byId('notes', c.id).text = g('text');
+    const n = byId('notes', c.id); n.text = String(fd.get('text') || '').trim(); n.project = g('project') || null;
+  } else if (c.kind === 'tpl') {
+    const data = { name: g('name'), title: String(fd.get('title') || ''), project: g('project') || null, est: +g('est') || null, prio: +g('prio') || 0, subtasks: String(fd.get('subs') || '').split('\n').map(s => s.trim()).filter(Boolean) };
+    if (c.id) Object.assign(byId('templates', c.id), data); else db.templates.push(Object.assign({ id: uid() }, data));
   }
   if (c.fromNote) db.notes = db.notes.filter(n => n.id !== c.fromNote);
   closeSheet(); commit(); toast('Guardado');
 }
+function nextWeekday(from, days) { for (let i = 0; i < 7; i++) { const d = addDays(from, i); if (days.includes(wd(d))) return d; } return from; }
+function putG(raw, calId) {
+  const c = gs().cals.find(x => x.id === calId) || { id: calId, name: '', color: COLORS[0] };
+  const it = G.cal.toItem(raw, c); GC.events.set(calId + '|' + it.gid, it);
+}
 
 /* ---------- borrar con deshacer ---------- */
+const PENDING = 'centralita.gpending';
+const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING) || '[]'); } catch (e) { return []; } };
+const addPending = x => { const p = pending(); p.push(x); localStorage.setItem(PENDING, JSON.stringify(p)); };
 let undo = null;
 function remove(col, id) {
   const i = db[col].findIndex(x => x.id === id); if (i < 0) return;
   const [item] = db[col].splice(i, 1);
   let extra = null;
-  if (col === 'projects') { extra = db.tasks.filter(t => t.project === id).map(t => t.id); db.tasks.forEach(t => { if (t.project === id) t.project = null; }); if (ui.tp === id) ui.tp = null; }
+  if (col === 'projects') {
+    extra = { tasks: db.tasks.filter(t => t.project === id).map(t => t.id), notes: db.notes.filter(n => n.project === id).map(n => n.id) };
+    db.tasks.forEach(t => { if (t.project === id) t.project = null; }); db.notes.forEach(n => { if (n.project === id) n.project = null; });
+    if (ui.tp === id) ui.tp = null; if (ui.pid === id) location.hash = '#tareas';
+  }
+  if (col === 'tasks') {
+    if (item.gEvent && item.gEvent.id) addPending({ t: 'event', cal: item.gEvent.cal, id: item.gEvent.id });
+    if (item.gTask && item.gTask.id) addPending({ t: 'task', id: item.gTask.id });
+  }
   undo = { col, item, i, extra };
   commit(); toast('Eliminado', 'Deshacer');
 }
 function doUndo() {
   if (!undo) return;
   db[undo.col].splice(undo.i, 0, undo.item);
-  if (undo.extra) undo.extra.forEach(tid => { const t = byId('tasks', tid); if (t) t.project = undo.item.id; });
+  if (undo.extra) { undo.extra.tasks.forEach(tid => { const t = byId('tasks', tid); if (t) t.project = undo.item.id; }); undo.extra.notes.forEach(nid => { const n = byId('notes', nid); if (n) n.project = undo.item.id; }); }
+  if (undo.col === 'tasks') { undo.item.gEvent = null; undo.item.gTask = null; }
   undo = null; commit(); hideToast();
 }
 let toastT = null;
 function toast(msg, action) {
   const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button data-a="undo">${esc(action)}</button>` : ''}`;
-  el.hidden = false; clearTimeout(toastT); toastT = setTimeout(hideToast, action ? 6000 : 2200);
+  el.hidden = false; clearTimeout(toastT); toastT = setTimeout(hideToast, action ? 6000 : 2400);
 }
 function hideToast() { $('#toast').hidden = true; }
 
 /* ---------- acciones de tareas ---------- */
-function toggleTask(id) {
-  const t = byId('tasks', id); if (!t) return;
+function completeTask(t, quiet) {
   t.done = !t.done; t.doneAt = t.done ? T() : null;
   if (t.done && t.repeat) {
     const step = d => t.repeat === 'daily' ? addDays(d, 1) : t.repeat === 'weekly' ? addDays(d, 7) : (() => { const x = fromDs(d); return ds(new Date(x.getFullYear(), x.getMonth() + 1, x.getDate())); })();
-    const n = Object.assign({}, t, { id: uid(), created: Date.now(), done: false, doneAt: null, subtasks: (t.subtasks || []).map(s => ({ t: s.t, d: false })) });
+    const n = Object.assign({}, t, { id: uid(), created: Date.now(), done: false, doneAt: null, gEvent: null, gTask: null, subtasks: (t.subtasks || []).map(s => ({ t: s.t, d: false })) });
     if (t.due) n.due = step(t.due); if (t.plan) n.plan = step(t.plan); if (!t.due && !t.plan) n.plan = step(T());
     db.tasks.push(n); t.repeat = null;
-    toast('Hecha. La siguiente: ' + dueLabel(n.plan || n.due));
-  } else if (t.done) toast('¡Hecha!');
-  commit();
+    if (!quiet) toast('Hecha. La siguiente: ' + dueLabel(n.plan || n.due));
+  } else if (t.done && !quiet) toast('¡Hecha!');
 }
+function toggleTask(id) { const t = byId('tasks', id); if (!t) return; completeTask(t); commit(); }
 
 /* ---------- captura ---------- */
 function describe(p) {
@@ -557,6 +824,7 @@ function describe(p) {
   if (p.kind !== 'note') {
     if (p.date) bits.push(`<span class="pill">${p.kind === 'task' ? 'vence ' : ''}${esc(fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>`);
     if (p.time) bits.push(`<span class="pill">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''}</span>`);
+    if (p.kind === 'event' && targetCal()) { const c = gs().cals.find(c => c.id === targetCal()); if (c) bits.push(`<span class="pill">en ${esc(c.name)}</span>`); }
     if (p.minutes && p.kind === 'task') bits.push(`<span class="pill">${esc(minLabel(p.minutes))}</span>`);
     if (p.prio === 2) bits.push('<span class="pill" style="color:var(--danger)">urgente</span>'); else if (p.prio === 1) bits.push('<span class="pill">importante</span>');
     if (p.projectName) bits.push(`<span class="pill">${p.project ? '' : 'nuevo proyecto: '}${esc(p.projectName)}</span>`);
@@ -570,32 +838,55 @@ function preview() {
   const v = c.value.trim();
   el.innerHTML = v ? describe(parse(v, new Date(), db.projects)) : '';
 }
-function addFromText(text) {
+async function addFromText(text) {
   const p = parse(text, new Date(), db.projects);
   if (!p.title) return;
-  if (p.projectName && !p.project) { const np = { id: uid(), name: p.projectName, color: COLORS[db.projects.length % COLORS.length] }; db.projects.push(np); p.project = np.id; }
-  if (p.kind === 'note') db.notes.push({ id: uid(), text: cap(p.title), created: Date.now() });
-  else if (p.kind === 'event') db.events.push({ id: uid(), created: Date.now(), title: p.title, date: p.date, start: p.time, end: p.end, allDay: !p.time, repeat: 'none', days: [], color: p.project ? proj(p.project).color : COLORS[0], place: '', notes: '' });
-  else if (p.kind === 'date') db.dates.push({ id: uid(), title: p.title, date: p.date, yearly: p.yearly, remind: 7, year: p._year || null });
+  if (p.projectName && !p.project) { const np = { id: uid(), name: p.projectName, color: COLORS[db.projects.length % COLORS.length], desc: '', links: [] }; db.projects.push(np); p.project = np.id; }
+  if (p.kind === 'note') { db.notes.push({ id: uid(), text: cap(p.title), created: Date.now(), project: p.project || null }); commit(); toast('Añadido a la bandeja'); return; }
+  if (p.kind === 'event') {
+    const ev = { title: p.title, date: p.date, start: p.time, end: p.end, allDay: !p.time, repeat: 'none', days: [], color: p.project ? proj(p.project).color : COLORS[0], place: '', notes: '' };
+    const cal = targetCal();
+    if (cal && G.valid()) { await gTry(async () => { const r = await G.cal.create(cal, ev); putG(r, cal); saveGC(); }, 'Añadido a Google Calendar', () => { db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); }); commit(); return; }
+    db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); commit(); toast(cal ? 'Añadido (sin conexión con Google: se guarda solo aquí)' : 'Añadido a la agenda'); return;
+  }
+  if (p.kind === 'date') db.dates.push({ id: uid(), title: p.title, date: p.date, yearly: p.yearly, remind: 7, year: p._year || null });
   else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '' });
-  const where = { note: 'la bandeja', event: 'la agenda', date: 'fechas importantes', task: 'tareas' }[p.kind];
-  commit(); toast('Añadido a ' + where);
+  commit(); toast('Añadido a ' + (p.kind === 'date' ? 'fechas importantes' : 'tareas'));
 }
 
-/* ---------- búsqueda ---------- */
+/* ---------- búsqueda y comandos ---------- */
+let cmdList = [];
+function commands() {
+  const go = h => () => { closeSheet(); location.hash = h; };
+  const c = [
+    ['Nueva tarea', () => editTask(null, {})], ['Nuevo evento', () => editEvent(null, { date: T() })], ['Nueva fecha importante', () => editDate(null)],
+    ['Nuevo horario fijo', () => editEvent(null, { repeat: 'weekly', days: [wd(T())] })], ['Nueva nota', go('#notas')], ['Nuevo proyecto', () => editProject(null)],
+    ...VIEWS.map(([id, n]) => ['Ir a ' + n, go('#' + id)]), ['Ir a Ajustes', go('#ajustes')],
+    ['Tema oscuro', () => { db.settings.theme = 'dark'; applySettings(); commit(); closeSheet(); }], ['Tema claro', () => { db.settings.theme = 'light'; applySettings(); commit(); closeSheet(); }],
+    ['Sincronizar con Google', () => { closeSheet(); syncAll(true); }], ['Descargar copia de seguridad', () => { closeSheet(); exportData(); }],
+    ...db.templates.map(t => ['Plantilla: ' + t.name, () => useTpl(t.id)]),
+    ...db.projects.map(p => ['Proyecto: ' + p.name, go('#p-' + p.id)])
+  ];
+  return c;
+}
 function openSearch() {
-  openSheet(`<h2>Buscar</h2><input class="f" id="q" placeholder="Tareas, eventos, notas, fechas, webs…" autofocus style="height:46px;border:1px solid var(--line);border-radius:11px;padding:0 12px;font-size:16px;background:var(--bg);color:var(--ink);width:100%">
+  openSheet(`<h2>Buscar o hacer algo</h2><input id="q" placeholder="«nueva tarea», «tfg», «ir a agenda», un correo…" autofocus autocomplete="off" style="height:46px;border:1px solid var(--line);border-radius:11px;padding:0 12px;font-size:16px;background:var(--bg);color:var(--ink);width:100%">
     <div class="results" id="results"></div><div class="foot"><span class="grow small muted">Ctrl + K desde cualquier sitio</span><button class="btn" data-a="close">Cerrar</button></div>`);
-  sheet.classList.add('search');
+  sheet.classList.add('search'); runSearch('');
 }
 function runSearch(q) {
-  q = q.trim().toLowerCase(); const out = [];
-  if (q) {
-    const m = s => String(s || '').toLowerCase().includes(q);
-    db.tasks.filter(t => m(t.title) || m(t.notes)).slice(0, 8).forEach(t => out.push(['Tarea', t.title, 'editTask', t.id]));
-    db.events.filter(e => m(e.title) || m(e.place)).slice(0, 8).forEach(e => out.push(['Evento', e.title + (e.date && e.repeat !== 'weekly' ? ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }) : ''), 'editEvent', e.id]));
+  const nq = norm(q.trim()); const out = [];
+  const all = commands();
+  cmdList = nq ? all.filter(([n]) => norm(n).includes(nq)).slice(0, 6) : all.slice(0, 7);
+  cmdList.forEach((c, i) => out.push(['Acción', c[0], 'cmd', String(i)]));
+  if (nq) {
+    const m = s => norm(s).includes(nq);
+    db.tasks.filter(t => m(t.title) || m(t.notes)).slice(0, 8).forEach(t => out.push([t.done ? 'Hecha' : 'Tarea', t.title, 'editTask', t.id]));
+    db.events.filter(e => m(e.title) || m(e.place)).slice(0, 6).forEach(e => out.push(['Evento', e.title + (e.date && e.repeat !== 'weekly' ? ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }) : ''), 'editEvent', e.id]));
+    [...GC.events.values()].filter(e => !e.taskId && (m(e.title) || m(e.place))).slice(0, 6).forEach(e => out.push(['Google', e.title + ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }), 'editGEvent', e.cal + '|' + e.gid]));
     db.dates.filter(x => m(x.title)).slice(0, 5).forEach(x => out.push(['Fecha', x.title, 'editDate', x.id]));
     db.notes.filter(n => m(n.text)).slice(0, 5).forEach(n => out.push(['Nota', n.text.slice(0, 80), 'noteEdit', n.id]));
+    GC.mail.filter(x => m(x.subject) || m(x.from)).slice(0, 5).forEach(x => out.push(['Correo', x.from + ': ' + x.subject, 'mailOpen', x.id]));
     db.links.filter(l => m(l.name) || m(l.url)).slice(0, 5).forEach(l => out.push(['Web', l.name, 'openLink', l.id]));
   }
   $('#results').innerHTML = out.map(([k, t, a, id]) => `<button class="res" data-a="${a}" data-id="${esc(id)}"><em>${k}</em><span>${esc(t)}</span></button>`).join('') || (q ? '<p class="empty">Sin resultados.</p>' : '');
@@ -613,10 +904,160 @@ function importData(file) {
     try {
       const d = JSON.parse(r.result);
       if (!d || !Array.isArray(d.tasks) || !d.settings) throw 0;
-      db = Object.assign(fresh(), d); applySettings(); commit(); toast('Copia restaurada');
+      const keepG = gs(); db = upgrade(d); if (keepG.clientId && !gs().clientId) db.settings.google = keepG;
+      applySettings(); commit(); toast('Copia restaurada');
     } catch (e) { toast('Ese archivo no es una copia válida'); }
   };
   r.readAsText(file);
+}
+
+/* ---------- Google: sincronización ---------- */
+let syncing = false, syncQueued = false, pushT = null;
+function schedulePush() { if (!gOnline()) return; clearTimeout(pushT); pushT = setTimeout(() => syncAll(false, true), 4000); }
+function gErr(e) {
+  if (e && e.code === 'auth') return 'La sesión de Google ha caducado';
+  if (e && e.code === 'offline') return 'Sin conexión';
+  if (e && e.code === 403) return 'Google ha denegado el permiso. Revisa que las APIs estén activadas (mira la guía).';
+  return 'Google: ' + ((e && (e.msg || e.code)) || 'error');
+}
+async function gTry(fn, okMsg, fallback) {
+  try { await fn(); if (okMsg) toast(okMsg); return true; }
+  catch (e) { if (fallback) fallback(); toast(gErr(e) + (fallback ? ' · guardado solo aquí' : '')); if (e && e.code === 'auth') render(); return false; }
+}
+function merge(a, b) {
+  const out = upgrade(a);
+  const tomb = Object.assign({}, b.tomb || {});
+  for (const [k, v] of Object.entries(a.tomb || {})) tomb[k] = Math.max(tomb[k] || 0, v);
+  for (const col of COLS) {
+    const m = new Map();
+    (b[col] || []).forEach(x => m.set(x.id, x));
+    (a[col] || []).forEach(x => { const y = m.get(x.id); if (!y || (x.u || 0) >= (y.u || 0)) m.set(x.id, x); });
+    const order = new Map((a[col] || []).map((x, i) => [x.id, i]));
+    out[col] = [...m.values()].filter(x => !(tomb[x.id] && tomb[x.id] >= (x.u || 0)))
+      .sort((x, y) => (x.ord ?? order.get(x.id) ?? 1e9) - (y.ord ?? order.get(y.id) ?? 1e9));
+  }
+  if (b.settings && (b.settings.u || 0) > (a.settings.u || 0)) out.settings = upgrade({ settings: b.settings }).settings;
+  const cut = Date.now() - 90 * 864e5;
+  for (const k of Object.keys(tomb)) if (tomb[k] < cut) delete tomb[k];
+  out.tomb = tomb;
+  return out;
+}
+async function refreshCalendars() {
+  const list = await G.cal.list();
+  const old = new Map(gs().cals.map(c => [c.id, c]));
+  gs().cals = list.map(c => Object.assign(c, { on: old.has(c.id) ? old.get(c.id).on !== false : !/holiday|festivos|#contacts|addressbook/i.test(c.id) }));
+  if (gs().target !== 'local' && !writableCals().some(c => c.id === gs().target)) { const p = writableCals().find(c => c.primary); gs().target = p ? p.id : 'local'; }
+}
+async function pushBlocks() {
+  const g = gs(); const target = targetCal() || (writableCals().find(c => c.primary) || {}).id;
+  for (const x of pending().filter(x => x.t === 'event')) { await G.cal.remove(x.cal, x.id); }
+  localStorage.setItem(PENDING, JSON.stringify(pending().filter(x => x.t !== 'event')));
+  if (!g.blocks || !target) return;
+  for (const t of db.tasks) {
+    const want = !!(t.plan && t.time && !t.done);
+    const sig = want ? [t.title, t.plan, t.time, t.est || 60, t.notes || ''].join('|') : '';
+    if (want && (!t.gEvent || !t.gEvent.id || t.gEvent.sig !== sig)) {
+      const ev = { title: t.title, date: t.plan, start: t.time, end: addMinutes(t.time, t.est || 60), notes: (t.notes ? t.notes + '\n\n' : '') + 'Bloque de trabajo de la Centralita', taskId: t.id };
+      if (t.gEvent && t.gEvent.id) {
+        try { await G.cal.update(t.gEvent.cal, t.gEvent.id, ev); t.gEvent = Object.assign({}, t.gEvent, { sig }); continue; }
+        catch (e) { if (e.code !== 404 && e.code !== 410) throw e; }
+      }
+      const r = await G.cal.create(target, ev); t.gEvent = { cal: target, id: r.id, sig };
+    } else if (!want && t.gEvent && t.gEvent.id) {
+      await G.cal.remove(t.gEvent.cal, t.gEvent.id); t.gEvent = null;
+    }
+  }
+}
+async function mirrorTasks() {
+  const g = gs();
+  if (!g.tasksMirror) return;
+  if (!g.tasksList) g.tasksList = await G.tasks.ensureList();
+  let remote;
+  try { remote = await G.tasks.all(g.tasksList); }
+  catch (e) { if (e.code !== 404) throw e; g.tasksList = await G.tasks.ensureList(); remote = await G.tasks.all(g.tasksList); }
+  for (const x of pending().filter(x => x.t === 'task')) await G.tasks.remove(g.tasksList, x.id);
+  localStorage.setItem(PENDING, JSON.stringify(pending().filter(x => x.t !== 'task')));
+  const byG = new Map(remote.map(r => [r.id, r]));
+  const list = db.tasks.slice();
+  for (const t of list) {
+    const date = t.due || t.plan;
+    if (t.gTask && t.gTask.id) {
+      const r = byG.get(t.gTask.id);
+      if (!r || r.deleted) { t.gTask = { id: null, off: true }; continue; }
+      if (r.status === 'completed' && !t.done) { completeTask(t, true); }
+      const sig = [t.title, date || '', t.done ? 1 : 0].join('|');
+      if (sig !== t.gTask.sig) { await G.tasks.update(g.tasksList, t.gTask.id, { title: t.title, due: date ? date + 'T00:00:00.000Z' : null, status: t.done ? 'completed' : 'needsAction' }); t.gTask = Object.assign({}, t.gTask, { sig }); }
+    } else if (!t.gTask && !t.done && date) {
+      const r = await G.tasks.create(g.tasksList, { title: t.title, due: date + 'T00:00:00.000Z', notes: t.notes || '' });
+      t.gTask = { id: r.id, sig: [t.title, date, 0].join('|') };
+    }
+  }
+  for (const t of db.tasks) if (!list.includes(t) && !t.done && (t.due || t.plan) && !t.gTask) {
+    const date = t.due || t.plan; const r = await G.tasks.create(g.tasksList, { title: t.title, due: date + 'T00:00:00.000Z' }); t.gTask = { id: r.id, sig: [t.title, date, 0].join('|') };
+  }
+}
+async function refreshMail(force) {
+  const g = gs(); if (!g.mail) return;
+  if (!force && Date.now() - GC.mailAt < 90000) return;
+  GC.mail = await G.gmail.inbox(g.mailQuery || 'in:inbox is:unread', 25); GC.mailAt = Date.now(); saveGC();
+}
+async function fetchRange(from, to, force) {
+  if (!gOnline()) return;
+  const key = from + '|' + to;
+  if (!force && GC.ranges[key] && Date.now() - GC.ranges[key] < 5 * 60000) return;
+  GC.ranges[key] = Date.now();
+  try {
+    const cals = gs().cals.filter(c => c.on !== false);
+    const res = await Promise.all(cals.map(c => G.cal.events(c, from, to).then(evs => ({ c, evs }))));
+    for (const { c, evs } of res) {
+      for (const [k, e] of GC.events) if (e.cal === c.id && e.date <= to && (e.endDate || e.date) >= from) GC.events.delete(k);
+      evs.forEach(e => GC.events.set(c.id + '|' + e.gid, e));
+    }
+    const cut = addDays(T(), -60);
+    for (const [k, e] of GC.events) if ((e.endDate || e.date) < cut) GC.events.delete(k);
+    saveGC(); if (sheet.hidden) render();
+  } catch (e) { delete GC.ranges[key]; if (e.code === 'auth') render(); }
+}
+function ensureVisibleRange() { if (!gOnline()) return; const [a, b] = visibleRange(); fetchRange(a, b); }
+
+async function syncAll(manual, light) {
+  if (!gConnected()) { if (manual) location.hash = '#ajustes'; return; }
+  if (!G.valid()) { if (manual) G.signIn({ clientId: gs().clientId, hint: gs().email }); return; }
+  if (syncing) { syncQueued = true; return; }
+  syncing = true; GC.status = 'busy'; GC.err = ''; if (manual) toast('Sincronizando…');
+  try {
+    // 1. Traer la copia de Drive y fusionar
+    const f = await G.drive.find();
+    if (f) { const remote = await G.drive.read(f.id); if (remote && remote.settings) { db = merge(db, remote); rebuildSnap(); persist(); applySettings(); } }
+    if (!light) await refreshCalendars();
+    // 2. Bloques en Calendar y tareas en Google Tasks
+    await pushBlocks();
+    await mirrorTasks();
+    save(true); persist();
+    // 3. Subir la copia fusionada
+    if (f) await G.drive.write(f.id, db); else await G.drive.create(db);
+    // 4. Calendario y correo
+    if (!light) GC.ranges = {};
+    await refreshMail(!light);
+    GC.lastSync = Date.now(); saveGC();
+    if (manual) toast('Sincronizado');
+  } catch (e) {
+    GC.err = gErr(e); if (manual || e.code !== 'offline') toast(GC.err);
+  } finally {
+    syncing = false; GC.status = '';
+    if (sheet.hidden) render();
+    if (syncQueued) { syncQueued = false; setTimeout(() => syncAll(false, true), 800); }
+  }
+}
+async function afterConnect() {
+  try {
+    const p = await G.gmail.profile().catch(() => null);
+    if (p && p.emailAddress) gs().email = p.emailAddress;
+    if (!gs().email) gs().email = 'tu cuenta de Google';
+    await refreshCalendars();
+    save(); render();
+  } catch (e) { toast(gErr(e)); }
+  syncAll(true);
 }
 
 /* ---------- ajustes visuales ---------- */
@@ -626,7 +1067,13 @@ function applySettings() {
   r.style.setProperty('--accent', s.accent); r.dataset.density = s.density;
   const m = $('meta[name=theme-color]'); if (m) m.content = r.dataset.theme === 'dark' ? '#0b0e13' : '#151a2b';
 }
-const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; };
+const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return false; [arr[i], arr[j]] = [arr[j], arr[i]]; return true; };
+const reord = arr => arr.forEach((x, i) => { x.ord = i; });
+function toggleMdCheck(text, n) {
+  let k = -1;
+  return text.replace(/^(\s*[-*]\s+\[)( |x|X)(\])/gm, (m, a, b, c) => { k++; return k === n ? a + (b === ' ' ? 'x' : ' ') + c : m; });
+}
+function gEventByKey(k) { return GC.events.get(k); }
 
 /* ---------- eventos ---------- */
 let wipeArmed = false;
@@ -635,12 +1082,23 @@ document.addEventListener('click', e => {
   if (e.target === sheet) { closeSheet(); return; }
   if (!b) return;
   const a = b.dataset.a, id = b.dataset.id;
+  const mail = () => GC.mail.find(m => m.id === id);
   const acts = {
     close: () => { if (b.tagName !== 'A') e.preventDefault(); closeSheet(); },
     more: moreMenu, search: () => { if (!sheet.hidden) closeSheet(); openSearch(); }, new: newChooser,
+    cmd: () => { const c = cmdList[+id]; if (c) c[1](); },
     toggle: () => toggleTask(id),
     editTask: () => editTask(id), editEvent: () => editEvent(id), editDate: () => editDate(id), editLink: () => editLink(id), editProject: () => editProject(id),
-    newTask: () => editTask(null, { plan: ui.view === 'hoy' ? T() : null, project: ui.tp }),
+    editGEvent: () => { const g = gEventByKey(id); if (g) editEvent(null, {}, g); },
+    editDesc: () => editDesc(id), editTpl: () => editTpl(id), newTpl: () => editTpl(null),
+    useTpl: () => useTpl(id, b.dataset.p || null), tplFor: () => tplChooser(id),
+    saveTpl: () => {
+      const f = b.closest('form'); const fd = new FormData(f);
+      const subs = $$('.sub input[type=text]', f).map(i => i.value.trim()).filter(Boolean);
+      db.templates.push({ id: uid(), name: String(fd.get('title') || 'Plantilla').trim(), title: String(fd.get('title') || ''), project: fd.get('project') || null, est: +fd.get('est') || null, prio: +fd.get('prio') || 0, subtasks: subs });
+      save(); toast('Plantilla guardada');
+    },
+    newTask: () => editTask(null, { plan: ui.view === 'hoy' ? T() : null, project: ui.tp || (ui.view === 'proyecto' ? ui.pid : null) }),
     newEvent: () => editEvent(null, { date: b.dataset.d || T() }),
     newFixed: () => editEvent(null, { repeat: 'weekly', days: [wd(T())] }),
     newDate: () => editDate(null), newLink: () => editLink(null), newProject: () => editProject(null),
@@ -648,7 +1106,11 @@ document.addEventListener('click', e => {
     planToday: () => { const t = byId('tasks', id); if (t) { t.plan = T(); commit(); toast('Planificada para hoy'); } },
     addSub: () => $('#subs').insertAdjacentHTML('beforeend', subRow(null)),
     delSub: () => b.closest('.sub').remove(),
-    sheetDel: () => { const c = sheetCtx; closeSheet(); remove({ task: 'tasks', event: 'events', date: 'dates', link: 'links', project: 'projects', note: 'notes' }[c.kind], c.id); },
+    sheetDel: async () => {
+      const c = sheetCtx; closeSheet();
+      if (c.kind === 'gevent') { await gTry(async () => { await G.cal.remove(c.g.cal, c.g.gid); GC.events.delete(c.g.cal + '|' + c.g.gid); saveGC(); }, 'Eliminado de Google Calendar'); render(); return; }
+      remove({ task: 'tasks', event: 'events', date: 'dates', link: 'links', project: 'projects', note: 'notes', tpl: 'templates' }[c.kind], c.id);
+    },
     undo: doUndo,
     prev: () => { ui.week = ui.agMode === 'semana' ? addDays(ui.week, -7) : (() => { const d = fromDs(ui.week); return ds(new Date(d.getFullYear(), d.getMonth() - 1, 1)); })(); render(); },
     next: () => { ui.week = ui.agMode === 'semana' ? addDays(ui.week, 7) : (() => { const d = fromDs(ui.week); return ds(new Date(d.getFullYear(), d.getMonth() + 1, 1)); })(); render(); },
@@ -657,33 +1119,52 @@ document.addEventListener('click', e => {
     gotoWeek: () => { ui.agMode = 'semana'; ui.week = mondayOf(b.dataset.d); if (ui.view !== 'agenda') location.hash = '#agenda'; else render(); },
     fixed: fixedList,
     tf: () => { ui.tf = b.dataset.k; ui.tp = null; render(); }, tp: () => { ui.tp = id; render(); },
-    noteTask: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editTask(null, { title: p.title || n.text, due: p.date, prio: p.prio, est: p.minutes, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
-    noteEvent: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editEvent(null, { title: p.title || n.text, date: p.date || T(), start: p.time, end: p.end, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
+    noteTask: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editTask(null, { title: (p.title || n.text).slice(0, 120), due: p.date, prio: p.prio, est: p.minutes, project: n.project, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
+    noteEvent: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editEvent(null, { title: (p.title || n.text).slice(0, 120), date: p.date || T(), start: p.time, end: p.end, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
     noteEdit: () => editNote(id), noteDel: () => remove('notes', id),
     openLink: () => { const l = byId('links', id); if (l) window.open(safeUrl(l.url), '_blank', 'noopener'); },
-    linkUp: () => { move(db.links, +b.dataset.i, -1); commit(); }, linkDown: () => { move(db.links, +b.dataset.i, 1); commit(); },
+    webEdit: () => { ui.webEdit = !ui.webEdit; render(); },
+    linkUp: () => { if (move(db.links, +b.dataset.i, -1)) { reord(db.links); commit(); } }, linkDown: () => { if (move(db.links, +b.dataset.i, 1)) { reord(db.links); commit(); } },
     panelUp: () => { move(db.settings.panels, +b.dataset.i, -1); commit(); }, panelDown: () => { move(db.settings.panels, +b.dataset.i, 1); commit(); },
+    projLinkDel: () => { const p = proj(id); p.links = p.links.filter((_, i) => i !== +b.dataset.i); commit(); },
     theme: () => { db.settings.theme = b.dataset.k; applySettings(); commit(); },
     accent: () => { db.settings.accent = b.dataset.c; applySettings(); commit(); },
     density: () => { db.settings.density = b.dataset.k; applySettings(); commit(); },
     export: exportData,
     wipe: () => {
       if (!wipeArmed) { wipeArmed = true; b.textContent = 'Pulsa otra vez para borrarlo todo'; setTimeout(() => { wipeArmed = false; if (b.isConnected) b.textContent = 'Borrar todo'; }, 4000); return; }
-      wipeArmed = false; db = fresh(); applySettings(); commit(); toast('Todo borrado');
+      wipeArmed = false; const keepG = gs(); db = fresh(); db.settings.google = keepG; applySettings(); commit(); toast('Todo borrado');
     },
-    install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } }
+    install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } },
+    copyUri: () => { navigator.clipboard && navigator.clipboard.writeText(G.redirectUri()).then(() => toast('Copiado'), () => toast(G.redirectUri())); },
+    gConnect: () => { if (!gs().clientId) { location.hash = '#ajustes'; return; } G.signIn({ clientId: gs().clientId, hint: gs().email && gs().email.includes('@') ? gs().email : undefined }); },
+    gForget: () => { gs().clientId = ''; gs().email = ''; G.signOut(); commit(); },
+    gOut: () => { G.signOut(); gs().email = ''; GC.events.clear(); GC.mail = []; GC.lastSync = 0; saveGC(); commit(); toast('Google desconectado'); },
+    syncNow: () => syncAll(true),
+    mailQ: () => { gs().mailQuery = b.dataset.q; save(); GC.mail = []; GC.mailAt = 0; render(); refreshMail(true).then(render, er => toast(gErr(er))); },
+    mailRefresh: () => { refreshMail(true).then(() => { render(); toast('Correo actualizado'); }, er => toast(gErr(er))); },
+    mailArchive: () => { const m = mail(); if (!m) return; GC.mail = GC.mail.filter(x => x.id !== id); render(); G.gmail.modify(id, [], ['INBOX']).then(() => toast('Archivado'), er => { toast(gErr(er)); GC.mail.push(m); render(); }); saveGC(); },
+    mailRead: () => { const m = mail(); if (!m) return; m.unread = false; if (gs().mailQuery.includes('is:unread')) GC.mail = GC.mail.filter(x => x.id !== id); render(); G.gmail.modify(id, [], ['UNREAD']).catch(er => toast(gErr(er))); saveGC(); },
+    mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailLink(m)})`, plan: T() }); },
+    mailOpen: () => { const m = mail(); if (m) window.open(mailLink(m), '_blank', 'noopener'); }
   };
   if (acts[a]) acts[a]();
 });
 document.addEventListener('submit', e => {
   const f = e.target; const k = f.dataset.f; if (!k) return;
   e.preventDefault();
-  const v = (f.elements.t || f.elements.q || {}).value || '';
-  if (k === 'capture') { if (v.trim()) { addFromText(v); f.reset(); preview(); } }
-  else if (k === 'addToday') { if (v.trim()) { const p = parse(v, new Date(), db.projects); db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title || v.trim(), due: p.date && p.date !== T() ? p.date : null, plan: T(), time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '' }); commit(); setTimeout(() => { const i = $('[data-f=addToday] input'); if (i) i.focus(); }, 0); } }
-  else if (k === 'addTask') { if (v.trim()) { const p = parse(v, new Date(), db.projects); db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title || v.trim(), due: p.date, plan: ui.tf === 'hoy' && !ui.tp ? T() : null, time: null, est: p.minutes, prio: p.prio, project: p.project || ui.tp || null, repeat: null, subtasks: [], notes: '' }); commit(); setTimeout(() => { const i = $('[data-f=addTask] input'); if (i) i.focus(); }, 0); } }
-  else if (k === 'addNote' || k === 'noteBig') { if (v.trim()) { db.notes.push({ id: uid(), text: v.trim(), created: Date.now() }); commit(); toast('Apuntado'); } }
+  const v = ((f.elements.t || f.elements.q || {}).value || '').trim();
+  const refocus = sel => setTimeout(() => { const i = $(sel); if (i) i.focus(); }, 0);
+  const quickTask = extra => { const p = parse(v, new Date(), db.projects); db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '' }, extra(p))); };
+  if (k === 'capture') { if (v) { addFromText(v); f.reset(); preview(); } }
+  else if (k === 'addToday') { if (v) { quickTask(p => ({ due: p.date && p.date !== T() ? p.date : null, plan: T() })); commit(); refocus('[data-f=addToday] input'); } }
+  else if (k === 'addTask') { if (v) { quickTask(p => ({ plan: ui.tf === 'hoy' && !ui.tp ? T() : null, project: p.project || ui.tp || null })); commit(); refocus('[data-f=addTask] input'); } }
+  else if (k === 'addTaskProj') { if (v) { quickTask(p => ({ project: p.project || ui.pid })); commit(); refocus('[data-f=addTaskProj] input'); } }
+  else if (k === 'addNote' || k === 'noteBig') { if (v) { db.notes.push({ id: uid(), text: v, created: Date.now(), project: (f.elements.project && f.elements.project.value) || null }); commit(); toast('Apuntado'); } }
+  else if (k === 'addNoteProj') { if (v) { db.notes.push({ id: uid(), text: v, created: Date.now(), project: ui.pid }); commit(); refocus('[data-f=addNoteProj] input'); } }
+  else if (k === 'projLink') { if (v) { const m = v.match(/^(.*?)\s*(https?:\/\/\S+)$/i) || v.match(/^(.*?)\s*(\S+\.\S+)$/); const p = proj(ui.pid); p.links = (p.links || []).concat([{ name: m ? m[1].trim() : '', url: safeUrl(m ? m[2] : v) }]); commit(); refocus('[data-f=projLink] input'); } }
   else if (k === 'name') { db.settings.name = (f.elements.n.value || '').trim(); commit(); toast('Guardado'); }
+  else if (k === 'clientId') { const c = (f.elements.c.value || '').trim(); if (!/\.apps\.googleusercontent\.com$/.test(c)) { toast('Eso no parece un ID de cliente de Google'); return; } gs().clientId = c; commit(); toast('Guardado. Ahora pulsa «Conectar con Google»'); }
   else saveForm(f);
 });
 document.addEventListener('input', e => {
@@ -693,39 +1174,64 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.name === 'repeat' && t.type === 'radio') { $$('[data-show]', panel).forEach(el => { el.hidden = el.dataset.show !== t.value; }); }
+  if (t.name === 'cal' && t.tagName === 'SELECT') { const el = $('[data-cal-local]', panel); if (el) el.hidden = t.value !== 'local'; }
   if (t.dataset.ch === 'panel') { const p = db.settings.panels.find(p => p.id === t.dataset.id); p.on = t.checked; commit(); }
   if (t.dataset.ch === 'accent') { db.settings.accent = t.value; applySettings(); commit(); }
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
+  if (t.dataset.ch === 'calOn') { const c = gs().cals.find(c => c.id === t.dataset.id); if (c) c.on = t.checked; GC.ranges = {}; commit(); }
+  if (t.dataset.ch === 'target') { gs().target = t.value; commit(); }
+  if (t.dataset.ch === 'gopt') { gs()[t.dataset.k] = t.checked; commit(); if (t.checked) syncAll(false); }
+  if (t.dataset.ch === 'noteChk') { const n = byId('notes', t.dataset.id); if (n) { n.text = toggleMdCheck(n.text, +t.dataset.n); commit(); } }
+  if (t.dataset.ch === 'descChk') { const p = proj(t.dataset.id); if (p) { p.desc = toggleMdCheck(p.desc, +t.dataset.n); commit(); } }
   if (t.id === 'nm') { db.settings.name = t.value.trim(); save(); }
 });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!sheet.hidden) closeSheet(); openSearch(); }
   else if (e.key === 'Escape' && !sheet.hidden) closeSheet();
   else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'nt') e.target.form.requestSubmit();
-  else if (e.key === 'Enter' && e.target.id === 'q') { const r = $('#results .res'); if (r) r.click(); }
+  else if (e.key === 'Enter' && e.target.id === 'q') { e.preventDefault(); const r = $('#results .res'); if (r) r.click(); }
 });
 
 /* arrastrar tareas a un día */
-document.addEventListener('dragstart', e => { const el = e.target.closest('[data-drag]'); if (el) { e.dataTransfer.setData('text/plain', el.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
-document.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
-document.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
+document.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('[data-drag]'); if (el) { e.dataTransfer.setData('text/plain', el.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
+document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
 document.addEventListener('drop', e => {
-  const d = e.target.closest('[data-drop]'); if (!d) return; e.preventDefault();
+  const d = e.target.closest && e.target.closest('[data-drop]'); if (!d) return; e.preventDefault();
   const t = byId('tasks', e.dataTransfer.getData('text/plain'));
   if (t) { t.plan = d.dataset.drop; commit(); toast('Planificada: ' + dueLabel(t.plan)); }
 });
 
 window.addEventListener('hashchange', route);
-window.addEventListener('storage', e => { if (e.key === KEY) { db = load(); applySettings(); render(); } });
+window.addEventListener('storage', e => { if (e.key === KEY) { db = load(); rebuildSnap(); applySettings(); render(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (db.settings.theme === 'auto') applySettings(); });
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ui.view === 'ajustes') render(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && sheet.hidden) render(); });
-setInterval(() => { if (ui.view === 'hoy' && sheet.hidden && document.activeElement?.tagName !== 'INPUT') render(); }, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (sheet.hidden) render();
+  if (gOnline() && Date.now() - GC.lastSync > 2 * 60000) syncAll(false);
+});
+window.addEventListener('online', () => { if (gOnline()) syncAll(false); });
+setInterval(() => { if (ui.view === 'hoy' && sheet.hidden && !['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName)) render(); }, 60000);
+setInterval(() => { if (!document.hidden && gOnline()) syncAll(false, true); }, 5 * 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+/* ---------- arranque ---------- */
 applySettings();
+const back = G.handleRedirect();
 route();
+if (back) {
+  if (back.ok && back.silent && gs().email) syncAll(false);
+  else if (back.ok) { toast('Conectado con Google'); afterConnect(); }
+  else if (!back.silent) toast(back.error === 'access_denied' ? 'Has cancelado la conexión con Google' : 'No se pudo conectar con Google (' + back.error + ')');
+} else if (gConnected()) {
+  if (G.valid()) syncAll(false);
+  else if (navigator.onLine && !sessionStorage.getItem('centralita.silent')) {
+    sessionStorage.setItem('centralita.silent', '1');
+    G.signIn({ clientId: gs().clientId, silent: true, hint: gs().email.includes('@') ? gs().email : undefined });
+  }
+}
 const params = new URLSearchParams(location.search);
 if (params.get('accion') === 'nuevo') { history.replaceState(null, '', location.pathname + '#hoy'); setTimeout(() => $('#cap') && $('#cap').focus(), 100); }
 })();

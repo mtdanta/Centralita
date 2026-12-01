@@ -1,15 +1,41 @@
 # Centralita
 
-Tu centralita personal: agenda, tareas, fechas importantes y notas en un solo sitio. App web instalable (PWA) que funciona sin conexión en móvil, tablet y ordenador.
+Tu centralita personal: agenda, tareas, correo, fechas importantes, proyectos y notas en un solo sitio. App web instalable (PWA) que funciona sin conexión en móvil, tablet y ordenador.
 
-**Abrir:** https://mtdanta.github.io/Centralita/
+**Abrir:** https://mtdanta.github.io/Centralita/ · **Conectar Google:** [GUIA-GOOGLE.md](GUIA-GOOGLE.md)
 
-## Etapa 1 (esta versión)
+## Etapas
+
+### ✅ Etapa 1 · La base
 - Captura rápida en lenguaje natural («reunión con Ramón el jueves a las 5», «entregar reseña mañana !», «leer Hatcher #tfg 2h», «cumple de Ana el 5 de mayo»).
-- Pantalla Hoy con paneles personalizables.
-- Agenda semanal y mensual, horario fijo semanal, arrastrar tareas a un día.
+- Pantalla Hoy con paneles personalizables, agenda semanal y mensual, horario fijo, arrastrar tareas a un día.
 - Tareas con proyectos, prioridad, fecha límite y día de hacerla, bloques de tiempo, duración, subtareas y repetición.
-- Fechas importantes con cuenta atrás, bandeja de ideas, accesos web, búsqueda (Ctrl + K).
-- Tema claro/oscuro, color, densidad, copia de seguridad.
+- Fechas importantes, bandeja de ideas, accesos web, tema claro/oscuro, copia de seguridad.
 
-Los datos se guardan en el dispositivo. La sincronización con Google y Outlook llega en las etapas 2 y 3.
+### ✅ Etapa 2 · Google y herramientas de trabajo
+- Google Calendar en las dos direcciones (y con él el calendario de Samsung y el calendario de los dos).
+- Gmail: correo sin atender, archivar, marcar como leído, convertir en tarea.
+- Bloques de trabajo copiados a Google Calendar y tareas con fecha a Google Tasks (para los widgets).
+- Sincronización entre dispositivos (copia en una carpeta oculta de tu Drive).
+- Notas con formato y fórmulas LaTeX, casillas marcables.
+- Página de cada proyecto: progreso, descripción, tareas, notas y enlaces.
+- Plantillas de tareas (reseña zbMATH, solicitud de máster…).
+- Paleta de comandos (Ctrl + K): buscar y hacer cosas sin soltar el teclado.
+- Sección Web rediseñada, con iconos de cada página y modo organizar.
+
+### Etapa 3 · Outlook y pareja
+- Outlook personal (correo, calendario y To Do) y, si la US lo permite, el de la Universidad.
+- Huecos libres en común con tu novia para proponer planes.
+- Fechas de los dos (aniversarios, viajes) destacadas.
+
+### Etapa 4 · Que te organice casi solo
+- Planificación del día en 2 minutos y revisión semanal guiada.
+- Planificador automático: reparte las tareas en tus huecos libres.
+- Modo enfoque con temporizador, hábitos y rachas, tiempo dedicado por proyecto.
+- Vista tablero (kanban) en los proyectos y listas personalizadas (papers por leer, libros, películas pendientes, regalos…).
+- Etiquetas y filtros guardados.
+
+### Etapa 5 · Extras
+- Vincular elementos entre sí (una reunión con sus tareas de preparación).
+- Elementos fijados en la barra lateral, papelera de 30 días, importar desde Notion.
+- Asistente de IA opcional (con clave propia de Anthropic).

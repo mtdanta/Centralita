@@ -234,3 +234,74 @@ textarea:focus{border-color:var(--accent)}
 .srow{flex-wrap:wrap}
 .srow .chips{gap:6px}
 @media (max-width:900px){.swatch{width:30px;height:30px}}
+
+/* ---- Etapa 2 ---- */
+.btn.warn{background:var(--soft);color:var(--danger);border-color:var(--danger)}
+.syncchip{color:var(--mute);font-weight:500}
+.syncchip.err{color:var(--danger)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:5px}
+.srow code{overflow-wrap:anywhere}
+.srow input[type=text]{min-width:0}
+details summary{cursor:pointer;padding:6px 0}
+/* Correo */
+.mail{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mail:last-child{border-bottom:0}
+.mail-h{display:flex;gap:8px;align-items:baseline}
+.mail-h b{flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail.unread .mail-h b,.mail.unread .mail-s{font-weight:600}
+.mail-s{overflow-wrap:anywhere}
+.mail-snip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mail .acts{margin-top:4px}
+.acts .btn svg,.btn svg{flex:none}
+/* Proyectos */
+.bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.prow{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.prow:last-child{border-bottom:0}
+.prow-h{display:flex;gap:8px;align-items:center}
+.prow-h b{flex:1;font-weight:600}
+.proj{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:var(--gap);align-items:start}
+.proj-tasks,.proj-notes{grid-column:1/-1}
+.big-num{font:700 34px "Space Grotesk",sans-serif}
+.big-num span{font:500 15px Inter,sans-serif}
+/* Markdown */
+.md{overflow-wrap:anywhere;line-height:1.55}
+.md p{margin:0}
+.md .md-h{margin:6px 0 2px;font-size:1.05em;font-weight:700}
+.md h3.md-h{font-size:1.15em}
+.md ul,.md ol{margin:2px 0;padding-left:22px}
+.md ul.md-check{list-style:none;padding-left:2px}
+.md ul.md-check label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.md ul.md-check input{width:18px;height:18px;margin-top:2px;flex:none}
+.md .md-done{text-decoration:line-through;color:var(--faint)}
+.md blockquote{margin:2px 0;padding-left:10px;border-left:3px solid var(--line);color:var(--mute)}
+.md .md-gap{height:8px}
+.md .katex-display{margin:6px 0;overflow-x:auto;overflow-y:hidden}
+.mini-note{border-bottom:1px solid var(--line);padding-bottom:8px}
+.preview-md{background:var(--bg);border-radius:10px;padding:10px 12px}
+/* Web */
+.webgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.webgrid.compact{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.wtile{display:flex;flex-direction:column;gap:6px;min-width:0}
+.wlink{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:132px;padding:16px 10px;border-radius:16px;background:var(--soft);color:var(--ink);text-decoration:none;border:1px solid transparent;transition:border-color .15s,transform .15s}
+.wlink:hover{border-color:var(--line);transform:translateY(-1px)}
+.compact .wlink{min-height:96px;padding:12px 8px;gap:6px;border-radius:14px}
+.wico{width:52px;height:52px;border-radius:15px;background:var(--card);display:grid;place-items:center;position:relative;box-shadow:var(--shadow);flex:none}
+.compact .wico{width:40px;height:40px;border-radius:12px}
+.wico b{font:700 21px "Space Grotesk",sans-serif;color:var(--accent)}
+.compact .wico b{font-size:17px}
+.wico img{position:absolute;width:30px;height:30px;inset:0;margin:auto;border-radius:6px}
+.compact .wico img{width:24px;height:24px}
+.wname{font-weight:600;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.compact .wname{font-size:13px}
+.wdom{font-size:12px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compact .wdom{display:none}
+.wtools{display:flex;justify-content:center;gap:6px}
+.editing .wlink{border:1px dashed var(--faint);pointer-events:none}
+@media (max-width:600px){.webgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.webgrid.compact{grid-template-columns:repeat(3,minmax(0,1fr))}.wlink{min-height:116px}}
+@media (max-width:900px){.syncchip{order:3;width:100%;justify-content:flex-start;height:30px;padding:0}}
+.card-h{align-items:center}
+a.btn{text-decoration:none;color:inherit}
+a.btn.pri{color:#fff}
+.srow a{color:inherit;text-decoration:none;font-weight:500}
+.srow a:hover{color:var(--accent)}

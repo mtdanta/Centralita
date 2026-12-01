@@ -1,0 +1,70 @@
+/* Centralita — Markdown sencillo con LaTeX (KaTeX) */
+(function (g) {
+  'use strict';
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Protege las fórmulas para que el formato no las toque
+  function protectMath(src) {
+    const math = [];
+    const put = s => { math.push(s); return '\u0000' + (math.length - 1) + '\u0000'; };
+    src = src.replace(/\$\$([\s\S]+?)\$\$/g, m => put(m)).replace(/(^|[^\\$])\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g, (m, a, b) => a + put('$' + b + '$'));
+    return { src, math };
+  }
+  function inline(s) {
+    return s
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+      .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  }
+  /** Devuelve HTML seguro. lineAttr(i) permite hacer clicables las casillas. */
+  function render(text, opts = {}) {
+    const { src, math } = protectMath(String(text || ''));
+    const lines = esc(src).split('\n');
+    let html = '', list = null, cb = 0;
+    const close = () => { if (list) { html += `</${list}>`; list = null; } };
+    lines.forEach((ln, i) => {
+      let m;
+      if ((m = ln.match(/^(#{1,3})\s+(.*)$/))) { close(); const n = m[1].length + 2; html += `<h${n} class="md-h">${inline(m[2])}</h${n}>`; }
+      else if ((m = ln.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/))) {
+        if (list !== 'ul') { close(); html += '<ul class="md-check">'; list = 'ul'; }
+        const on = m[1] !== ' ';
+        html += `<li><label><input type="checkbox" ${on ? 'checked' : ''} ${opts.checkAttr ? opts.checkAttr(cb++) : 'disabled'}><span${on ? ' class="md-done"' : ''}>${inline(m[2])}</span></label></li>`;
+      }
+      else if ((m = ln.match(/^\s*[-*]\s+(.*)$/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
+      else if ((m = ln.match(/^\s*\d+[.)]\s+(.*)$/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[1])}</li>`; }
+      else if ((m = ln.match(/^&gt;\s?(.*)$/))) { close(); html += `<blockquote>${inline(m[1])}</blockquote>`; }
+      else if (!ln.trim()) { close(); html += '<div class="md-gap"></div>'; }
+      else { close(); html += `<p>${inline(ln)}</p>`; }
+    });
+    close();
+    return html.replace(/\u0000(\d+)\u0000/g, (m, k) => `<span class="md-math">${esc(math[+k])}</span>`);
+  }
+  const hasMath = t => /\$[^$\s]/.test(String(t || ''));
+
+  // Carga KaTeX solo cuando hace falta
+  let katexP = null;
+  function loadKatex() {
+    if (katexP) return katexP;
+    katexP = new Promise((res, rej) => {
+      const base = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/';
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'katex.min.css'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = base + 'katex.min.js'; s.onload = () => res(window.katex); s.onerror = rej; document.head.appendChild(s);
+    }).catch(() => { katexP = null; return null; });
+    return katexP;
+  }
+  /** Renderiza las fórmulas dentro de un elemento */
+  async function typeset(root) {
+    const spans = [...(root || document).querySelectorAll('.md-math:not([data-done])')];
+    if (!spans.length) return;
+    const k = await loadKatex(); if (!k) return;
+    for (const sp of spans) {
+      const raw = sp.textContent; const display = raw.startsWith('$$');
+      const tex = display ? raw.slice(2, -2) : raw.slice(1, -1);
+      try { k.render(tex, sp, { displayMode: display, throwOnError: false }); sp.dataset.done = '1'; } catch (e) { /* deja el texto */ }
+    }
+  }
+  g.CentralitaMD = { render, typeset, hasMath };
+})(window);
