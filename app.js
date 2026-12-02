@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.8.0';
+const VERSION = '6.8.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -373,6 +373,7 @@ function render() {
   const ae = document.activeElement; const focusId = ae && ae.id;
   const val = focusId && ae.value !== undefined ? ae.value : null;
   $('#main').innerHTML = (loadBroken ? brokenBanner() : '') + v();
+  appBadge();
   if (ui.ajq && $('#ajq')) ajFilter();
   if (['cap', 'nt'].includes(focusId) && $('#' + focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
   MD.typeset($('#main'));
@@ -789,6 +790,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.8.1', 'Icono', ['Número en el icono con lo que te queda para hoy, con opción para quitarlo (Ajustes → Avisos)']],
   ['6.8', 'Más profesional', ['Ajustes ordenado por apartados y con buscador', 'Aviso cuando hay una versión nueva, con sus novedades', 'Deshacer recuerda los últimos 20 borrados (también con Ctrl+Z)', 'Atajos de teclado: pulsa ? para verlos', 'Registro de errores y diagnóstico en Ajustes → Acerca de', 'Bloqueo con contraseña además de PIN', 'Revisión de accesibilidad y rendimiento con muchos datos']],
   ['6.7', 'Copia de Drive cifrada', ['Opcional: la copia que va a Google Drive se cifra con una clave que solo tienen tus dispositivos', 'La clave viaja en el código de «Vincular otro dispositivo»']],
   ['6.6', 'Revisión de los críticos', ['Datos a salvo aunque algo falle', 'Vincular ya no borra ajustes', 'Eventos de varios días y que cruzan la medianoche', 'Las sesiones de Google y Outlook se renuevan solas', 'Enlaces externos siempre piden confirmación']],
@@ -860,7 +862,7 @@ function vAjustes() {
   ${ajGroup('organizar', 'Organización', `<section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
     ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section><section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
     ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>` + studyCard())}
-  ${ajGroup('avisos', 'Avisos y captura', pushCard() + inboxCard())}
+  ${ajGroup('avisos', 'Avisos y captura', `<section class="card"><h2>Icono de la app</h2>${badgeRow()}</section>` + pushCard() + inboxCard())}
   ${ajGroup('privacidad', 'Privacidad y seguridad', lockCard())}
   ${ajGroup('aspecto', 'Apariencia', `<section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
@@ -2311,7 +2313,7 @@ function vEscritorio() {
 }
 
 /* ---------- contador en el icono ---------- */
-function badge() { try { const n = db.tasks.filter(isToday).length; if ('setAppBadge' in navigator) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) { /* nada */ } }
+function badge() { appBadge(); }
 
 /* ---------- eventos de la etapa 5 ---------- */
 document.addEventListener('click', e => {
@@ -3235,6 +3237,16 @@ async function pushTest() {
   const s = pushSub(); if (!s) { toast('Activa antes los avisos en este dispositivo'); return; }
   try { await pushPost('/test', { endpoint: s.endpoint, body: CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title: 'Centralita', body: 'Los avisos funcionan. Este ha llegado desde tu Worker.', url: location.href })) }); toast('Enviado: debería llegarte en unos segundos'); }
   catch (e) { toast('Falló la prueba: ' + e.message); }
+}
+/* número en el icono de la app: lo que te queda para hoy (tareas de hoy y atrasadas sin hacer) */
+function appBadge() {
+  if (!('setAppBadge' in navigator)) return;
+  const n = db.settings.badge === false || loadBroken ? 0 : db.tasks.filter(t => !t.done && isToday(t)).length;
+  if (n === ui.badgeN) return; ui.badgeN = n;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+function badgeRow() {
+  return `<label class="srow check"><input type="checkbox" data-ch="set6" data-k="badge" ${db.settings.badge !== false ? 'checked' : ''}><span class="grow">Número en el icono de la app con lo que te queda para hoy <span class="small muted">${'setAppBadge' in navigator ? '(en Android, según el móvil, sale como número o como puntito)' : '(este navegador no lo permite; funciona con la app instalada en Chrome o Edge)'}</span></span></label>`;
 }
 function pushCard() {
   const c = pushCfg(); const s = pushSub();
