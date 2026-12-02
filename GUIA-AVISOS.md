@@ -1,6 +1,6 @@
 # Avisos con la app cerrada (también en iPhone)
 
-La Centralita puede mandarte recordatorios aunque no la tengas abierta: citas 10 minutos antes, cumpleaños, hábitos pendientes a las 21:00 y tus planes «si… entonces…».
+La Centralita puede mandarte recordatorios aunque no la tengas abierta: citas con el aviso que elijas (10 minutos antes por defecto), cumpleaños, hábitos pendientes a las 21:00 y tus planes «si… entonces…».
 
 Para eso hace falta un pequeño servicio que envíe los avisos a su hora. Lo montas tú, gratis, en Cloudflare, y solo lo controlas tú. Se hace todo desde el navegador: no necesitas Mac ni instalar nada. Calcula unos 15 minutos.
 
