@@ -108,6 +108,8 @@
     if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',') + (ev.until ? ';UNTIL=' + ev.until.replace(/-/g, '') + 'T235959Z' : '')];
     if (ev.yearly) b.recurrence = ['RRULE:FREQ=YEARLY'];
     if (ev.taskId) b.extendedProperties = { private: { centralitaTask: ev.taskId } };
+    if (ev.taskId) b.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] };
+    if (ev.yearly) b.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 600 }] };
     return b;
   }
   const cal = {

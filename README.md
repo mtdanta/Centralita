@@ -46,3 +46,26 @@ Tu centralita personal: agenda, tareas, correo, fechas importantes, proyectos y 
 - Vincular elementos entre sí (una reunión con sus tareas de preparación).
 - Elementos fijados en la barra lateral, papelera de 30 días, importar desde Notion.
 - Asistente de IA opcional (con clave propia de Anthropic).
+
+## Etapa 5 · Hecha (v5.0)
+Salió de un comité creativo con cuatro miradas: diseño de producto, ciencia del comportamiento, ingeniería PWA y un profesor de matemáticas.
+- **Compartir a la Centralita**: desde cualquier app (arXiv, Chrome, correo…) → nota, tarea, paper o acceso. También vale `?capture=texto` para Atajos o Siri.
+- **Dictado por voz** en la captura rápida (micrófono).
+- **Clases particulares**: alumnos, temas con semáforo (visto, flojo, dominado), registro de clases, «próxima clase» y cobros pendientes.
+- **Máster y doctorado**: tablero de candidaturas con plazos, documentos y cartas. Crea hitos hacia atrás automáticamente, y los plazos aparecen en Fechas importantes.
+- **Felicitar por WhatsApp** con un toque si la fecha tiene teléfono.
+- **Lecturas con estado** (pendiente, leyendo, leído) y detección de enlaces de arXiv.
+- **Rutinas**: hábitos con pasos; al completar los pasos cuenta el hábito.
+- **Cerrar el día**: recolocar lo pendiente y elegir con qué empiezas mañana.
+- **Migas de reanudación**: al parar el enfoque apuntas el siguiente paso, que verás al volver.
+- **Calibración**: aprende cuánto te llevan de verdad las tareas y el planificador lo tiene en cuenta.
+- **Capacidad semanal** en la revisión: comprometido frente a libre.
+- **Resumen del mes**: actividad tipo mapa de calor, tiempo por proyecto, hábitos, clases y estimaciones.
+- **Modo escritorio**: reloj grande, lo siguiente y la pantalla siempre encendida (ideal para la tablet).
+- **Secciones a tu gusto** (Ajustes) y recordatorios automáticos en Google Calendar para bloques y cumpleaños.
+
+## Hoja de ruta (ideas del comité, sin construir aún)
+- **Matemáticas**: repaso espaciado de definiciones y teoremas · diario de atascos en demostraciones · cuaderno de reuniones con el tutor · mapa de dependencias de un libro y ruta de lectura · bibliografía BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro de progreso del TFG.
+- **Hábitos y bienestar**: límite de proyectos activos · registro de energía · bloques de descanso protegidos · primer paso diminuto · modo temporada (exámenes, verano) · ritual semanal en pareja.
+- **Flujo**: registro de promesas · detección de «esperando a…» · modos de contexto · triaje deslizando · deshacer universal con historial.
+- **Plataforma**: guía de Atajos y Siri para iPhone · pegatinas NFC · migración por QR · temporizador flotante (PiP) · feed .ics · cifrado del archivo de Drive · migración a IndexedDB.
