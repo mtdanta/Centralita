@@ -482,14 +482,21 @@ function pTareas() {
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
 }
-const mailLink = m => m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+const mailLink = m => m.ol ? 'https://outlook.live.com/mail/0/' : m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
 const mailKey = m => m.src + '|' + m.id;
-const mailSources = () => [...(gConnected() && gs().mail ? [['g', gxs().length ? gs().email : 'Gmail']] : []), ...(gs().clientId ? gxs().filter(a => a.mail !== false).map(a => ['gx:' + a.email, a.email]) : []), ...ms().accounts.filter(a => a.mail !== false).map(a => ['ms:' + a.id, a.email || 'Outlook'])];
+/* Outlook sin conectar: el correo de Outlook se reenvía a una dirección «+» de un Gmail conectado
+   (p. ej. tu.gmail+outlook1@gmail.com). Gmail entrega las direcciones «+» en el mismo buzón y la app
+   separa esos correos en su propia pestaña, sin mezclarlos con el resto. */
+const olfw = () => (db.settings.olfw = db.settings.olfw || []);
+function olAlias(o) { const base = o.via === 'g' ? gs().email : gxSrc(o.via) || gs().email; if (!base || !base.includes('@')) return ''; const [u, d] = base.split('@'); return `${u.split('+')[0]}+${o.tag}@${d}`; }
+const olLive = () => olfw().filter(o => olAlias(o) && (o.via === 'g' ? gOnline() : gxLive().some(a => 'gx:' + a.email === o.via)));
+const olOf = m => m && m.ol ? olfw().find(o => o.tag === m.ol) : null;
+const mailSources = () => [...(gConnected() && gs().mail ? [['g', gxs().length ? gs().email : 'Gmail']] : []), ...(gs().clientId ? gxs().filter(a => a.mail !== false).map(a => ['gx:' + a.email, a.email]) : []), ...olfw().filter(olAlias).map(o => ['ol:' + o.tag, o.name || o.addr]), ...ms().accounts.filter(a => a.mail !== false).map(a => ['ms:' + a.id, a.email || 'Outlook'])];
 function mailRow(m, compact) {
   const d = new Date(m.date); const isT = ds(d) === T();
   const when = isT ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
   const k = esc(mailKey(m)); const multi = mailSources().length > 1;
-  const tag = m.src === 'g' ? (gxs().length ? gs().email : 'Gmail') : gxSrc(m.src) || ((srcLabel(m.src).split('@')[1] || 'Outlook'));
+  const tag = olOf(m) ? (olOf(m).name || 'Outlook') : m.src === 'g' ? (gxs().length ? gs().email : 'Gmail') : gxSrc(m.src) || ((srcLabel(m.src).split('@')[1] || 'Outlook'));
   return `<div class="mail ${m.unread ? 'unread' : ''}"><button class="mail-open" data-a="mailView" data-id="${k}" aria-label="Leer: ${esc(m.subject)}"><div class="mail-h"><b>${esc(m.from)}</b>${multi ? `<span class="srcchip">${esc(tag)}</span>` : ''}<span class="small muted">${esc(when)}</span></div>
     <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}</button>
     <div class="acts"><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button>
@@ -682,10 +689,12 @@ function vCorreo() {
     <p class="muted" style="margin:0">Conecta Gmail u Outlook para ver los correos sin atender, archivarlos o convertirlos en tareas sin salir de la Centralita.</p>
     <div class="foot"><a class="btn pri" href="#ajustes">Ir a Ajustes</a></div></section>`;
   const k = db.settings.mailKind;
-  const list = GC.mail.filter(m => ui.mailSrc === 'all' || m.src === ui.mailSrc);
+  const list = GC.mail.filter(m => ui.mailSrc === 'all' || (ui.mailSrc.startsWith('ol:') ? m.ol === ui.mailSrc.slice(3) : m.src === ui.mailSrc && !m.ol));
+  const olTab = ui.mailSrc && ui.mailSrc.startsWith('ol:') ? olfw().find(o => 'ol:' + o.tag === ui.mailSrc) : null;
   return topbar('Correo') + `<div class="toolbar"><div class="seg">${[['unread', 'Sin leer'], ['all', 'Bandeja'], ['starred', 'Destacados']].map(([v, n]) => `<button class="${k === v ? 'on' : ''}" data-a="mailKind" data-k="${v}">${n}</button>`).join('')}</div>
     ${srcs.length > 1 ? `<div class="seg"><button class="${ui.mailSrc === 'all' ? 'on' : ''}" data-a="mailSrc" data-k="all">Todas</button>${srcs.map(([v, n]) => `<button class="${ui.mailSrc === v ? 'on' : ''}" data-a="mailSrc" data-k="${esc(v)}">${esc(n)}</button>`).join('')}</div>` : ''}
     <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailAllRead">${ic('check', 16)}${ui.allReadArm ? (ui.mailSrc === 'all' ? '¿Seguro? Todas las cuentas' : '¿Seguro? Pulsa otra vez') : 'Marcar todo como leído'}</button><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
+    ${olfw().length ? `<div class="olbar">${(olTab ? [olTab] : olfw()).map(o => `<a class="btn sm" href="${esc(OUTLOOK_WEB)}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir ${esc(o.name || 'Outlook')}</a>`).join('')}<span class="small muted">${olTab ? 'Aquí ves lo que te llega a ' + esc(olTab.addr) + '. Para responder como esa dirección, ábrelo en Outlook.' : ''}</span></div>` : ''}
     <section class="card">${gConnected() && !G.valid() ? `<p class="small muted" style="margin:0">La sesión de Google ha caducado. <button class="link" data-a="gConnect">Reconectar</button></p>` : ''}
     ${list.length ? list.map(m => mailRow(m)).join('') : `<p class="empty">${GC.mailAt ? 'Nada por aquí. Bandeja al día.' : 'Cargando…'}</p>`}</section>`;
 }
@@ -750,6 +759,26 @@ function googleCard() {
       ${(a.cals || []).map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="gx:${esc(a.email)}" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span></label>`).join('')}
       <label class="srow check"><input type="checkbox" data-ch="gxMail" data-id="${esc(a.email)}" ${a.mail !== false ? 'checked' : ''}><span class="grow">Mostrar su correo</span></label></div>`; }).join('') || '<p class="small muted" style="margin:0">Puedes añadir más cuentas de Gmail para ver su correo y sus calendarios. La sincronización y las copias se quedan en tu cuenta principal.</p>'}
     <div class="foot"><button class="btn" data-a="gxAdd">${ic('mas1', 16)}Añadir otra cuenta de Google</button></div></section>`;
+}
+const OUTLOOK_WEB = 'https://outlook.live.com/mail/0/';
+function olCard() {
+  const accs = [...(gConnected() ? [['g', gs().email || 'Gmail']] : []), ...gxs().map(a => ['gx:' + a.email, a.email])];
+  return `<section class="card"><h2>Outlook por reenvío</h2>
+    <p class="small muted" style="margin:0">Sin registrar nada en Microsoft: Outlook reenvía tu correo a una dirección especial de tu Gmail y la Centralita lo enseña en su propia pestaña, sin mezclarlo con lo demás. Puedes leerlo, archivarlo y convertirlo en tareas; para responder como tu dirección de Outlook, se abre Outlook.</p>
+    ${olfw().map(o => `<div class="olrow"><div class="srow"><span class="grow"><b>${esc(o.name || 'Outlook')}</b> · ${esc(o.addr)}</span><button class="mini" data-a="olDel" data-k="${esc(o.tag)}" aria-label="Quitar ${esc(o.addr)}">${ic('x', 14)}</button></div>
+      ${olAlias(o) ? `<div class="srow"><span class="small grow">En Outlook, reenvía a: <code>${esc(olAlias(o))}</code></span><button class="btn sm" data-a="olCopy" data-k="${esc(olAlias(o))}">Copiar</button><button class="btn sm ghost" data-a="olHow" data-k="${esc(o.tag)}">Cómo</button></div>` : '<p class="small muted" style="margin:0">Conecta antes la cuenta de Google que lo va a recibir.</p>'}</div>`).join('')}
+    ${accs.length ? `<form data-f="olAdd" class="stack"><div class="row"><label class="f">Tu dirección de Outlook<input name="addr" type="email" required placeholder="nombre@outlook.com"></label><label class="f">Nombre corto<input name="name" placeholder="Outlook personal" maxlength="24"></label></div>
+      ${accs.length > 1 ? `<label class="f">Lo recibe la cuenta de Google<select name="via">${accs.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('')}</select></label>` : `<input type="hidden" name="via" value="${esc(accs[0][0])}">`}
+      <div class="foot"><span class="grow"></span><button class="btn sm pri" type="submit">${ic('mas1', 15)}Añadir</button></div></form>` : '<p class="small muted" style="margin:0">Primero conecta Google (arriba).</p>'}</section>`;
+}
+function olHow(o) {
+  openSheet(`<h2>Reenviar ${esc(o.addr)}</h2>
+    <ol class="steps"><li>Abre <a href="https://outlook.live.com/mail/0/options/mail/forwarding" target="_blank" rel="noopener">Outlook → Configuración → Correo → Reenvío</a> e inicia sesión con <b>${esc(o.addr)}</b>.</li>
+    <li>Activa <b>Habilitar reenvío</b> y pega esta dirección:<div class="srow"><code class="grow">${esc(olAlias(o))}</code><button class="btn sm" data-a="olCopy" data-k="${esc(olAlias(o))}">Copiar</button></div></li>
+    <li>Marca <b>Conservar una copia de los mensajes reenviados</b>, para que todo siga también en tu Outlook.</li>
+    <li>Pulsa <b>Guardar</b>. Los correos nuevos aparecerán en la pestaña <b>${esc(o.name || 'Outlook')}</b> del Correo de la Centralita.</li></ol>
+    <p class="small muted" style="margin:0">Esa dirección con «+» es tu mismo Gmail: Gmail entrega todo lo que llega a «tu.nombre+loquesea» en tu buzón, y la app lo reconoce por esa marca. Si Outlook pide verificarla, el código te llegará también a esa pestaña.</p>
+    <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Hecho</button></div>`);
 }
 function msCard() {
   const m = ms();
@@ -817,6 +846,7 @@ const CHANGELOG = [
   ['6.8.2', 'Tablet', ['La barra lateral cabe entera en la tablet apaisada (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo: basta mantener pulsado un instante']],
   ['6.8.2', 'Tablet', ['La barra lateral siempre cabe y Ajustes siempre está a la vista', 'Arrastrar tareas en pantallas táctiles: por el asa ⠿ se cogen al instante']],
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.10', 'Outlook sin Azure', ['Ver tus cuentas de Outlook en su propia pestaña del Correo, por reenvío y sin registrar nada en Microsoft (Ajustes → Cuentas → Outlook por reenvío)', 'Botón para abrir Outlook y responder desde tu dirección']],
   ['6.9', 'Tablet, web y alumnos', ['En la tablet, la barra lateral siempre cabe en la pantalla (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo es inmediato y ya no se confunde con cambiar de día', 'Vista previa del CV y de la web aunque no hayas conectado la web', 'Alumnos: cambiar el estado de cada tema (visto, flojo, dominado), renombrarlo o borrarlo; ver y recuperar archivados; borrar alumnos (con deshacer)']],
   ['6.8.1', 'Icono', ['Número en el icono con lo que te queda para hoy, con opción para quitarlo (Ajustes → Avisos)']],
   ['6.8', 'Más profesional', ['Ajustes ordenado por apartados y con buscador', 'Aviso cuando hay una versión nueva, con sus novedades', 'Deshacer recuerda los últimos 20 borrados (también con Ctrl+Z)', 'Atajos de teclado: pulsa ? para verlos', 'Registro de errores y diagnóstico en Ajustes → Acerca de', 'Bloqueo con contraseña además de PIN', 'Revisión de accesibilidad y rendimiento con muchos datos']],
@@ -881,7 +911,7 @@ function vAjustes() {
   const fixed = db.events.filter(e => e.repeat === 'weekly');
   return topbar('Ajustes') + `<div class="ajwrap">
   ${ajIndex()}
-  ${ajGroup('cuentas', 'Cuentas y sincronización', googleCard() + msCard() + targetCard() + parejaCard())}
+  ${ajGroup('cuentas', 'Cuentas y sincronización', googleCard() + olCard() + msCard() + targetCard() + parejaCard())}
   ${ajGroup('dia', 'Tu día', `<section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>` + jornadaCard() + `<section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
     ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section><section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
     ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
@@ -1519,8 +1549,11 @@ async function refreshMail(force) {
   if (!force && Date.now() - GC.mailAt < 90000) return;
   const k = db.settings.mailKind || 'unread';
   const jobs = [];
-  if (gOnline() && gs().mail) jobs.push(G.gmail.inbox(GQ[k], 25).then(l => l.map(m => Object.assign(m, { src: 'g' }))));
-  for (const a of gxLive()) if (a.mail !== false) jobs.push(G.client(a.email).gmail.inbox(GQ[k], 25).then(l => l.map(m => Object.assign(m, { src: 'gx:' + a.email }))).catch(() => []));
+  // lo reenviado desde Outlook va aparte: se excluye de la bandeja de Gmail y se pide por separado
+  const notOl = via => olfw().filter(o => o.via === via && olAlias(o)).map(o => ' -deliveredto:' + olAlias(o)).join('');
+  if (gOnline() && gs().mail) jobs.push(G.gmail.inbox(GQ[k] + notOl('g'), 25).then(l => l.map(m => Object.assign(m, { src: 'g' }))));
+  for (const a of gxLive()) if (a.mail !== false) jobs.push(G.client(a.email).gmail.inbox(GQ[k] + notOl('gx:' + a.email), 25).then(l => l.map(m => Object.assign(m, { src: 'gx:' + a.email }))).catch(() => []));
+  for (const o of olLive()) jobs.push(gmailFor(o.via).inbox(GQ[k] + ' deliveredto:' + olAlias(o), 25).then(l => l.map(m => Object.assign(m, { src: o.via, ol: o.tag }))).catch(() => []));
   for (const a of msLive()) if (a.mail !== false) jobs.push(msApi(a.id).mail.inbox(k, 25).catch(e => { GC.msErr[a.id] = gErr(e); return []; }));
   if (!jobs.length) return;
   const res = await Promise.all(jobs);
@@ -3723,6 +3756,9 @@ document.addEventListener('click', e => {
     brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
     brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
     importGo: () => importGo(b.dataset.k),
+    olCopy: () => copyText(b.dataset.k),
+    olHow: () => { const o = olfw().find(x => x.tag === b.dataset.k); if (o) olHow(o); },
+    olDel: () => { db.settings.olfw = olfw().filter(x => x.tag !== b.dataset.k); if (ui.mailSrc === 'ol:' + b.dataset.k) ui.mailSrc = 'all'; GC.mail = GC.mail.filter(m => m.ol !== b.dataset.k); commit(); refreshMail(true).then(render).catch(() => {}); toast('Quitado. Acuérdate de desactivar el reenvío en Outlook si ya no lo quieres.'); },
     lockKind: () => { ui.lockKind = b.dataset.k; render(); },
     news: () => newsSheet(), keys: () => keysSheet(), diag: () => diagSheet(),
     diagCopy: () => copyText(ui.diagRep || ''), diagClear: () => { ERRLOG.length = 0; localStorage.removeItem('centralita.errlog'); closeSheet(); render(); },
@@ -3783,6 +3819,14 @@ document.addEventListener('submit', e => {
   else if (k === 'addNoteProj') { if (v) { db.notes.push({ id: uid(), text: v, created: Date.now(), project: ui.pid }); commit(); refocus('[data-f=addNoteProj] input'); } }
   else if (k === 'projLink') { if (v) { const m = v.match(/^(.*?)\s*(https?:\/\/\S+)$/i) || v.match(/^(.*?)\s*(\S+\.\S+)$/); const p = proj(ui.pid); p.links = (p.links || []).concat([{ name: m ? m[1].trim() : '', url: safeUrl(m ? m[2] : v) }]); commit(); refocus('[data-f=projLink] input'); } }
   else if (k === 'name') { db.settings.name = (f.elements.n.value || '').trim(); commit(); toast('Guardado'); }
+  else if (k === 'olAdd') {
+    const g = n => String((f.elements[n] || {}).value || '').trim();
+    const addr = g('addr').toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(addr)) { toast('Revisa la dirección'); return; }
+    if (olfw().some(o => o.addr === addr)) { toast('Esa dirección ya está'); return; }
+    let tag = 'outlook' + (olfw().length + 1); while (olfw().some(o => o.tag === tag)) tag += 'b';
+    const o = { tag, addr, name: g('name') || (olfw().length ? 'Outlook ' + (olfw().length + 1) : 'Outlook'), via: g('via') || 'g' };
+    olfw().push(o); commit(); GC.mailAt = 0; refreshMail(true).then(() => { if (sheet.hidden) render(); }).catch(() => {}); olHow(o);
+  }
   else if (k === 'encKey') {
     const v = f.elements.k.value; if (!keyOk(v)) { toast('La clave tiene 32 letras y números; revísala'); return; }
     const old = LS.get(SKEY); LS.set(SKEY, keyNorm(v)); closeSheet();
@@ -3978,7 +4022,7 @@ async function mailView(m) {
     ${f.files.length ? `<div class="mvfiles">${f.files.map(x => `<span class="pill">${ic('archivo', 12)} ${esc(x.name)} · ${esc(fileSize(x.size))}</span>`).join('')}</div>` : ''}
     ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a href="${esc(mailLink(m))}" target="_blank" rel="noopener">Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
     <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
-    <div class="foot"><a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
+    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(OUTLOOK_WEB)}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
   if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
 }
 async function markAllRead() {
@@ -3986,12 +4030,14 @@ async function markAllRead() {
   toast('Marcando como leído…'); let n = 0, bad = 0;
   for (const s0 of srcs) {
     try {
-      if (s0.startsWith('ms:')) { const c = msApi(s0.slice(3)).mail; n += await c.readMany(await c.unreadIds()); }
+      if (s0.startsWith('ol:')) { const o = olfw().find(x => 'ol:' + x.tag === s0); if (o && olAlias(o)) { const gm = gmailFor(o.via); n += await gm.readMany(await gm.unreadIds('is:unread in:inbox deliveredto:' + olAlias(o))); } }
+      else if (s0.startsWith('ms:')) { const c = msApi(s0.slice(3)).mail; n += await c.readMany(await c.unreadIds()); }
       else { const gm = gmailFor(s0); n += await gm.readMany(await gm.unreadIds('is:unread in:inbox')); }
     } catch (e) { bad++; }
   }
-  GC.mail.forEach(m => { if (srcs.includes(m.src)) m.unread = false; });
-  if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(m => !srcs.includes(m.src));
+  const hit = m => m.ol ? srcs.includes('ol:' + m.ol) : srcs.includes(m.src);
+  GC.mail.forEach(m => { if (hit(m)) m.unread = false; });
+  if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(m => !hit(m));
   saveGC(); render();
   toast(bad ? `Hecho en parte: ${n} marcados, ${bad} ${bad === 1 ? 'cuenta falló' : 'cuentas fallaron'}` : n ? `${n} ${n === 1 ? 'correo marcado' : 'correos marcados'} como leídos` : 'No había nada sin leer');
 }

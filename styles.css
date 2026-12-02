@@ -686,3 +686,8 @@ body.touchdrag{overscroll-behavior:none}
 }
 /* Asa de arrastre más grande en tablet: se coge al instante */
 @media (any-pointer:coarse) and (min-width:641px){ .grip{width:40px;color:var(--mute)} .grip svg{width:20px;height:20px} }
+/* Outlook por reenvío */
+.olbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.olrow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.olrow code{overflow-wrap:anywhere}
+ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
