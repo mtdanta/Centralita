@@ -691,3 +691,34 @@ body.touchdrag{overscroll-behavior:none}
 .olrow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .olrow code{overflow-wrap:anywhere}
 ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
+
+/* Vista de día por horas */
+.dayview{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dg-sum{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:.9rem}
+.dg-freesum{color:var(--ok,#15803d);font-weight:600}
+.dg-top{display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+.dg{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-left:0}
+.dg-h{position:absolute;left:0;right:0;border-top:1px solid var(--line);height:0}
+.dg-h span{position:absolute;left:8px;top:2px;font-size:.72rem;color:var(--mute);font-variant-numeric:tabular-nums}
+.dg-work{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--accent) 4%,transparent);pointer-events:none}
+.dg-col{position:absolute;left:56px;right:8px;top:0;bottom:0}
+.dg-ev{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:4px 8px;border:0;border-radius:8px;text-align:left;cursor:pointer;overflow:hidden;color:var(--ink);font:inherit;
+  background:color-mix(in srgb,var(--c) 16%,var(--card));box-shadow:inset 3px 0 0 var(--c)}
+.dg-ev b{font-size:.86rem;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;padding-right:34px}
+.dg-ev span{font-size:.74rem;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.dg-ev.short{flex-direction:row;align-items:center;gap:8px}
+.dg-ev.task{background:var(--card);border:1.5px dashed var(--c);box-shadow:none}
+.dg-ev.done{opacity:.5}.dg-ev.done b{text-decoration:line-through}
+.dg-bell{position:absolute;top:4px;right:6px;display:flex;align-items:center;gap:2px;font-style:normal;font-size:.68rem;color:var(--mute);font-variant-numeric:tabular-nums}
+.dg-bell.off{opacity:.45}.dg-bell svg{width:12px;height:12px}
+.dg-free{position:absolute;left:0;right:0;border:1.5px dashed color-mix(in srgb,var(--ok,#15803d) 55%,transparent);border-radius:8px;cursor:pointer;color:var(--ok,#15803d);font:inherit;
+  background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ok,#15803d) 7%,transparent) 0 8px,transparent 8px 16px);display:flex;align-items:flex-start;justify-content:space-between;padding:4px 8px;gap:8px}
+.dg-free span{font-size:.78rem;font-weight:600}.dg-free em{font-style:normal;font-size:.72rem;opacity:.85}
+.dg-free:hover,.dg-free.over{background:color-mix(in srgb,var(--ok,#15803d) 14%,transparent)}
+.dg-now{position:absolute;left:48px;right:0;height:2px;background:#e11d48;z-index:3;pointer-events:none}
+.dg-now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#e11d48}
+.dg.over{outline:2px solid var(--accent-ink);outline-offset:-2px}
+.week .dh{border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left;padding:0;width:100%}
+.week .dh:hover b{color:var(--accent-ink)}
+.linkrow{border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:8px;padding:8px}
+.linkrow:hover{background:var(--soft)}
