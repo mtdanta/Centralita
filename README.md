@@ -31,12 +31,16 @@ Tu centralita personal: agenda, tareas, correo, fechas importantes, proyectos y 
 - Fechas de los dos, que pueden añadirse también al calendario compartido.
 - Fórmulas LaTeX en títulos de tareas y subtareas; subtareas desplegables y marcables desde la lista.
 
-### Etapa 4 · Que te organice casi solo
-- Planificación del día en 2 minutos y revisión semanal guiada.
-- Planificador automático: reparte las tareas en tus huecos libres.
-- Modo enfoque con temporizador, hábitos y rachas, tiempo dedicado por proyecto.
-- Vista tablero (kanban) en los proyectos y listas personalizadas (papers por leer, libros, películas pendientes, regalos…).
-- Etiquetas y filtros guardados.
+### ✅ Etapa 4 · Que te organice casi solo
+- **Planifica tu día** en 3 pasos (lo atrasado, qué haces hoy, colocarlo en tus huecos), con aviso en Hoy cada mañana.
+- **Planificador automático**: coloca las tareas en tus huecos libres según tu jornada («Organizar hoy» en la Agenda).
+- **Modo enfoque**: temporizador a pantalla completa (25/5 configurable), pasos marcables y registro del tiempo dedicado a cada tarea y proyecto.
+- **Hábitos** con rachas, porcentaje de cumplimiento y panel en Hoy.
+- **Revisión semanal** guiada: tu semana en números, vaciar la bandeja, dar fecha a lo pendiente y ver la semana que viene.
+- **Tablero (kanban)** en cada proyecto: Por hacer, En curso y Hecho.
+- **Listas** personalizadas (papers por leer, pelis para ver juntos, regalos…).
+- **Etiquetas** con @ («leer paper @lectura») y filtro por etiqueta.
+- Avisos 10 minutos antes de cada cosa (con la app abierta).
 
 ### Etapa 5 · Extras
 - Vincular elementos entre sí (una reunión con sus tareas de preparación).

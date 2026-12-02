@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '3.0.0';
+const VERSION = '4.0.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -57,18 +57,23 @@ const I = {
   carpeta: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   plantilla: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   corazon: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
-  lista: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'
+  lista: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  listas: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l1.5 1.5L12 7M8 14l1.5 1.5L12 13M14 8h3M14 14h3"/>',
+  habitos: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 1.6 1 2.6 2 3 0-3 .5-5.5.5-8z"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  plan: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/>'
 };
 const ic = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
 /* ---------- datos ---------- */
 const KEY = 'centralita.v1';
-const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates'];
-const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días' };
-const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja'];
+const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus'];
+const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días' };
+const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja', 'habitos'];
 const freshGoogle = () => ({ clientId: '', email: '', cals: [], blocks: true, tasksMirror: true, mail: true, tasksList: '' });
 const fresh = () => ({
-  v: 3, tasks: [], events: [], dates: [], notes: [], tomb: {},
+  v: 4, tasks: [], events: [], dates: [], notes: [], tomb: {}, habits: [], focus: [],
+  lists: [{ id: 'li1', name: 'Papers por leer', items: [] }, { id: 'li2', name: 'Pelis para ver juntos', items: [] }],
   projects: [
     { id: 'p1', name: 'TFG', color: '#2747d0', desc: '', links: [] }, { id: 'p2', name: 'Máster', color: '#7c3aed', desc: '', links: [] },
     { id: 'p3', name: 'Clases', color: '#c2410c', desc: '', links: [] }, { id: 'p4', name: 'Personal', color: '#0f8a5f', desc: '', links: [] }
@@ -83,6 +88,7 @@ const fresh = () => ({
   ],
   settings: {
     name: '', theme: 'auto', accent: '#2747d0', density: 'normal', target: '', mailKind: 'unread',
+    work: { start: '09:00', end: '21:00', gap: 10 }, focusLen: { work: 25, brk: 5 }, notify: false, lastPlan: '', lastReview: '', reviewSkip: '',
     panels: Object.keys(PANELS).map(id => ({ id, on: id !== 'semana' })),
     google: freshGoogle(), ms: { clientId: '', accounts: [] }, pareja: { name: '', email: '', sharedCal: '' }
   }
@@ -102,7 +108,11 @@ function upgrade(d) {
   if (!d.templates) out.templates = fresh().templates;
   out.tomb = d.tomb || {};
   out.projects.forEach(p => { p.desc = p.desc || ''; p.links = p.links || []; });
-  out.v = 3;
+  out.settings.work = Object.assign({ start: '09:00', end: '21:00', gap: 10 }, ds0.work || {});
+  out.settings.focusLen = Object.assign({ work: 25, brk: 5 }, ds0.focusLen || {});
+  if (!d.lists) out.lists = fresh().lists;
+  out.habits = d.habits || []; out.focus = d.focus || [];
+  out.v = 4;
   return out;
 }
 let db = load();
@@ -224,8 +234,8 @@ const minLabel = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60
 const projStats = id => { const ts = db.tasks.filter(t => t.project === id); const done = ts.filter(t => t.done).length; const next = ts.filter(t => !t.done && t.due).sort((a, b) => a.due.localeCompare(b.due))[0]; return { total: ts.length, done, open: ts.length - done, next }; };
 
 /* ---------- navegación ---------- */
-const VIEWS = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo'], ['fechas', 'Fechas'], ['notas', 'Notas'], ['web', 'Web']];
-const ui = { view: 'hoy', pid: null, week: mondayOf(T()), agMode: 'semana', tf: 'hoy', tp: null, webEdit: false, open: new Set(), mailSrc: 'all' };
+const VIEWS = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo'], ['habitos', 'Hábitos'], ['listas', 'Listas'], ['fechas', 'Fechas'], ['notas', 'Notas'], ['web', 'Web']];
+const ui = { tag: null, pview: 'lista', liHide: false, view: 'hoy', pid: null, week: mondayOf(T()), agMode: 'semana', tf: 'hoy', tp: null, webEdit: false, open: new Set(), mailSrc: 'all' };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
@@ -236,7 +246,7 @@ function renderNav() {
   const cur = ui.view === 'proyecto' ? 'tareas' : ui.view;
   $('#sidenav').innerHTML = VIEWS.map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}">${ic(id)}${n}</a>`).join('')
     + `<span class="spacer"></span><a class="nav ${cur === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes">${ic('ajustes')}Ajustes</a>`;
-  const more = ['fechas', 'notas', 'web', 'ajustes'].includes(cur);
+  const more = ['fechas', 'notas', 'web', 'ajustes', 'habitos', 'listas'].includes(cur);
   $('#bottomnav').innerHTML = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo']]
     .map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}">${ic(id, 22)}${n}</a>`).join('')
     + `<button class="nav ${more ? 'on' : ''}" data-a="more">${ic('mas', 22)}Más</button>`;
@@ -251,7 +261,7 @@ function syncChip() {
 }
 function topbar(title, sub) {
   return `<div class="top"><div class="grow">${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}<h1>${esc(title)}</h1></div>${syncChip()}
-  <button class="iconbtn" data-a="search" aria-label="Buscar o ejecutar comando (Ctrl+K)">${ic('buscar')}</button>
+  ${focusChip()}<button class="iconbtn" data-a="search" aria-label="Buscar o ejecutar comando (Ctrl+K)">${ic('buscar')}</button>
   <button class="btn pri" data-a="new">${ic('mas1', 18)}Nuevo</button></div>`;
 }
 function capture(ph) {
@@ -263,7 +273,7 @@ function capture(ph) {
 /* ---------- render ---------- */
 function render() {
   renderNav();
-  const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, correo: vCorreo, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes, proyecto: vProyecto }[ui.view];
+  const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, correo: vCorreo, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes, proyecto: vProyecto, habitos: vHabitos, listas: vListas }[ui.view];
   const ae = document.activeElement; const focusId = ae && ae.id;
   const val = focusId && ae.value !== undefined ? ae.value : null;
   $('#main').innerHTML = v();
@@ -282,12 +292,16 @@ function taskRow(t, opts = {}) {
   if (t.repeat) meta.push(`<span title="Se repite">${ic('repe', 13)}</span>`);
   if (t.notes) meta.push(`<span title="Tiene notas">${ic('notas', 13)}</span>`);
   if (t.prio === 2) meta.push('<span class="od">urgente</span>'); else if (t.prio === 1) meta.push('<span>importante</span>');
+  if (t.status === 'doing' && !t.done) meta.push('<span class="doing">en curso</span>');
+  if (t.spent) meta.push(`<span title="Tiempo de enfoque">${ic('play', 11)} ${esc(minLabel(t.spent))}</span>`);
+  (t.tags || []).forEach(g => meta.push(`<span class="tagchip">@${esc(g)}</span>`));
   const subs = t.subtasks || []; const open = ui.open.has(t.id);
   const sd = subs.filter(s => s.d).length;
   let html = `<li class="task ${t.done ? 'done' : ''} ${t.prio === 2 ? 'p2' : ''}" ${opts.drag ? `draggable="true" data-drag="${esc(t.id)}"` : ''}>
     <button class="chk" data-a="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? 'Marcar como pendiente' : 'Completar'}">${ic('check')}</button>
     <button class="tt" data-a="editTask" data-id="${esc(t.id)}"><b>${md1(t.title)}</b>${meta.length ? `<span class="meta">${meta.join('')}</span>` : ''}</button>
     ${subs.length ? `<button class="subbtn ${open ? 'open' : ''}" data-a="subOpen" data-id="${esc(t.id)}" aria-expanded="${open}" aria-label="Subtareas: ${sd} de ${subs.length} hechas">${ic('lista', 14)}${sd}/${subs.length}${ic(open ? 'up' : 'down', 14)}</button>` : ''}
+    ${opts.play && !t.done ? `<button class="mini play" data-a="fPlay" data-id="${esc(t.id)}" aria-label="Enfocarme en esta tarea">${ic('play', 14)}</button>` : ''}
     ${opts.quick ? `<button class="btn sm ghost" data-a="planToday" data-id="${esc(t.id)}">Hoy</button>` : ''}</li>`;
   if (subs.length && open) {
     html += `<li class="subwrap"><ul class="sublist">${subs.map((s, i) => `<li><label><input type="checkbox" data-ch="subChk" data-id="${esc(t.id)}" data-i="${i}" ${s.d ? 'checked' : ''}><span class="${s.d ? 'md-done' : ''}">${md1(s.t)}</span></label><button class="mini" data-a="subDel" data-id="${esc(t.id)}" data-i="${i}" aria-label="Quitar subtarea">${ic('x', 14)}</button></li>`).join('')}</ul>
@@ -309,10 +323,10 @@ function taskGroups(list, opts = {}) {
 function vHoy() {
   const h = new Date().getHours();
   const hello = (h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + (db.settings.name ? ', ' + db.settings.name : '');
-  const F = { agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
+  const F = { habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div>`;
+    + `<div>${capture()}</div>${hoyBanners()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div>`;
 }
 const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask' }[k]);
 function agendaList(d, withNow) {
@@ -338,8 +352,8 @@ function pTareas() {
   const od = list.filter(isOverdue), rest = list.filter(t => !isOverdue(t));
   const done = db.tasks.filter(t => t.done && t.doneAt === T());
   return `<section class="card"><div class="card-h"><h2>Tareas para hoy</h2><a href="#tareas">${done.length} de ${list.length + done.length} hechas</a></div>
-    ${od.length ? `<div class="sec od">Atrasadas</div><ul class="tasks">${od.map(t => taskRow(t)).join('')}</ul>` : ''}
-    ${rest.length ? `<ul class="tasks">${rest.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
+    ${od.length ? `<div class="sec od">Atrasadas</div><ul class="tasks">${od.map(t => taskRow(t, { play: true })).join('')}</ul>` : ''}
+    ${rest.length ? `<ul class="tasks">${rest.map(t => taskRow(t, { hidePlan: true, play: true })).join('')}</ul>` : ''}
     ${!list.length && !done.length ? '<p class="empty">Nada pendiente para hoy.</p>' : ''}
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
@@ -437,7 +451,7 @@ function vAgenda() {
   const tb = `<div class="toolbar"><button class="iconbtn" data-a="prev" aria-label="Anterior">${ic('izq')}</button><button class="iconbtn" data-a="next" aria-label="Siguiente">${ic('der')}</button>
     <button class="btn sm" data-a="thisWeek">Hoy</button><h2>${esc(title)}</h2>
     <div class="seg"><button class="${ui.agMode === 'semana' ? 'on' : ''}" data-a="agMode" data-m="semana">Semana</button><button class="${ui.agMode === 'mes' ? 'on' : ''}" data-a="agMode" data-m="mes">Mes</button></div>
-    <button class="btn sm" data-a="fixed">Horario fijo</button>${pj().sharedCal || pj().email ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</div>`;
+    <button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">Horario fijo</button>${pj().sharedCal || pj().email ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</div>`;
   const body = ui.agMode === 'semana' ? weekGrid(ws) : monthGrid(ws);
   const queue = db.tasks.filter(t => !t.done && !t.plan).sort(taskSort);
   return topbar('Agenda') + tb + `<div class="agwrap"><div>${body}</div>
@@ -488,14 +502,16 @@ function vTareas() {
     sin: ['Sin fecha', t => !t.done && !t.plan && !t.due],
     hechas: ['Hechas', t => t.done]
   };
-  const flt = Object.entries(F).map(([k, [n, f]]) => `<button class="flt ${ui.tf === k && !ui.tp ? 'on' : ''}" data-a="tf" data-k="${k}"><span>${n}</span><em>${db.tasks.filter(f).length}</em></button>`).join('')
+  const flt = Object.entries(F).map(([k, [n, f]]) => `<button class="flt ${ui.tf === k && !ui.tp && !ui.tag ? 'on' : ''}" data-a="tf" data-k="${k}"><span>${n}</span><em>${db.tasks.filter(f).length}</em></button>`).join('')
     + `<div class="flt-sep">Proyectos</div>` + db.projects.map(p => `<button class="flt ${ui.tp === p.id ? 'on' : ''}" data-a="tp" data-id="${esc(p.id)}"><i class="dot" style="background:${esc(p.color)}"></i><span>${esc(p.name)}</span><em>${open.filter(t => t.project === p.id).length}</em></button>`).join('')
-    + `<button class="flt" data-a="newProject"><span class="muted">+ Proyecto</span></button>`;
+    + `<button class="flt" data-a="newProject"><span class="muted">+ Proyecto</span></button>`
+    + (allTags().length ? `<div class="flt-sep">Etiquetas</div>` + allTags().map(([g, n]) => `<button class="flt ${ui.tag === g ? 'on' : ''}" data-a="tag" data-k="${esc(g)}"><span>@${esc(g)}</span><em>${n}</em></button>`).join('') : '');
   let list, heading;
-  if (ui.tp) { const p = proj(ui.tp); heading = p ? p.name : 'Proyecto'; list = db.tasks.filter(t => t.project === ui.tp && !t.done); }
+  if (ui.tag && !ui.tp) { heading = '@' + ui.tag; list = db.tasks.filter(t => !t.done && (t.tags || []).includes(ui.tag)); }
+  else if (ui.tp) { const p = proj(ui.tp); heading = p ? p.name : 'Proyecto'; list = db.tasks.filter(t => t.project === ui.tp && !t.done); }
   else { heading = F[ui.tf][0]; list = db.tasks.filter(F[ui.tf][1]); }
   let body = '';
-  if (ui.tf === 'hechas' && !ui.tp) { list.sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')); body = list.length ? `<ul class="tasks">${list.slice(0, 100).map(t => taskRow(t)).join('')}</ul>` : '<p class="empty">Aún no has completado tareas.</p>'; }
+  if (ui.tf === 'hechas' && !ui.tp && !ui.tag) { list.sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')); body = list.length ? `<ul class="tasks">${list.slice(0, 100).map(t => taskRow(t)).join('')}</ul>` : '<p class="empty">Aún no has completado tareas.</p>'; }
   else body = taskGroups(list, { noProject: !!ui.tp }) || '<p class="empty">Nada por aquí. Añade una tarea arriba.</p>';
   return topbar('Tareas') + `<div class="split"><nav class="filters" aria-label="Filtros">${flt}</nav>
     <section class="card"><div class="card-h"><h2>${esc(heading)}</h2>${ui.tp ? `<a href="#p-${esc(ui.tp)}">Abrir página del proyecto</a>` : ''}</div>
@@ -515,12 +531,13 @@ function vProyecto() {
       ${s.next ? `<p class="small" style="margin:0">Próxima fecha límite: <b>${md1(s.next.title)}</b> · ${esc(dueLabel(s.next.due))}</p>` : '<p class="small muted" style="margin:0">Sin fechas límite pendientes.</p>'}
     </section>
     <section class="card"><div class="card-h"><h2>Descripción</h2><button class="link" data-a="editDesc" data-id="${esc(p.id)}">Editar</button></div>
-      ${p.desc ? `<div class="md">${MD.render(p.desc, { checkAttr: i => `data-ch="descChk" data-id="${esc(p.id)}" data-n="${i}"` })}</div>` : '<p class="empty">Objetivo, ideas, pasos… Admite formato y fórmulas: $K^0(X)$.</p>'}
+      ${p.desc ? `<div class="md">${MD.render(p.desc, { checkAttr: i => `data-ch="descChk" data-id="${esc(p.id)}" data-n="${i}"` })}</div>` : `<p class="empty">Objetivo, ideas, pasos… Admite formato y fórmulas: ${md1('$K^0(X)$')}.</p>`}
     </section>
-    <section class="card proj-tasks"><div class="card-h"><h2>Tareas</h2><button class="link" data-a="tplFor" data-id="${esc(p.id)}">Usar plantilla</button></div>
+    <section class="card proj-tasks"><div class="card-h"><h2>Tareas</h2><div class="seg"><button class="${ui.pview !== 'tablero' ? 'on' : ''}" data-a="pview" data-k="lista">Lista</button><button class="${ui.pview === 'tablero' ? 'on' : ''}" data-a="pview" data-k="tablero">Tablero</button></div><button class="link" data-a="tplFor" data-id="${esc(p.id)}">Usar plantilla</button></div>
+      ${(() => { const fr = focusRange(addDays(T(), -6), T()); const m = fr.proj[p.id] || 0; const all = db.tasks.filter(t => t.project === p.id).reduce((a, t) => a + (t.spent || 0), 0); return all ? `<p class="small muted" style="margin:0">${ic('play', 12)} ${esc(minLabel(m))} de enfoque esta semana · ${esc(minLabel(all))} en total</p>` : ''; })()}
       <form class="inline-add" data-f="addTaskProj"><input name="t" placeholder="Nueva tarea en ${esc(p.name)}" aria-label="Nueva tarea en ${esc(p.name)}"></form>
-      ${taskGroups(db.tasks.filter(t => t.project === p.id), { noProject: true }) || '<p class="empty">Sin tareas pendientes.</p>'}
-      ${done.length ? `<details><summary class="small muted">Hechas (${done.length})</summary><ul class="tasks">${done.slice(0, 50).map(t => taskRow(t, { noProject: true })).join('')}</ul></details>` : ''}
+      ${ui.pview === 'tablero' ? kanban(p.id) : (taskGroups(db.tasks.filter(t => t.project === p.id), { noProject: true, play: true }) || '<p class="empty">Sin tareas pendientes.</p>')}
+      ${done.length && ui.pview !== 'tablero' ? `<details><summary class="small muted">Hechas (${done.length})</summary><ul class="tasks">${done.slice(0, 50).map(t => taskRow(t, { noProject: true })).join('')}</ul></details>` : ''}
     </section>
     <section class="card"><div class="card-h"><h2>Enlaces</h2></div>
       ${(p.links || []).map((l, i) => `<div class="srow"><a class="grow" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(l.name || host(l.url))}</a><button class="mini" data-a="projLinkDel" data-id="${esc(p.id)}" data-i="${i}" aria-label="Quitar">${ic('x', 16)}</button></div>`).join('') || '<p class="empty">Documentos, carpetas, páginas de Notion…</p>'}
@@ -642,7 +659,7 @@ function vAjustes() {
   const s = db.settings;
   const fixed = db.events.filter(e => e.repeat === 'weekly');
   return topbar('Ajustes') + `<div class="settings">
-  ${googleCard()}${msCard()}${targetCard()}${parejaCard()}
+  ${jornadaCard()}${googleCard()}${msCard()}${targetCard()}${parejaCard()}
   <section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>
   <section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
@@ -694,13 +711,16 @@ function editTask(id, preset = {}) {
     <div class="row"><label class="f">Bloque a las<input type="time" name="time" value="${esc(t.time || '')}"></label>
       <label class="f">Duración estimada<select name="est">${opt('', t.est, '—')}${[15, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, t.est, minLabel(m))).join('')}</select></label>
       <label class="f">Repetir<select name="repeat">${opt('', t.repeat, 'No')}${opt('daily', t.repeat, 'Cada día')}${opt('weekly', t.repeat, 'Cada semana')}${opt('monthly', t.repeat, 'Cada mes')}</select></label></div>
+    <div class="row"><label class="f">Etiquetas<input name="tags" value="${esc((t.tags || []).map(g => '@' + g).join(' '))}" placeholder="@lectura @reunión" autocomplete="off"></label>
+      <label class="check" style="align-self:end;min-height:44px"><input type="checkbox" name="doing" ${t.status === 'doing' ? 'checked' : ''}>En curso</label></div>
     <fieldset class="subset"><legend>Subtareas</legend>
       <p class="small muted" style="margin:0">Divide la tarea en pasos pequeños. Luego puedes marcarlos desde la lista, sin abrir la tarea. Intro añade otro paso.</p>
       <div class="subs" id="subs">${(t.subtasks || []).map(subRow).join('')}</div>
       <button type="button" class="btn sm" data-a="addSub" style="align-self:flex-start">${ic('mas1', 15)}Añadir paso</button></fieldset>
     <label class="f">Notas<textarea name="notes" id="tnotes" placeholder="Admite formato y fórmulas ($…$)">${esc(t.notes || '')}</textarea></label>
     <div class="md small preview-md" id="nprev" ${t.notes ? '' : 'hidden'}>${MD.render(t.notes || '')}</div>
-    ${sheetFoot(!!id, '<button type="button" class="btn ghost" data-a="saveTpl">Guardar como plantilla</button>')}</form>`, { kind: 'task', id, fromNote: preset.fromNote });
+    ${t.spent ? `<p class="small muted" style="margin:0">${ic('play', 12)} Has dedicado ${esc(minLabel(t.spent))} a esta tarea en modo enfoque.</p>` : ''}
+    ${sheetFoot(!!id, '<button type="button" class="btn ghost" data-a="saveTpl">Guardar como plantilla</button>' + (id && !t.done ? `<button type="button" class="btn ghost" data-a="fPlay" data-id="${esc(id)}">${ic('play', 15)}Enfocarme</button>` : ''))}</form>`, { kind: 'task', id, fromNote: preset.fromNote });
 }
 const subRow = s => `<div class="sub"><input type="checkbox" ${s && s.d ? 'checked' : ''} aria-label="Hecho"><input type="text" value="${esc(s ? s.t : '')}" placeholder="Paso" aria-label="Subtarea" class="subtxt"><button type="button" class="mini" data-a="delSub" aria-label="Quitar">${ic('x')}</button></div>`;
 
@@ -864,7 +884,7 @@ async function saveForm(f) {
   if (c.kind === 'huecos') { findHuecos(f); return; }
   if (c.kind === 'task') {
     const subs = $$('.sub', f).map(r => ({ t: r.querySelector('input[type=text]').value.trim(), d: r.querySelector('input[type=checkbox]').checked })).filter(s => s.t);
-    const data = { title: g('title') || 'Sin título', project: g('project') || null, prio: +g('prio') || 0, due: g('due') || null, plan: g('plan') || null, time: g('time') || null, est: +g('est') || null, repeat: g('repeat') || null, subtasks: subs, notes: g('notes') };
+    const data = { title: g('title') || 'Sin título', project: g('project') || null, prio: +g('prio') || 0, due: g('due') || null, plan: g('plan') || null, time: g('time') || null, est: +g('est') || null, repeat: g('repeat') || null, subtasks: subs, notes: g('notes'), tags: [...new Set(String(fd.get('tags') || '').split(/[\s,]+/).map(x => x.replace(/^@/, '').trim().toLowerCase()).filter(Boolean))], status: fd.get('doing') ? 'doing' : null };
     if (data.time && !data.plan) data.plan = data.due || T();
     if (c.id) Object.assign(byId('tasks', c.id), data);
     else db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false }, data));
@@ -996,6 +1016,7 @@ function describe(p) {
     if (p.minutes && p.kind === 'task') bits.push(`<span class="pill">${esc(minLabel(p.minutes))}</span>`);
     if (p.prio === 2) bits.push('<span class="pill" style="color:var(--danger)">urgente</span>'); else if (p.prio === 1) bits.push('<span class="pill">importante</span>');
     if (p.projectName) bits.push(`<span class="pill">${p.project ? '' : 'nuevo proyecto: '}${esc(p.projectName)}</span>`);
+    (p.tags || []).forEach(g => bits.push(`<span class="pill">@${esc(g)}</span>`));
     if (p.yearly) bits.push('<span class="pill">cada año</span>');
   }
   bits.push(`<span class="md">${md1(p.title || '…')}</span>`);
@@ -1019,7 +1040,7 @@ async function addFromText(text) {
     db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); commit(); toast(t ? 'Añadido (sin conexión: se guarda solo aquí)' : 'Añadido a la agenda'); return;
   }
   if (p.kind === 'date') db.dates.push({ id: uid(), title: p.title, date: p.date, yearly: p.yearly, remind: 7, year: p._year || null });
-  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '' });
+  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] });
   commit(); toast('Añadido a ' + (p.kind === 'date' ? 'fechas importantes' : 'tareas'));
 }
 
@@ -1030,7 +1051,7 @@ function commands() {
   return [
     ['Nueva tarea', () => editTask(null, {})], ['Nuevo evento', () => editEvent(null, { date: T() })], ['Nueva fecha importante', () => editDate(null)],
     ['Nuevo horario fijo', () => editEvent(null, { repeat: 'weekly', days: [wd(T())] })], ['Nueva nota', go('#notas')], ['Nuevo proyecto', () => editProject(null)],
-    ['Buscar un hueco juntos', () => huecosSheet()],
+    ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)],
     ...VIEWS.map(([id, n]) => ['Ir a ' + n, go('#' + id)]), ['Ir a Ajustes', go('#ajustes')],
     ['Tema oscuro', () => { db.settings.theme = 'dark'; applySettings(); commit(); closeSheet(); }], ['Tema claro', () => { db.settings.theme = 'light'; applySettings(); commit(); closeSheet(); }],
     ['Sincronizar', () => { closeSheet(); syncAll(true); }], ['Descargar copia de seguridad', () => { closeSheet(); exportData(); }],
@@ -1050,7 +1071,7 @@ function runSearch(q) {
   cmdList.forEach((c, i) => out.push(['Acción', c[0], 'cmd', String(i)]));
   if (nq) {
     const m = s => norm(s).includes(nq);
-    db.tasks.filter(t => m(t.title) || m(t.notes) || (t.subtasks || []).some(s => m(s.t))).slice(0, 8).forEach(t => out.push([t.done ? 'Hecha' : 'Tarea', t.title, 'editTask', t.id]));
+    db.tasks.filter(t => m(t.title) || m(t.notes) || (t.subtasks || []).some(s => m(s.t)) || (t.tags || []).some(g => m('@' + g))).slice(0, 8).forEach(t => out.push([t.done ? 'Hecha' : 'Tarea', t.title, 'editTask', t.id]));
     db.events.filter(e => m(e.title) || m(e.place)).slice(0, 6).forEach(e => out.push(['Evento', e.title + (e.date && e.repeat !== 'weekly' ? ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }) : ''), 'editEvent', e.id]));
     [...GC.events.values()].filter(e => !e.taskId && (m(e.title) || m(e.place))).slice(0, 6).forEach(e => out.push([e.src === 'g' ? 'Google' : 'Outlook', e.title + ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }), 'editExt', evKey(e)]));
     db.dates.filter(x => m(x.title)).slice(0, 5).forEach(x => out.push(['Fecha', x.title, 'editDate', x.id]));
@@ -1284,6 +1305,353 @@ function toggleMdCheck(text, n) {
 }
 function addSubRow() { $('#subs').insertAdjacentHTML('beforeend', subRow(null)); const ins = $$('#subs .subtxt'); ins[ins.length - 1].focus(); }
 
+/* =========================================================
+   ETAPA 4 · que te organice casi solo
+   ========================================================= */
+const PLUS_FORMS = new Set(['habitAdd', 'habit', 'liAdd', 'listNew', 'listEdit', 'work', 'pl2add']);
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const W = () => db.settings.work;
+const allTags = () => { const m = new Map(); db.tasks.filter(t => !t.done).forEach(t => (t.tags || []).forEach(g => m.set(g, (m.get(g) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]); };
+
+/* ---------- planificador ---------- */
+function freeSlots(d) {
+  let ws = toMin(W().start), we = toMin(W().end);
+  if (d === T()) ws = Math.max(ws, Math.ceil((nowMin() + 5) / 15) * 15);
+  const busy = agendaOn(d).filter(i => i.start && i.end && !i.done).map(i => [toMin(i.start), toMin(i.end)]).sort((a, b) => a[0] - b[0]);
+  const out = []; let cur = ws;
+  for (const [s, e] of busy) { if (s > cur) out.push([cur, Math.min(s, we)]); cur = Math.max(cur, e); if (cur >= we) break; }
+  if (we > cur) out.push([cur, we]);
+  return out.filter(([s, e]) => e - s >= 15);
+}
+const freeMinutes = d => freeSlots(d).reduce((a, [s, e]) => a + e - s, 0);
+function planCandidates(d) {
+  const lim = addDays(d, 3);
+  return db.tasks.filter(t => !t.done && !t.time && (t.plan === d || isToday(t) || (t.due && t.due <= lim))).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (b.prio || 0) - (a.prio || 0));
+}
+function autoPlan(d, tasks) {
+  const slots = freeSlots(d).map(x => [...x]); const gap = +W().gap || 10; const out = [];
+  for (const t of tasks) {
+    const dur = t.est || 60; const s = slots.find(([a, b]) => b - a >= dur);
+    if (!s) continue;
+    out.push({ t, start: s[0], end: s[0] + dur }); s[0] += dur + gap;
+  }
+  return out;
+}
+
+/* ---------- planificar el día (3 pasos) ---------- */
+let planState = null;
+function openPlan(step) { planState = { step: step || 1, picks: null, prop: null }; if (step === 3) planState.picks = new Set(db.tasks.filter(t => !t.done && !t.time && t.plan === T()).map(t => t.id)); renderPlan(); }
+function renderPlan() {
+  const s = planState; const t0 = T();
+  const steps = ['Lo atrasado', 'Qué haces hoy', 'Colocarlo en tu día'];
+  const head = `<h2>${ic('plan', 18)} Planifica tu día</h2><div class="steps">${steps.map((n, i) => `<span class="${s.step === i + 1 ? 'on' : s.step > i + 1 ? 'done' : ''}">${i + 1}. ${n}</span>`).join('')}</div>`;
+  let body = '', foot = '';
+  if (s.step === 1) {
+    const od = db.tasks.filter(t => isOverdue(t)).sort(taskSort);
+    body = od.length ? `<p class="small muted" style="margin:0">Decide qué hacer con lo que se quedó atrás.</p><div class="plist">${od.map(t => `<div class="prow2"><span class="grow">${md1(t.title)}<span class="small muted"> · ${esc(t.due ? 'vencía ' + dueLabel(t.due) : 'era para ' + dueLabel(t.plan))}</span></span>
+      <div class="acts"><button class="btn sm" data-a="pl1" data-id="${esc(t.id)}" data-v="hoy">Hoy</button><button class="btn sm" data-a="pl1" data-id="${esc(t.id)}" data-v="man">Mañana</button><button class="btn sm" data-a="pl1" data-id="${esc(t.id)}" data-v="sin">Sin fecha</button><button class="btn sm" data-a="pl1" data-id="${esc(t.id)}" data-v="hecha">${ic('check', 14)}Hecha</button></div></div>`).join('')}</div>` : '<p class="empty">Nada atrasado. Muy bien.</p>';
+    foot = `<button class="btn pri" data-a="plNext">Siguiente</button>`;
+  } else if (s.step === 2) {
+    const cands = planCandidates(t0);
+    if (!s.picks) s.picks = new Set(cands.filter(t => t.plan === t0 || (t.due && t.due <= t0)).map(t => t.id));
+    const picked = cands.filter(t => s.picks.has(t.id)); const mins = picked.reduce((a, t) => a + (t.est || 60), 0); const free = freeMinutes(t0);
+    body = `<p class="small muted" style="margin:0">Marca lo que vas a hacer hoy. Las tareas sin duración cuentan como 1 h.</p>
+      <div class="plist">${cands.map(t => `<label class="prow2 check"><input type="checkbox" data-ch="plPick" data-id="${esc(t.id)}" ${s.picks.has(t.id) ? 'checked' : ''}><span class="grow">${md1(t.title)}<span class="small muted"> · ${esc([t.due ? 'vence ' + dueLabel(t.due) : '', minLabel(t.est || 60), t.prio === 2 ? 'urgente' : ''].filter(Boolean).join(' · '))}</span></span></label>`).join('') || '<p class="empty">No hay tareas pendientes para estos días.</p>'}</div>
+      <form class="inline-add" data-f="pl2add"><input name="t" placeholder="Añadir otra tarea para hoy (p. ej. «repasar apuntes 45 min»)" aria-label="Añadir tarea para hoy"></form>
+      <div class="meter ${mins > free ? 'over' : ''}"><span>Has elegido <b>${esc(minLabel(mins))}</b> · tienes <b>${esc(minLabel(free))}</b> libres hoy</span>${bar(Math.min(mins, free), free || 1, mins > free ? 'var(--danger)' : 'var(--accent)')}</div>
+      ${mins > free ? '<p class="small" style="margin:0;color:var(--danger)">Es más de lo que cabe. Quita algo o déjalo para mañana.</p>' : ''}`;
+    foot = `<button class="btn" data-a="plBack">Atrás</button><button class="btn pri" data-a="plNext">Siguiente</button>`;
+  } else {
+    const chosen = db.tasks.filter(t => s.picks && s.picks.has(t.id) && !t.done && !t.time).sort((a, b) => (b.prio || 0) - (a.prio || 0) || (a.due || '9999').localeCompare(b.due || '9999'));
+    s.prop = autoPlan(t0, chosen);
+    const left = chosen.filter(t => !s.prop.some(p => p.t === t));
+    body = `<p class="small muted" style="margin:0">Así encajan en tus huecos libres (entre las ${esc(W().start)} y las ${esc(W().end)}). Quita las que no quieras colocar.</p>
+      <div class="plist">${s.prop.map((p, i) => `<label class="prow2 check"><input type="checkbox" data-pl3="${i}" checked><b class="ptime">${fromMin(p.start)}–${fromMin(p.end)}</b><span class="grow">${md1(p.t.title)}</span></label>`).join('') || '<p class="empty">No hay huecos libres suficientes hoy.</p>'}</div>
+      ${left.length ? `<p class="small muted" style="margin:0">No caben: ${left.map(t => md1(t.title)).join(', ')}. Se quedan en tu lista de hoy.</p>` : ''}`;
+    foot = `<button class="btn" data-a="plBack">Atrás</button><button class="btn" data-a="plDone">Terminar sin horas</button><button class="btn pri" data-a="plApply">Colocar en mi agenda</button>`;
+  }
+  openSheet(`${head}${body}<div class="foot"><span class="grow"></span>${foot}</div>`, { kind: 'plan' });
+}
+function plFinish(msg) { db.settings.lastPlan = T(); planState = null; closeSheet(); commit(); toast(msg || 'Día planificado'); }
+
+/* ---------- revisión semanal ---------- */
+let revState = null;
+function openReview() { revState = { step: 1 }; renderReview(); }
+function focusRange(from, to) {
+  const out = { total: 0, proj: {}, task: {} };
+  db.focus.filter(f => f.id >= from && f.id <= to).forEach(f => { out.total += f.total || 0; Object.entries(f.m || {}).forEach(([k, v]) => { out.task[k] = (out.task[k] || 0) + v; const t = byId('tasks', k); const p = t && t.project ? t.project : '_'; out.proj[p] = (out.proj[p] || 0) + v; }); });
+  return out;
+}
+function renderReview() {
+  const s = revState; const t0 = T(); const from = addDays(t0, -6);
+  const steps = ['Tu semana', 'Bandeja', 'Sin fecha', 'La que viene'];
+  const head = `<h2>${ic('repe', 18)} Revisión semanal</h2><div class="steps">${steps.map((n, i) => `<span class="${s.step === i + 1 ? 'on' : s.step > i + 1 ? 'done' : ''}">${i + 1}. ${n}</span>`).join('')}</div>`;
+  let body = '';
+  if (s.step === 1) {
+    const done = db.tasks.filter(t => t.done && t.doneAt && t.doneAt >= from);
+    const fr = focusRange(from, t0); const maxP = Math.max(1, ...Object.values(fr.proj));
+    const hs = db.habits.map(h => { let sch = 0, ok = 0; for (let i = 0; i < 7; i++) { const d = addDays(from, i); if ((h.days || [0, 1, 2, 3, 4, 5, 6]).includes(wd(d))) { sch++; if (h.log && h.log[d]) ok++; } } return { h, sch, ok }; });
+    body = `<div class="statrow"><div class="stat"><b>${done.length}</b><span>tareas hechas</span></div><div class="stat"><b>${esc(minLabel(fr.total || 0))}</b><span>de enfoque</span></div><div class="stat"><b>${db.notes.length}</b><span>ideas en la bandeja</span></div></div>
+      ${Object.keys(fr.proj).length ? `<div class="sec">Tiempo por proyecto</div>${Object.entries(fr.proj).sort((a, b) => b[1] - a[1]).map(([pid, m]) => { const p = proj(pid); return `<div class="hbar"><span>${esc(p ? p.name : 'Sin proyecto')}</span>${bar(m, maxP, p ? p.color : 'var(--faint)')}<em>${esc(minLabel(m))}</em></div>`; }).join('')}` : '<p class="small muted" style="margin:0">Esta semana no has usado el modo enfoque. Pruébalo: registra cuánto le dedicas a cada cosa.</p>'}
+      ${hs.length ? `<div class="sec">Hábitos</div>${hs.map(x => `<div class="hbar"><span>${esc(x.h.title)}</span>${bar(x.ok, x.sch || 1, x.h.color || 'var(--accent)')}<em>${x.ok}/${x.sch}</em></div>`).join('')}` : ''}
+      ${done.length ? `<div class="sec">Lo que has terminado</div><ul class="donelist">${done.slice(0, 10).map(t => `<li>${md1(t.title)}</li>`).join('')}</ul>` : ''}`;
+  } else if (s.step === 2) {
+    body = db.notes.length ? `<p class="small muted" style="margin:0">Vacía la bandeja: convierte cada idea en tarea o bórrala.</p><div class="plist">${db.notes.slice().reverse().map(n => `<div class="prow2"><span class="grow md small">${MD.render(n.text.length > 140 ? n.text.slice(0, 140) + '…' : n.text)}</span><div class="acts"><button class="btn sm" data-a="rvNoteTask" data-id="${esc(n.id)}">→ Tarea</button><button class="btn sm danger" data-a="rvNoteDel" data-id="${esc(n.id)}">Borrar</button></div></div>`).join('')}</div>` : '<p class="empty">La bandeja está vacía.</p>';
+  } else if (s.step === 3) {
+    const sin = db.tasks.filter(t => !t.done && !t.plan && !t.due);
+    body = sin.length ? `<p class="small muted" style="margin:0">Dale un día a lo que no tiene fecha (o déjalo para algún día).</p><div class="plist">${sin.map(t => `<div class="prow2"><span class="grow">${md1(t.title)}</span><div class="acts">${[['Mañana', addDays(t0, 1)], ['Esta semana', nextWeekday(addDays(t0, 1), [5])], ['Próxima semana', addDays(mondayOf(t0), 7)]].map(([n, d]) => `<button class="btn sm" data-a="rvPlan" data-id="${esc(t.id)}" data-d="${d}">${n}</button>`).join('')}</div></div>`).join('')}</div>` : '<p class="empty">Todo tiene fecha.</p>';
+  } else {
+    let rows = '';
+    for (let i = 1; i <= 7; i++) {
+      const d = addDays(t0, i); const a = agendaOn(d); const due = db.tasks.filter(t => !t.done && (t.due === d || t.plan === d)); const st = db.dates.filter(x => nextOcc(x) === d);
+      rows += `<div class="prow2"><b class="ptime" style="text-transform:capitalize">${esc(fmt(d, { weekday: 'short', day: 'numeric' }))}</b><span class="grow small">${[...st.map(x => '★ ' + esc(x.title)), ...a.slice(0, 3).map(x => esc((x.start ? x.start + ' ' : '') + x.title)), due.length ? `${due.length} tareas` : ''].filter(Boolean).join(' · ') || '<span class="muted">libre</span>'}</span><span class="small muted">${esc(minLabel(freeMinutes(d)))} libres</span></div>`;
+    }
+    body = `<p class="small muted" style="margin:0">Un vistazo a los próximos siete días.</p><div class="plist">${rows}</div>`;
+  }
+  const foot = `${s.step > 1 ? '<button class="btn" data-a="rvBack">Atrás</button>' : ''}${s.step < 4 ? '<button class="btn pri" data-a="rvNext">Siguiente</button>' : '<button class="btn pri" data-a="rvDone">Terminar revisión</button>'}`;
+  openSheet(`${head}${body}<div class="foot"><span class="grow"></span>${foot}</div>`, { kind: 'review' });
+}
+
+/* ---------- modo enfoque ---------- */
+const FKEY = 'centralita.focus';
+let FS = null; try { FS = JSON.parse(localStorage.getItem(FKEY) || 'null'); } catch (e) { FS = null; }
+const saveFS = () => { try { if (FS) localStorage.setItem(FKEY, JSON.stringify(FS)); else localStorage.removeItem(FKEY); } catch (e) { /* nada */ } };
+const fLeft = () => !FS ? 0 : FS.paused != null ? FS.paused : Math.max(0, FS.end - Date.now());
+function focusStart(taskId) {
+  const len = (+db.settings.focusLen.work || 25) * 60000;
+  FS = { taskId, phase: 'work', end: Date.now() + len, paused: null, seg: Date.now(), rounds: 0, open: true }; saveFS(); render();
+  closeSheet(); renderFocus(); tickFocus();
+  if ('Notification' in window && Notification.permission === 'default' && db.settings.notify) Notification.requestPermission().catch(() => {});
+}
+function logFocus(taskId, minutes) {
+  minutes = Math.round(minutes); if (minutes < 1) return;
+  let f = byId('focus', T()); if (!f) { f = { id: T(), m: {}, total: 0 }; db.focus.push(f); }
+  f.m = Object.assign({}, f.m); f.m[taskId || '_'] = (f.m[taskId || '_'] || 0) + minutes; f.total = (f.total || 0) + minutes;
+  const t = byId('tasks', taskId); if (t) t.spent = (t.spent || 0) + minutes;
+  save();
+}
+function closeSeg() { if (FS && FS.phase === 'work' && FS.seg) { logFocus(FS.taskId, (Date.now() - FS.seg) / 60000); FS.seg = null; } }
+function beep() {
+  try { const ac = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.25, 0.5].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.2, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.2); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.22); }); } catch (e) { /* sin audio */ }
+}
+function notify(title, body) { try { if (db.settings.notify && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: 'icons/icon-192.png', tag: 'centralita' }); } catch (e) { /* nada */ } }
+function phaseEnd() {
+  if (!FS) return;
+  beep();
+  if (FS.phase === 'work') {
+    closeSeg(); FS.rounds = (FS.rounds || 0) + 1;
+    FS.phase = 'break'; FS.end = Date.now() + (+db.settings.focusLen.brk || 5) * 60000; FS.paused = null;
+    notify('Descanso', 'Buen trabajo. Tómate ' + (db.settings.focusLen.brk || 5) + ' minutos.');
+  } else { FS.phase = 'idle'; FS.paused = 0; notify('Descanso terminado', '¿Otra ronda?'); }
+  saveFS(); renderFocus(); render();
+}
+let fTick = null;
+function tickFocus() {
+  clearInterval(fTick);
+  if (!FS) return;
+  fTick = setInterval(() => {
+    if (!FS) { clearInterval(fTick); return; }
+    if (FS.paused == null && FS.phase !== 'idle' && Date.now() >= FS.end) phaseEnd();
+    const el = $('#ftime'); if (el) el.textContent = mmss(fLeft());
+    const chip = $('#fchip'); if (chip) chip.textContent = mmss(fLeft());
+    const ring = $('#fring'); if (ring) { const tot = (FS.phase === 'break' ? db.settings.focusLen.brk : db.settings.focusLen.work) * 60000; ring.style.setProperty('--p', String(1 - fLeft() / tot)); }
+  }, 1000);
+}
+const mmss = ms => { const s = Math.round(ms / 1000); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
+function renderFocus() {
+  const el = $('#focus'); if (!el) return;
+  if (!FS || !FS.open) { el.hidden = true; el.innerHTML = ''; return; }
+  const t = byId('tasks', FS.taskId); const tot = (FS.phase === 'break' ? db.settings.focusLen.brk : db.settings.focusLen.work) * 60000;
+  const label = FS.phase === 'work' ? 'Concentración' : FS.phase === 'break' ? 'Descanso' : 'Descanso terminado';
+  const spent = t ? (t.spent || 0) : 0;
+  el.innerHTML = `<div class="fbox ${FS.phase}"><div class="fhead"><span>${esc(label)} · ronda ${(FS.rounds || 0) + (FS.phase === 'work' ? 1 : 0)}</span><button class="iconbtn" data-a="fMin" aria-label="Minimizar">${ic('down')}</button></div>
+    <h2 class="ftitle md">${t ? md1(t.title) : 'Tiempo de enfoque'}</h2>
+    <div class="fring" id="fring" style="--p:${1 - fLeft() / tot}"><div id="ftime">${mmss(fLeft())}</div></div>
+    ${t && (t.subtasks || []).length ? `<ul class="sublist fsubs">${t.subtasks.map((s, i) => `<li><label><input type="checkbox" data-ch="subChk" data-id="${esc(t.id)}" data-i="${i}" ${s.d ? 'checked' : ''}><span class="${s.d ? 'md-done' : ''}">${md1(s.t)}</span></label></li>`).join('')}</ul>` : ''}
+    <div class="fbtns">${FS.phase === 'idle' ? '<button class="btn pri" data-a="fAgain">Otra ronda</button>' : `<button class="btn" data-a="fPause">${FS.paused != null ? 'Reanudar' : 'Pausa'}</button><button class="btn" data-a="fPlus">+5 min</button>${FS.phase === 'break' ? '<button class="btn" data-a="fSkip">Saltar descanso</button>' : ''}`}
+      ${t && !t.done ? '<button class="btn pri" data-a="fDone">Tarea hecha</button>' : ''}<button class="btn ghost" data-a="fStop">Terminar</button></div>
+    <p class="small muted" style="margin:0">${spent ? 'Llevas ' + esc(minLabel(spent)) + ' en esta tarea' : 'Cada minuto de concentración se suma al tiempo de la tarea y su proyecto'}</p></div>`;
+  el.hidden = false; MD.typeset(el);
+}
+function focusChip() { return FS ? `<button class="btn sm fchipb ${FS.phase}" data-a="fOpen" title="Modo enfoque">${ic('play', 14)}<span id="fchip">${mmss(fLeft())}</span></button>` : ''; }
+function focusChooser() {
+  const ts = db.tasks.filter(t => !t.done && (isToday(t) || t.plan === T())).sort(taskSort).concat(db.tasks.filter(t => !t.done && !isToday(t)).sort(taskSort)).slice(0, 12);
+  openSheet(`<h2>${ic('play', 18)} ¿En qué te enfocas?</h2><div class="results">${ts.map(t => `<button class="res" data-a="fStart" data-id="${esc(t.id)}"><em>${isToday(t) ? 'Hoy' : esc(t.due ? dueLabel(t.due) : '')}</em><span class="md">${md1(t.title)}</span></button>`).join('')}<button class="res" data-a="fStart" data-id=""><em></em><span>Sin tarea concreta</span></button></div>
+    <div class="foot"><span class="grow small muted">${esc(db.settings.focusLen.work)} min de trabajo · ${esc(db.settings.focusLen.brk)} de descanso</span><button class="btn" data-a="close">Cerrar</button></div>`);
+}
+
+/* ---------- hábitos ---------- */
+const hDays = h => h.days && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6];
+function streak(h) {
+  let d = T(), n = 0;
+  if (!(h.log || {})[d]) d = addDays(d, -1);
+  for (let i = 0; i < 400; i++) {
+    if (hDays(h).includes(wd(d))) { if ((h.log || {})[d]) n++; else break; }
+    d = addDays(d, -1);
+  }
+  return n;
+}
+function pct30(h) { let s = 0, ok = 0; for (let i = 0; i < 30; i++) { const d = addDays(T(), -i); if (hDays(h).includes(wd(d))) { s++; if ((h.log || {})[d]) ok++; } } return s ? Math.round(ok / s * 100) : 0; }
+function pHabitos() {
+  const hs = db.habits.filter(h => hDays(h).includes(wd(T())));
+  return `<section class="card"><div class="card-h"><h2>Hábitos de hoy</h2><a href="#habitos">${db.habits.length ? 'Ver todos' : 'Crear'}</a></div>
+    ${hs.length ? `<div class="hchips">${hs.map(h => { const on = (h.log || {})[T()]; return `<button class="hchip ${on ? 'on' : ''}" data-a="hLog" data-id="${esc(h.id)}" data-d="${T()}" style="--hc:${esc(h.color || '#0f8a5f')}" aria-pressed="${!!on}">${on ? ic('check', 15) : ''}<span>${esc(h.title)}</span><em>${streak(h) ? streak(h) + ' d' : ''}</em></button>`; }).join('')}</div>` : `<p class="empty">${db.habits.length ? 'Hoy no toca ningún hábito.' : 'Estudiar cada día, ajedrez, música, deporte… Crea tus hábitos y sigue tus rachas.'}</p>`}</section>`;
+}
+function vHabitos() {
+  const days = [...Array(14)].map((_, i) => addDays(T(), i - 13));
+  return topbar('Hábitos') + `<section class="card"><div class="card-h"><h2>Tus hábitos</h2></div>
+    ${db.habits.map(h => `<div class="habit"><button class="hname" data-a="editHabit" data-id="${esc(h.id)}"><i class="dot" style="background:${esc(h.color || '#0f8a5f')}"></i><b>${esc(h.title)}</b><span class="small muted">${streak(h)} días de racha · ${pct30(h)} % en 30 días${hDays(h).length < 7 ? ' · ' + esc(hDays(h).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', ')) : ''}</span></button>
+      <div class="hgrid">${days.map(d => { const sch = hDays(h).includes(wd(d)); const on = (h.log || {})[d]; return `<button class="hcell ${on ? 'on' : ''} ${sch ? '' : 'off'} ${d === T() ? 'today' : ''}" data-a="hLog" data-id="${esc(h.id)}" data-d="${d}" style="--hc:${esc(h.color || '#0f8a5f')}" aria-label="${esc(fmt(d, { weekday: 'long', day: 'numeric' }))}${on ? ', hecho' : ''}" title="${esc(fmt(d, { weekday: 'short', day: 'numeric' }))}"><span>${DOW[wd(d)].charAt(0)}</span></button>`; }).join('')}</div></div>`).join('') || '<p class="empty">Aún no tienes hábitos.</p>'}
+    <form class="habit-add" data-f="habitAdd"><input name="t" placeholder="Nuevo hábito: estudiar 1 h, practicar guitarra…" aria-label="Nuevo hábito"><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip"><input type="checkbox" name="days" value="${d}" checked>${DOW[d]}</label>`).join('')}</div><button class="btn pri" type="submit">Añadir</button></form></section>`;
+}
+function editHabit(id) {
+  const h = byId('habits', id); if (!h) return;
+  openSheet(`<form data-f="habit"><h2>Hábito</h2><label class="f">Nombre<input name="title" value="${esc(h.title)}" required autofocus></label>
+    <div class="f">Días<div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip"><input type="checkbox" name="days" value="${d}" ${hDays(h).includes(d) ? 'checked' : ''}>${DOW[d]}</label>`).join('')}</div></div>
+    <div class="f">Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${(h.color || '#0f8a5f') === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
+    <p class="small muted" style="margin:0">Mejor racha: ${bestStreak(h)} días · ${Object.keys(h.log || {}).length} días hechos en total.</p>
+    <div class="foot"><button type="button" class="btn danger" data-a="habitDel">Eliminar</button><span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'habit', id });
+}
+function bestStreak(h) { const ds0 = Object.keys(h.log || {}).sort(); let best = 0, cur = 0, prev = null; for (const d of ds0) { if (prev) { let gap = addDays(prev, 1); while (gap < d && !hDays(h).includes(wd(gap))) gap = addDays(gap, 1); cur = gap === d ? cur + 1 : 1; } else cur = 1; best = Math.max(best, cur); prev = d; } return best; }
+
+/* ---------- listas ---------- */
+function vListas() {
+  return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">Papers por leer, libros, pelis para ver juntos, regalos, la compra…</span><label class="check small"><input type="checkbox" data-ch="liHide" ${ui.liHide ? 'checked' : ''}>Ocultar lo hecho</label><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
+    <div class="notes">${db.lists.map(l => { const items = (l.items || []).filter(x => !(ui.liHide && x.d)); const done = (l.items || []).filter(x => x.d).length; return `<section class="card lcard"><div class="card-h"><h2>${esc(l.name)}</h2><span class="small muted">${done}/${(l.items || []).length}</span><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
+      <ul class="sublist">${items.map(x => `<li><label><input type="checkbox" data-ch="liChk" data-id="${esc(l.id)}" data-i="${esc(x.id)}" ${x.d ? 'checked' : ''}><span class="${x.d ? 'md-done' : ''} md">${MD.inline(x.t)}</span></label><button class="mini" data-a="liDel" data-id="${esc(l.id)}" data-i="${esc(x.id)}" aria-label="Quitar">${ic('x', 14)}</button></li>`).join('')}</ul>
+      ${!items.length ? '<p class="empty" style="padding:0">Vacía.</p>' : ''}<form class="inline-add" data-f="liAdd" data-id="${esc(l.id)}"><input name="t" placeholder="Añadir a ${esc(l.name)}" aria-label="Añadir a ${esc(l.name)}"></form></section>`; }).join('') || '<p class="empty">Crea tu primera lista.</p>'}</div>`;
+}
+function editList(id) {
+  const l = id ? byId('lists', id) : { name: '' };
+  openSheet(`<form data-f="listEdit"><h2>${id ? 'Lista' : 'Nueva lista'}</h2><label class="f">Nombre<input name="name" value="${esc(l.name)}" required autofocus placeholder="Papers por leer"></label>
+    <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
+}
+
+/* ---------- tablero (kanban) ---------- */
+function kanban(pid) {
+  const ts = db.tasks.filter(t => t.project === pid);
+  const lim = addDays(T(), -14);
+  const cols = [['todo', 'Por hacer', ts.filter(t => !t.done && t.status !== 'doing').sort(taskSort)], ['doing', 'En curso', ts.filter(t => !t.done && t.status === 'doing').sort(taskSort)], ['done', 'Hecho', ts.filter(t => t.done && (!t.doneAt || t.doneAt >= lim))]];
+  return `<div class="kanban">${cols.map(([k, n, xs], ci) => `<div class="kcol" data-kdrop="${k}"><div class="khead"><b>${n}</b><span class="small muted">${xs.length}</span></div>
+    ${xs.map(t => `<div class="kcard ${t.done ? 'done' : ''}" draggable="true" data-kdrag="${esc(t.id)}"><button class="tt" data-a="editTask" data-id="${esc(t.id)}" style="padding:0"><b>${md1(t.title)}</b>${t.due ? `<span class="meta"><span class="${t.due < T() && !t.done ? 'od' : ''}">vence ${esc(dueLabel(t.due))}</span></span>` : ''}</button>
+      <div class="kbtns">${ci > 0 ? `<button class="mini" data-a="kMove" data-id="${esc(t.id)}" data-k="${cols[ci - 1][0]}" aria-label="Mover a ${cols[ci - 1][1]}">${ic('izq', 14)}</button>` : '<span></span>'}${(t.subtasks || []).length ? `<span class="small muted">${t.subtasks.filter(s => s.d).length}/${t.subtasks.length}</span>` : ''}${ci < 2 ? `<button class="mini" data-a="kMove" data-id="${esc(t.id)}" data-k="${cols[ci + 1][0]}" aria-label="Mover a ${cols[ci + 1][1]}">${ic('der', 14)}</button>` : '<span></span>'}</div></div>`).join('')}</div>`).join('')}</div>`;
+}
+function kMove(id, k) {
+  const t = byId('tasks', id); if (!t) return;
+  if (k === 'done') { if (!t.done) completeTask(t, true); t.status = null; }
+  else { if (t.done) completeTask(t, true); t.status = k === 'doing' ? 'doing' : null; }
+  commit();
+}
+
+/* ---------- avisos con la app abierta ---------- */
+const notified = new Set();
+setInterval(() => {
+  if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const n = nowMin();
+  for (const it of agendaOn(T())) {
+    if (!it.start) continue; const s = toMin(it.start); const k = T() + it.id;
+    if (s - n <= 10 && s - n >= 0 && !notified.has(k)) { notified.add(k); notify(it.title, `Empieza a las ${it.start}${it.sub ? ' · ' + it.sub : ''}`); }
+  }
+}, 30000);
+
+/* ---------- banners de Hoy ---------- */
+function hoyBanners() {
+  const out = []; const h = new Date().getHours();
+  if (db.settings.lastPlan !== T() && h >= 5 && h < 16) out.push(`<div class="banner"><span class="grow"><b>Planifica tu día</b> <span class="muted">· 2 minutos: lo atrasado, qué haces hoy y cuándo.</span></span><button class="btn sm pri" data-a="plan">Empezar</button><button class="mini" data-a="planSkip" aria-label="Hoy no">${ic('x', 14)}</button></div>`);
+  const w = wd(T()); const lr = db.settings.lastReview;
+  if ((w === 0 || w === 1 || w === 5) && (!lr || daysBetween(lr, T()) >= 6) && db.settings.reviewSkip !== T()) out.push(`<div class="banner"><span class="grow"><b>Revisión semanal</b> <span class="muted">· repasa la semana y prepara la siguiente.</span></span><button class="btn sm pri" data-a="review">Empezar</button><button class="mini" data-a="reviewSkip" aria-label="Ahora no">${ic('x', 14)}</button></div>`);
+  return out.join('');
+}
+function pEnfoque() {
+  const f = byId('focus', T()); const fr = focusRange(addDays(T(), -6), T());
+  const top = f ? Object.entries(f.m || {}).sort((a, b) => b[1] - a[1]).slice(0, 3) : [];
+  return `<section class="card"><div class="card-h"><h2>Enfoque</h2><button class="link" data-a="focusPick">Empezar</button></div>
+    <div class="statrow"><div class="stat"><b>${esc(minLabel(f ? f.total : 0))}</b><span>hoy</span></div><div class="stat"><b>${esc(minLabel(fr.total || 0))}</b><span>esta semana</span></div></div>
+    ${top.length ? top.map(([k, m]) => { const t = byId('tasks', k); return `<div class="hbar"><span class="md">${t ? md1(t.title) : 'Sin tarea'}</span><em>${esc(minLabel(m))}</em></div>`; }).join('') : '<p class="empty" style="padding:0">Pulsa ▶ en una tarea para trabajar con temporizador.</p>'}</section>`;
+}
+function jornadaCard() {
+  const w = W(), f = db.settings.focusLen;
+  return `<section class="card"><h2>${ic('plan', 18)} Tu jornada</h2><form data-f="work">
+    <div class="srow"><span class="grow">Horas en las que planificar</span><input type="time" name="start" value="${esc(w.start)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"> – <input type="time" name="end" value="${esc(w.end)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"></div>
+    <div class="srow"><span class="grow">Descanso entre bloques</span><select name="gap" style="${selStyle}">${[0, 5, 10, 15, 30].map(n => opt(n, w.gap, n ? n + ' min' : 'Ninguno')).join('')}</select></div>
+    <div class="srow"><span class="grow">Modo enfoque</span><select name="work" style="${selStyle}">${[15, 25, 30, 45, 50, 60, 90].map(n => opt(n, f.work, n + ' min de trabajo')).join('')}</select><select name="brk" style="${selStyle}">${[3, 5, 10, 15].map(n => opt(n, f.brk, n + ' de descanso')).join('')}</select></div>
+    <label class="srow check"><input type="checkbox" name="notify" ${db.settings.notify ? 'checked' : ''}><span class="grow">Avisos 10 minutos antes de cada cosa <span class="small muted">(con la app abierta)</span></span></label>
+    <div class="foot"><button class="btn sm pri" type="submit">Guardar</button></div></form></section>`;
+}
+
+/* ---------- eventos de la etapa 4 ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a, id = b.dataset.id;
+  const A = {
+    plan: () => openPlan(1), planSkip: () => { db.settings.lastPlan = T(); commit(); },
+    review: openReview, reviewSkip: () => { db.settings.reviewSkip = T(); commit(); },
+    organize: () => openPlan(3),
+    pl1: () => { const t = byId('tasks', id); if (!t) return; const v = b.dataset.v; if (v === 'hecha') completeTask(t, true); else if (v === 'hoy') { t.plan = T(); if (t.due && t.due < T()) t.due = T(); } else if (v === 'man') { t.plan = addDays(T(), 1); if (t.due && t.due < T()) t.due = addDays(T(), 1); } else { t.plan = null; if (t.due && t.due < T()) t.due = null; } save(); renderPlan(); },
+    plNext: () => {
+      if (planState.step === 2) { const cands = planCandidates(T()); for (const t of cands) { if (planState.picks.has(t.id)) t.plan = T(); else if (t.plan === T()) t.plan = addDays(T(), 1); } save(); }
+      planState.step++; renderPlan();
+    },
+    plBack: () => { planState.step--; renderPlan(); },
+    plDone: () => plFinish(),
+    plApply: () => {
+      const keep = $$('[data-pl3]', panel).filter(x => x.checked).map(x => planState.prop[+x.dataset.pl3]);
+      keep.forEach(p => { p.t.plan = T(); p.t.time = fromMin(p.start); if (!p.t.est) p.t.est = p.end - p.start; });
+      plFinish(keep.length ? `${keep.length} bloques colocados en tu agenda` : 'Día planificado');
+    },
+    rvNext: () => { revState.step++; renderReview(); }, rvBack: () => { revState.step--; renderReview(); },
+    rvDone: () => { db.settings.lastReview = T(); revState = null; closeSheet(); commit(); toast('Revisión hecha. ¡A por la semana!'); },
+    rvNoteTask: () => { const n = byId('notes', id); if (!n) return; const p = parse(n.text, new Date(), db.projects); db.tasks.push({ id: uid(), created: Date.now(), done: false, title: (p.title || n.text).slice(0, 120), due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: n.project || p.project, repeat: null, subtasks: [], notes: n.text.length > 80 ? n.text : '', tags: p.tags || [] }); db.notes = db.notes.filter(x => x.id !== id); save(); renderReview(); },
+    rvNoteDel: () => { db.notes = db.notes.filter(x => x.id !== id); save(); renderReview(); },
+    rvPlan: () => { const t = byId('tasks', id); if (t) { t.plan = b.dataset.d; save(); renderReview(); } },
+    focusPick: focusChooser,
+    fStart: () => focusStart(id || null),
+    fPlay: () => focusStart(id),
+    fOpen: () => { if (FS) { FS.open = true; saveFS(); renderFocus(); } },
+    fMin: () => { if (FS) { FS.open = false; saveFS(); renderFocus(); render(); } },
+    fPause: () => { if (!FS) return; if (FS.paused != null) { FS.end = Date.now() + FS.paused; FS.paused = null; if (FS.phase === 'work') FS.seg = Date.now(); } else { FS.paused = fLeft(); closeSeg(); } saveFS(); renderFocus(); },
+    fPlus: () => { if (!FS) return; if (FS.paused != null) FS.paused += 300000; else FS.end += 300000; saveFS(); renderFocus(); },
+    fSkip: () => { if (!FS) return; FS.phase = 'idle'; FS.paused = 0; saveFS(); renderFocus(); },
+    fAgain: () => { if (!FS) return; const r = FS.rounds; FS = { taskId: FS.taskId, phase: 'work', end: Date.now() + db.settings.focusLen.work * 60000, paused: null, seg: Date.now(), rounds: r, open: true }; saveFS(); renderFocus(); },
+    fDone: () => { if (!FS) return; closeSeg(); const t = byId('tasks', FS.taskId); if (t && !t.done) completeTask(t); FS = null; saveFS(); renderFocus(); commit(); },
+    fStop: () => { if (!FS) return; closeSeg(); const tot = byId('focus', T()); FS = null; saveFS(); renderFocus(); commit(); toast('Sesión terminada · hoy llevas ' + minLabel(tot ? tot.total : 0)); },
+    hLog: () => { const h = byId('habits', id); if (!h) return; const d = b.dataset.d; h.log = Object.assign({}, h.log); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; commit(); if (h.log[d] && d === T()) { const s = streak(h); if (s > 1) toast(`${h.title}: ${s} días seguidos`); } },
+    editHabit: () => editHabit(id),
+    habitDel: () => { const c = sheetCtx; closeSheet(); remove('habits', c.id); },
+    listNew: () => editList(null), listEdit: () => editList(id),
+    listDel: () => { const c = sheetCtx; closeSheet(); remove('lists', c.id); },
+    liDel: () => { const l = byId('lists', id); if (l) { l.items = l.items.filter(x => x.id !== b.dataset.i); commit(); } },
+    kMove: () => kMove(id, b.dataset.k),
+    pview: () => { ui.pview = b.dataset.k; render(); },
+    tag: () => { ui.tag = b.dataset.k; ui.tp = null; render(); }
+  };
+  if (A[a]) A[a]();
+});
+document.addEventListener('submit', e => {
+  const f = e.target; const k = f.dataset.f; if (!PLUS_FORMS.has(k)) return;
+  e.preventDefault();
+  const v = ((f.elements.t || {}).value || '').trim();
+  const fd = new FormData(f);
+  if (k === 'habitAdd') { if (v) { db.habits.push({ id: uid(), title: v, days: fd.getAll('days').map(Number), log: {}, color: COLORS[db.habits.length % COLORS.length] }); commit(); setTimeout(() => { const i = $('[data-f=habitAdd] input'); if (i) i.focus(); }, 0); } }
+  else if (k === 'habit') { const h = byId('habits', sheetCtx.id); if (h) { h.title = String(fd.get('title') || '').trim() || h.title; h.days = fd.getAll('days').map(Number); h.color = fd.get('color') || h.color; } closeSheet(); commit(); }
+  else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { l.items = (l.items || []).concat([{ id: uid(), t: v, d: false }]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
+  else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; if (c.id) byId('lists', c.id).name = name; else db.lists.push({ id: uid(), name, items: [] }); closeSheet(); commit(); }
+  else if (k === 'work') { const w = W(); w.start = fd.get('start') || w.start; w.end = fd.get('end') || w.end; w.gap = +fd.get('gap'); db.settings.focusLen = { work: +fd.get('work'), brk: +fd.get('brk') }; db.settings.notify = !!fd.get('notify'); if (db.settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => render()).catch(() => {}); commit(); toast('Guardado'); }
+  else if (k === 'pl2add') { if (v) { const p = parse(v, new Date(), db.projects); const t = { id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: T(), time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] }; db.tasks.push(t); planState.picks.add(t.id); save(); renderPlan(); setTimeout(() => { const i = $('[data-f=pl2add] input'); if (i) i.focus(); }, 0); } }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.ch === 'plPick' && planState) { if (t.checked) planState.picks.add(t.dataset.id); else planState.picks.delete(t.dataset.id); renderPlan(); }
+  if (t.dataset.ch === 'liChk') { const l = byId('lists', t.dataset.id); const x = l && l.items.find(x => x.id === t.dataset.i); if (x) { x.d = t.checked; commit(); } }
+  if (t.dataset.ch === 'liHide') { ui.liHide = t.checked; render(); }
+});
+document.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('[data-kdrag]'); if (el) e.dataTransfer.setData('text/kanban', el.dataset.kdrag); });
+document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (d) d.classList.remove('over'); });
+document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (!d) return; const id = e.dataTransfer.getData('text/kanban'); if (id) { e.preventDefault(); kMove(id, d.dataset.kdrop); } });
+if (FS) { renderFocus(); tickFocus(); }
+
+
 /* ---------- eventos ---------- */
 let wipeArmed = false;
 document.addEventListener('click', e => {
@@ -1336,7 +1704,7 @@ document.addEventListener('click', e => {
       try { const r = await G.freeBusy([p.email], T(), addDays(T(), 7)); const c = r[p.email] || {}; toast(c.errors && c.errors.length ? 'Aún no tienes acceso a su disponibilidad' : `Perfecto: ves su disponibilidad (${(c.busy || []).length} ratos ocupados esta semana)`); }
       catch (er) { toast(gErr(er)); }
     },
-    tf: () => { ui.tf = b.dataset.k; ui.tp = null; render(); }, tp: () => { ui.tp = id; render(); },
+    tf: () => { ui.tf = b.dataset.k; ui.tp = null; ui.tag = null; render(); }, tp: () => { ui.tp = id; ui.tag = null; render(); },
     noteTask: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editTask(null, { title: (p.title || n.text).slice(0, 120), due: p.date, prio: p.prio, est: p.minutes, project: n.project, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
     noteEvent: () => { const n = byId('notes', id); const p = parse(n.text, new Date(), db.projects); editEvent(null, { title: (p.title || n.text).slice(0, 120), date: p.date || T(), start: p.time, end: p.end, notes: n.text.length > 80 ? n.text : '', fromNote: id }); },
     noteEdit: () => editNote(id), noteDel: () => remove('notes', id),
@@ -1385,8 +1753,8 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const v = ((f.elements.t || f.elements.q || {}).value || '').trim();
   const refocus = sel => setTimeout(() => { const i = $(sel); if (i) i.focus(); }, 0);
-  const quickTask = extra => { const p = parse(v, new Date(), db.projects); db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '' }, extra(p))); };
-  if (k === 'capture') { if (v) { addFromText(v); f.reset(); preview(); } }
+  const quickTask = extra => { const p = parse(v, new Date(), db.projects); db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] }, extra(p))); };
+  if (k === 'capture') { if (v) { f.reset(); addFromText(v); preview(); } }
   else if (k === 'addToday') { if (v) { quickTask(p => ({ due: p.date && p.date !== T() ? p.date : null, plan: T() })); commit(); refocus('[data-f=addToday] input'); } }
   else if (k === 'addTask') { if (v) { quickTask(p => ({ plan: ui.tf === 'hoy' && !ui.tp ? T() : null, project: p.project || ui.tp || null })); commit(); refocus('[data-f=addTask] input'); } }
   else if (k === 'addTaskProj') { if (v) { quickTask(p => ({ project: p.project || ui.pid })); commit(); refocus('[data-f=addTaskProj] input'); } }
@@ -1398,7 +1766,7 @@ document.addEventListener('submit', e => {
   else if (k === 'clientId') { const c = (f.elements.c.value || '').trim(); if (!/\.apps\.googleusercontent\.com$/.test(c)) { toast('Eso no parece un ID de cliente de Google'); return; } gs().clientId = c; commit(); toast('Guardado. Ahora pulsa «Conectar con Google»'); }
   else if (k === 'msClientId') { const c = (f.elements.c.value || '').trim(); if (!/^[0-9a-f-]{36}$/i.test(c)) { toast('Eso no parece un Id. de aplicación (son 36 caracteres con guiones)'); return; } ms().clientId = c; commit(); toast('Guardado. Ahora pulsa «Añadir cuenta de Microsoft»'); }
   else if (k === 'pareja') { const p = pj(); p.name = f.elements.name.value.trim(); p.email = f.elements.email.value.trim(); p.sharedCal = f.elements.sharedCal.value; commit(); toast('Guardado'); }
-  else saveForm(f);
+  else if (!PLUS_FORMS.has(k)) saveForm(f);
 });
 let prevT = null;
 document.addEventListener('input', e => {

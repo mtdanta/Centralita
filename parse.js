@@ -39,7 +39,7 @@
     const maths = [];
     s = s.replace(/\$\$[^$]+\$\$|\$[^$]+\$/g, m => { maths.push(m); return ' \u0001' + (maths.length - 1) + '\u0001 '; });
     const unmath = t => t.replace(/\s?\u0001(\d+)\u0001\s?/g, (m, k, off, str) => (off > 0 && str[off - 1] !== ' ' ? ' ' : '') + maths[+k] + ' ').replace(/\s+/g, ' ').trim();
-    const out = { kind: null, title: '', date: null, time: null, end: null, minutes: null, prio: 0, project: null, projectName: null, yearly: false };
+    const out = { tags: [], kind: null, title: '', date: null, time: null, end: null, minutes: null, prio: 0, project: null, projectName: null, yearly: false };
     const cut = re => { const m = s.match(re); if (m) s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length); return m; };
     let m;
 
@@ -50,6 +50,8 @@
     if (cut(/\s!{1,3}(?=\s)/) || cut(/\s(urgente)(?=\s)/i)) out.prio = 2;
     else if (cut(/\s(importante)(?=\s)/i)) out.prio = 1;
 
+    out.tags = [];
+    while ((m = cut(/\s@([\wáéíóúñü-]+)(?=\s)/i))) out.tags.push(m[1].toLowerCase());
     m = cut(/\s#([\wáéíóúñü-]+)(?=\s)/i);
     if (m) {
       const t = m[1].toLowerCase();
@@ -79,6 +81,8 @@
     if (cut(/\spasado\s+mañana(?=\s)/i)) date = plus(base, 2);
     else if (cut(/\smañana(?=\s)/i)) date = plus(base, 1);
     else if (cut(/\shoy(?=\s)/i)) date = base;
+    else if (cut(/\santeayer(?=\s)/i)) date = plus(base, -2);
+    else if (cut(/\sayer(?=\s)/i)) date = plus(base, -1);
     if (!date) {
       m = cut(new RegExp('\\s(?:el\\s+|este\\s+)?(?:(?:próximo|proximo)\\s+)?(' + DAY_RE + ')(?:\\s+que\\s+viene|\\s+(?:próximo|proximo))?(?=\\s)', 'i'));
       if (m) { const t = DAYS[m[1].toLowerCase()]; let diff = (t - base.getDay() + 7) % 7; if (diff === 0) diff = 7; date = plus(base, diff); }
