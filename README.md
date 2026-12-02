@@ -155,6 +155,12 @@ Opcional, en **Ajustes → Google → Cifrarla**. La copia que se guarda en Goog
 - **Accesibilidad**: 0 errores de axe-core (WCAG 2 A/AA y buenas prácticas) en las 15 vistas, en claro y oscuro, móvil y ordenador, y en las hojas.
 - **Rendimiento**: con 5000 tareas, abrir en ~0,6 s y teclear en la captura sin retrasos.
 
+## Etapa 6.9 · Tablet y vista previa de la web (v6.9)
+
+- La app respeta las barras del sistema (Android 15 «de borde a borde», barra de tareas de las tablets Samsung); la barra lateral se desplaza sola si no cabe y **Ajustes** queda siempre fijo abajo.
+- Arrastrar tareas con el dedo: deslizar hacia un lado las coge al momento; asa más ancha en tablets y con lápiz.
+- **Vista previa** antes de publicar en la web: la web en inglés y en español con los apartados que cambian marcados, y el CV en los dos idiomas.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

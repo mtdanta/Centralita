@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.8.1';
+const VERSION = '6.8.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -34,6 +34,8 @@ const safeUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u || '').
 const host = u => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
 const I = {
+  ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -317,10 +319,32 @@ function route() {
   if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); } catch (e) { render(); } } else render();
   $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
+// la barra lateral se compacta sola (y, si hace falta, solo iconos) para que todo quepa sin desplazarse
+function fitSide() {
+  // la barra lateral mide exactamente lo que se ve de la pantalla (algunos navegadores de tablet calculan mal 100dvh)
+  const h = Math.round((window.visualViewport && visualViewport.height) || innerHeight);
+  document.documentElement.style.setProperty('--app-h', h + 'px');
+  const sd = $('.side'); if (!sd || !sd.offsetParent && getComputedStyle(sd).display === 'none') return;
+  sd.classList.remove('fit1', 'fit2', 'fit3');
+  for (const x of sd.querySelectorAll('.nav.ovf')) x.classList.remove('ovf');
+  const more = sd.querySelector('.navmore'); if (more) more.hidden = true;
+  const over = () => sd.scrollHeight > sd.clientHeight + 1;
+  for (const c of ['fit1', 'fit2', 'fit3']) { if (!over()) return; sd.classList.remove('fit1', 'fit2'); sd.classList.add(c); }
+  // ni con iconos pequeños cabe: las últimas secciones pasan a «Más» y Ajustes se queda siempre a la vista
+  if (!over() || !more) return;
+  more.hidden = false;
+  const items = [...sd.querySelectorAll('.nav:not(.navset):not(.navmore)')];
+  for (let i = items.length - 1; i > 2 && over(); i--) if (!items[i].classList.contains('on')) items[i].classList.add('ovf');
+}
+addEventListener('resize', () => { clearTimeout(ui.fitT); ui.fitT = setTimeout(fitSide, 100); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { clearTimeout(ui.fitT); ui.fitT = setTimeout(fitSide, 100); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitSide());
+addEventListener('orientationchange', () => setTimeout(fitSide, 300));
 function renderNav() {
   const cur = ui.view === 'proyecto' ? 'tareas' : ui.view;
-  $('#sidenav').innerHTML = VIEWS.filter(([id]) => !db.settings.hiddenViews.includes(id) || id === cur).map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}">${ic(id)}${n}</a>`).join('')
-    + `<span class="spacer"></span><a class="nav ${cur === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes">${ic('ajustes')}Ajustes</a>`;
+  $('#sidenav').innerHTML = VIEWS.filter(([id]) => !db.settings.hiddenViews.includes(id) || id === cur).map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}" title="${n}">${ic(id)}<span>${n}</span></a>`).join('')
+    + `<button class="nav navmore" data-a="more" hidden aria-label="Más secciones" title="Más">${ic('mas')}<span>Más</span></button><span class="spacer"></span><a class="nav navset ${cur === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes" title="Ajustes">${ic('ajustes')}<span>Ajustes</span></a>`;
+  fitSide();
   const more = !['hoy', 'agenda', 'tareas', 'correo'].includes(cur);
   $('#bottomnav').innerHTML = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo']]
     .map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}">${ic(id, 22)}${n}</a>`).join('')
@@ -397,7 +421,7 @@ function taskRow(t, opts = {}) {
   (t.tags || []).forEach(g => meta.push(`<span class="tagchip">@${esc(g)}</span>`));
   const subs = t.subtasks || []; const open = ui.open.has(t.id);
   const sd = subs.filter(s => s.d).length;
-  let html = `<li class="task ${t.done ? 'done' : ''} ${t.prio === 2 ? 'p2' : ''}" ${opts.drag ? `draggable="true" data-drag="${esc(t.id)}"` : ''}>
+  let html = `<li class="task ${t.done ? 'done' : ''} ${t.prio === 2 ? 'p2' : ''}" ${opts.drag ? `draggable="true" data-drag="${esc(t.id)}"` : ''}>${opts.drag ? `<span class="grip" aria-hidden="true">${ic('grip', 16)}</span>` : ''}
     <button class="chk" data-a="toggle" data-id="${esc(t.id)}" aria-label="${t.done ? 'Marcar como pendiente' : 'Completar'}">${ic('check')}</button>
     <button class="tt" data-a="editTask" data-id="${esc(t.id)}"><b>${md1(t.title)}</b>${meta.length ? `<span class="meta">${meta.join('')}</span>` : ''}</button>
     ${subs.length ? `<button class="subbtn ${open ? 'open' : ''}" data-a="subOpen" data-id="${esc(t.id)}" aria-expanded="${open}" aria-label="Subtareas: ${sd} de ${subs.length} hechas">${ic('lista', 14)}${sd}/${subs.length}${ic(open ? 'up' : 'down', 14)}</button>` : ''}
@@ -790,6 +814,10 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.8.2', 'Tablet', ['La barra lateral cabe entera en la tablet apaisada (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo: basta mantener pulsado un instante']],
+  ['6.8.2', 'Tablet', ['La barra lateral siempre cabe y Ajustes siempre está a la vista', 'Arrastrar tareas en pantallas táctiles: por el asa ⠿ se cogen al instante']],
+  ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.9', 'Tablet, web y alumnos', ['En la tablet, la barra lateral siempre cabe en la pantalla (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo es inmediato y ya no se confunde con cambiar de día', 'Vista previa del CV y de la web aunque no hayas conectado la web', 'Alumnos: cambiar el estado de cada tema (visto, flojo, dominado), renombrarlo o borrarlo; ver y recuperar archivados; borrar alumnos (con deshacer)']],
   ['6.8.1', 'Icono', ['Número en el icono con lo que te queda para hoy, con opción para quitarlo (Ajustes → Avisos)']],
   ['6.8', 'Más profesional', ['Ajustes ordenado por apartados y con buscador', 'Aviso cuando hay una versión nueva, con sus novedades', 'Deshacer recuerda los últimos 20 borrados (también con Ctrl+Z)', 'Atajos de teclado: pulsa ? para verlos', 'Registro de errores y diagnóstico en Ajustes → Acerca de', 'Bloqueo con contraseña además de PIN', 'Revisión de accesibilidad y rendimiento con muchos datos']],
   ['6.7', 'Copia de Drive cifrada', ['Opcional: la copia que va a Google Drive se cifra con una clave que solo tienen tus dispositivos', 'La clave viaja en el código de «Vincular otro dispositivo»']],
@@ -891,7 +919,7 @@ function openSheet(html, ctx) {
   MD.typeset(panel);
 }
 const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
-function closeSheet() { bgInert(false); sheet.classList.remove('search'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
+function closeSheet() { bgInert(false); sheet.classList.remove('search', 'wide'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
 const sheetFoot = (del, extra) => `<div class="foot">${del ? '<button type="button" class="btn danger" data-a="sheetDel">Eliminar</button>' : ''}${extra || ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div>`;
 const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
 
@@ -1179,6 +1207,7 @@ function remove(col, id) {
     db.tasks.forEach(t => { if (t.project === id) t.project = null; }); db.notes.forEach(n => { if (n.project === id) n.project = null; });
     if (ui.tp === id) ui.tp = null; if (ui.pid === id) location.hash = '#tareas';
   }
+  if (col === 'students') { extra = { lessons: db.lessons.filter(l => l.student === id) }; db.lessons = db.lessons.filter(l => l.student !== id); }
   if (col === 'tasks') {
     if (item.gEvent && item.gEvent.id) addPending({ t: 'event', cal: item.gEvent.cal, id: item.gEvent.id });
     if (item.gTask && item.gTask.id) addPending({ t: 'task', id: item.gTask.id });
@@ -1191,7 +1220,8 @@ function doUndo() {
   const undo = undos.pop(); if (!undo) { toast('Nada que deshacer'); return; }
   if (db[undo.col].some(x => x.id === undo.item.id)) { doUndo(); return; }
   db[undo.col].splice(undo.i, 0, undo.item);
-  if (undo.extra) { undo.extra.tasks.forEach(tid => { const t = byId('tasks', tid); if (t) t.project = undo.item.id; }); undo.extra.notes.forEach(nid => { const n = byId('notes', nid); if (n) n.project = undo.item.id; }); }
+  if (undo.extra && undo.extra.lessons) { for (const l of undo.extra.lessons) if (!db.lessons.some(x => x.id === l.id)) db.lessons.push(l); }
+  else if (undo.extra) { undo.extra.tasks.forEach(tid => { const t = byId('tasks', tid); if (t) t.project = undo.item.id; }); undo.extra.notes.forEach(nid => { const n = byId('notes', nid); if (n) n.project = undo.item.id; }); }
   if (undo.col === 'tasks') { undo.item.gEvent = null; undo.item.gTask = null; }
   if (undo.col === 'dates') undo.item.gEvent = null;
   commit();
@@ -1919,7 +1949,7 @@ function kanban(pid) {
   const lim = addDays(T(), -14);
   const cols = [['todo', 'Por hacer', ts.filter(t => !t.done && t.status !== 'doing').sort(taskSort)], ['doing', 'En curso', ts.filter(t => !t.done && t.status === 'doing').sort(taskSort)], ['done', 'Hecho', ts.filter(t => t.done && (!t.doneAt || t.doneAt >= lim))]];
   return `<div class="kanban">${cols.map(([k, n, xs], ci) => `<div class="kcol" data-kdrop="${k}"><div class="khead"><b>${n}</b><span class="small muted">${xs.length}</span></div>
-    ${xs.map(t => `<div class="kcard ${t.done ? 'done' : ''}" draggable="true" data-kdrag="${esc(t.id)}"><button class="tt" data-a="editTask" data-id="${esc(t.id)}" style="padding:0"><b>${md1(t.title)}</b>${t.due ? `<span class="meta"><span class="${t.due < T() && !t.done ? 'od' : ''}">vence ${esc(dueLabel(t.due))}</span></span>` : ''}</button>
+    ${xs.map(t => `<div class="kcard ${t.done ? 'done' : ''}" draggable="true" data-kdrag="${esc(t.id)}"><span class="grip" aria-hidden="true">${ic('grip', 16)}</span><button class="tt" data-a="editTask" data-id="${esc(t.id)}" style="padding:0"><b>${md1(t.title)}</b>${t.due ? `<span class="meta"><span class="${t.due < T() && !t.done ? 'od' : ''}">vence ${esc(dueLabel(t.due))}</span></span>` : ''}</button>
       <div class="kbtns">${ci > 0 ? `<button class="mini" data-a="kMove" data-id="${esc(t.id)}" data-k="${cols[ci - 1][0]}" aria-label="Mover a ${cols[ci - 1][1]}">${ic('izq', 14)}</button>` : '<span></span>'}${(t.subtasks || []).length ? `<span class="small muted">${t.subtasks.filter(s => s.d).length}/${t.subtasks.length}</span>` : ''}${ci < 2 ? `<button class="mini" data-a="kMove" data-id="${esc(t.id)}" data-k="${cols[ci + 1][0]}" aria-label="Mover a ${cols[ci + 1][1]}">${ic('der', 14)}</button>` : '<span></span>'}</div></div>`).join('')}</div>`).join('')}</div>`;
 }
 function kMove(id, k) {
@@ -2045,7 +2075,7 @@ document.addEventListener('change', e => {
   if (t.dataset.ch === 'liChk') { const l = byId('lists', t.dataset.id); const x = l && l.items.find(x => x.id === t.dataset.i); if (x) { x.d = t.checked; commit(); } }
   if (t.dataset.ch === 'liHide') { ui.liHide = t.checked; render(); }
 });
-document.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('[data-kdrag]'); if (el) e.dataTransfer.setData('text/kanban', el.dataset.kdrag); });
+document.addEventListener('dragstart', e => { if (typeof TD !== 'undefined' && TD.el) { e.preventDefault(); return; } const el = e.target.closest && e.target.closest('[data-kdrag]'); if (el) e.dataTransfer.setData('text/kanban', el.dataset.kdrag); });
 document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (d) d.classList.remove('over'); });
 document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('[data-kdrop]'); if (!d) return; const id = e.dataTransfer.getData('text/kanban'); if (id) { e.preventDefault(); kMove(id, d.dataset.kdrop); } });
@@ -2157,17 +2187,27 @@ function vClases() {
   const unpaid = db.lessons.filter(l => !l.paid);
   const owed = unpaid.reduce((a, l) => { const s = byId('students', l.student); return a + (s && s.rate ? s.rate * (l.dur || 60) / 60 : 0); }, 0);
   return topbar('Clases', 'Clases particulares') + `<div class="toolbar"><span class="grow"></span>${db.lessons.length ? `<button class="btn sm" data-a="portfolio">Portafolio docente</button>` : ''}</div><div class="statrow"><div class="stat"><b>${month.length}</b><span>clases este mes</span></div><div class="stat"><b>${esc(minLabel(hours))}</b><span>horas este mes</span></div><div class="stat"><b>${esc(EUR(owed))}</b><span>pendiente de cobro</span></div><div class="stat"><b>${db.students.filter(s => !s.archived).length}</b><span>alumnos</span></div></div>
-    <div class="notes">${db.students.filter(s => !s.archived).map(s => {
+    ${ui.stuArch ? '<p class="small muted" style="margin:0 0 8px">Alumnos archivados: no salen en Hoy ni en los menús, pero conservan sus clases y temas.</p>' : ''}
+    <div class="notes">${db.students.filter(s => ui.stuArch ? s.archived : !s.archived).map(s => {
       const ls = studentLessons(s.id); const last = ls[0]; const debt = ls.filter(l => !l.paid);
       const topics = s.topics || [];
+      if (s.archived) return `<section class="card stu"><div class="card-h"><h2>${esc(s.name)}</h2><span class="small muted">${esc(s.level || '')} · ${ls.length} ${ls.length === 1 ? 'clase' : 'clases'}</span></div>
+        <div class="foot"><button class="btn sm pri" data-a="stuUnarch" data-id="${esc(s.id)}">Recuperar</button><button class="btn sm" data-a="editStudent" data-id="${esc(s.id)}">Ver ficha</button><span class="grow"></span><button class="btn sm ghost danger" data-a="stuDel" data-id="${esc(s.id)}">Borrar</button></div></section>`;
       return `<section class="card stu"><div class="card-h"><h2>${esc(s.name)}</h2><span class="small muted">${esc(s.level || '')}</span><button class="mini" data-a="editStudent" data-id="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">${ic('lapiz', 15)}</button></div>
         ${s.when ? `<p class="small muted" style="margin:0">${ic('agenda', 13)} ${esc(s.when)}</p>` : ''}
         ${last ? `<div class="small"><b>Última clase</b> · ${esc(dueLabel(last.date))}: ${md1(last.topics || '—')}</div>${last.next ? `<div class="small next">${ic('der', 13)} <b>Próxima:</b> ${md1(last.next)}</div>` : ''}` : '<p class="small muted" style="margin:0">Aún no hay clases registradas.</p>'}
-        ${topics.length ? `<div class="topics">${topics.map((t, i) => `<button class="topic" data-a="topicCycle" data-id="${esc(s.id)}" data-i="${i}" style="--tc:${ST_TOPIC[t.st || 'visto'][1]}" title="Toca para cambiar el estado">${md1(t.t)}<em>${ST_TOPIC[t.st || 'visto'][0]}</em></button>`).join('')}</div>` : ''}
+        ${topics.length ? `<div class="topics">${topics.map((t, i) => `<button class="topic" data-a="topicCycle" data-id="${esc(s.id)}" data-i="${i}" style="--tc:${ST_TOPIC[t.st || 'visto'][1]}" title="Cambiar estado, nombre o borrar">${md1(t.t)}<em>${ST_TOPIC[t.st || 'visto'][0]}</em></button>`).join('')}</div><p class="small muted" style="margin:0">Toca un tema para cambiar su estado (visto, flojo, dominado) o borrarlo.</p>` : ''}
         <form class="inline-add" data-f="topicAdd" data-id="${esc(s.id)}"><input name="t" placeholder="Añadir tema (derivadas, $\\int$ por partes…)" aria-label="Añadir tema a ${esc(s.name)}"></form>
         <div class="foot"><button class="btn sm pri" data-a="newLesson" data-id="${esc(s.id)}">${ic('mas1', 15)}Registrar clase</button>${debt.length ? `<button class="btn sm" data-a="payAll" data-id="${esc(s.id)}">Cobrar ${debt.length} ${debt.length === 1 ? 'clase' : 'clases'}${s.rate ? ' · ' + esc(EUR(debt.reduce((a, l) => a + s.rate * (l.dur || 60) / 60, 0))) : ''}</button>` : ''}<button class="btn sm ghost" data-a="stuHistory" data-id="${esc(s.id)}">Historial</button>${topics.length ? `<button class="btn sm ghost" data-a="sheetGen" data-id="${esc(s.id)}">Hoja de repaso</button>` : ''}</div></section>`;
-    }).join('') || '<section class="card"><p class="empty">Añade tu primer alumno para llevar su seguimiento: temas, clases y pagos.</p></section>'}</div>
-    <div class="foot"><button class="btn pri" data-a="newStudent">${ic('mas1', 16)}Nuevo alumno</button>${db.students.some(s => s.archived) ? `<span class="small muted">${db.students.filter(s => s.archived).length} archivados</span>` : ''}</div>`;
+    }).join('') || (ui.stuArch ? '<section class="card"><p class="empty">No hay alumnos archivados.</p></section>' : '<section class="card"><p class="empty">Añade tu primer alumno para llevar su seguimiento: temas, clases y pagos.</p></section>')}</div>
+    <div class="foot">${ui.stuArch ? '' : `<button class="btn pri" data-a="newStudent">${ic('mas1', 16)}Nuevo alumno</button>`}${db.students.some(s => s.archived) || ui.stuArch ? `<button class="btn ghost" data-a="stuArchView">${ui.stuArch ? 'Volver a los alumnos activos' : `Ver archivados (${db.students.filter(s => s.archived).length})`}</button>` : ''}</div>`;
+}
+function topicSheet(sid, i) {
+  const s = byId('students', sid); const t = s && (s.topics || [])[i]; if (!t) return;
+  openSheet(`<h2>Tema de ${esc(s.name)}</h2>
+    <label class="f">Nombre<input id="tpn" value="${esc(t.t)}"></label>
+    <div class="f"><span>¿Cómo lo lleva?</span><div class="seg">${Object.entries(ST_TOPIC).map(([k, [n, c]]) => `<button type="button" class="${(t.st || 'visto') === k ? 'on' : ''}" data-a="topicSet" data-k="${k}" style="--tc:${c}">${n}</button>`).join('')}</div></div>
+    <div class="foot"><button class="btn ghost danger" data-a="topicDel">Borrar tema</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`, { kind: 'topic', id: sid, i });
 }
 function editStudent(id) {
   const s = id ? byId('students', id) : { name: '', level: '', when: '', rate: '', phone: '', notes: '' };
@@ -2176,8 +2216,9 @@ function editStudent(id) {
     <div class="row"><label class="f">Curso o nivel<input name="level" value="${esc(s.level || '')}" placeholder="2º Bachillerato"></label><label class="f">Precio por hora (€)<input name="rate" type="number" step="0.5" min="0" value="${esc(s.rate || '')}"></label></div>
     <div class="row"><label class="f">Cuándo<input name="when" value="${esc(s.when || '')}" placeholder="Martes y jueves, 18:00"></label><label class="f">Teléfono<input name="phone" value="${esc(s.phone || '')}" inputmode="tel"></label></div>
     <label class="f">Notas (dificultades, objetivos, exámenes…)<textarea name="notes">${esc(s.notes || '')}</textarea></label>
+    ${(s.topics || []).length ? `<fieldset class="subset"><legend>Temas</legend>${s.topics.map((t, i) => `<div class="srow"><input name="tn${i}" value="${esc(t.t)}" aria-label="Nombre del tema" class="grow"><select name="ts${i}" aria-label="Estado de ${esc(t.t)}">${Object.entries(ST_TOPIC).map(([k, [n]]) => `<option value="${k}" ${(t.st || 'visto') === k ? 'selected' : ''}>${n}</option>`).join('')}</select><label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="td${i}"> Borrar</label></div>`).join('')}</fieldset>` : ''}
     ${(s.topics || []).length ? `<fieldset class="subset"><legend>Ejercicios por tema <span class="small muted">(uno por línea, admite $LaTeX$; se usan para las hojas de repaso)</span></legend>${s.topics.map((t, i) => `<label class="f">${md1(t.t)}<textarea name="ex${i}" rows="2">${esc((t.ex || []).join('\n'))}</textarea></label>`).join('')}</fieldset>` : ''}
-    <div class="foot">${id ? `<button type="button" class="btn ghost" data-a="stuArchive">${s.archived ? 'Recuperar' : 'Archivar'}</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'student', id });
+    <div class="foot">${id ? `<button type="button" class="btn ghost" data-a="stuArchive">${s.archived ? 'Recuperar' : 'Archivar'}</button><button type="button" class="btn ghost danger" data-a="stuDel" data-id="${esc(id)}">Borrar</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'student', id });
 }
 function editLesson(studentId, lessonId) {
   const s = byId('students', studentId); const l = lessonId ? byId('lessons', lessonId) : { date: T(), dur: 60, topics: '', next: '', paid: false };
@@ -2332,7 +2373,12 @@ document.addEventListener('click', e => {
     lessonDel: () => { const c = sheetCtx; closeSheet(); remove('lessons', c.id); },
     stuHistory: () => stuHistory(id),
     payAll: () => { db.lessons.forEach(l => { if (l.student === id) l.paid = true; }); commit(); toast('Clases marcadas como cobradas'); },
-    topicCycle: () => { const s = byId('students', id); const t = s.topics[+b.dataset.i]; const order = ['visto', 'flojo', 'dominado']; t.st = order[(order.indexOf(t.st || 'visto') + 1) % 3]; commit(); },
+    topicCycle: () => topicSheet(id, +b.dataset.i),
+    topicSet: () => { const s = byId('students', sheetCtx.id); const t = s && s.topics[sheetCtx.i]; if (!t) return; const v = ($('#tpn') || {}).value; if (v && v.trim()) t.t = v.trim(); t.st = b.dataset.k; closeSheet(); commit(); },
+    topicDel: () => { const s = byId('students', sheetCtx.id); if (!s) return; const i = sheetCtx.i; const [t] = s.topics.splice(i, 1); closeSheet(); commit(); toast('Tema borrado', 'Deshacer', () => { s.topics.splice(i, 0, t); commit(); }); },
+    stuArchView: () => { ui.stuArch = !ui.stuArch; render(); },
+    stuUnarch: () => { const s = byId('students', id); if (s) { s.archived = false; if (!db.students.some(x => x.archived)) ui.stuArch = false; commit(); toast(s.name + ' vuelve a tus alumnos'); } },
+    stuDel: () => { const s = byId('students', id); if (!s) return; if (ui.stuDelOk !== id) { ui.stuDelOk = id; toast(`Pulsa «Borrar» otra vez para borrar a ${s.name} y sus ${studentLessons(id).length} clases`); setTimeout(() => { if (ui.stuDelOk === id) ui.stuDelOk = null; }, 4000); return; } ui.stuDelOk = null; if (!sheet.hidden) closeSheet(); remove('students', id); if (!db.students.some(x => x.archived)) ui.stuArch = false; },
     newApp: () => editApp(null), openApp: () => editApp(id),
     appDel: () => { const c = sheetCtx; closeSheet(); remove('apps', c.id); },
     appPlan: () => appBackPlan(sheetCtx.id),
@@ -2353,7 +2399,7 @@ document.addEventListener('submit', e => {
   const f = e.target; const k = f.dataset.f; if (!PLUS5_FORMS.has(k)) return;
   e.preventDefault();
   const fd = new FormData(f); const g = n => String(fd.get(n) ?? '').trim(); const c = sheetCtx || {};
-  if (k === 'student') { const data = { name: g('name'), level: g('level'), when: g('when'), rate: +g('rate') || 0, phone: g('phone'), notes: g('notes') }; if (c.id) { const s0 = byId('students', c.id); Object.assign(s0, data); (s0.topics || []).forEach((t, i) => { if (fd.has('ex' + i)) t.ex = String(fd.get('ex' + i)).split('\n').map(x => x.trim()).filter(Boolean); }); } else db.students.push(Object.assign({ id: uid(), topics: [] }, data)); closeSheet(); commit(); }
+  if (k === 'student') { const data = { name: g('name'), level: g('level'), when: g('when'), rate: +g('rate') || 0, phone: g('phone'), notes: g('notes') }; if (c.id) { const s0 = byId('students', c.id); Object.assign(s0, data); (s0.topics || []).forEach((t, i) => { if (fd.has('ex' + i)) t.ex = String(fd.get('ex' + i)).split('\n').map(x => x.trim()).filter(Boolean); if (fd.has('tn' + i) && String(fd.get('tn' + i)).trim()) t.t = String(fd.get('tn' + i)).trim(); if (fd.has('ts' + i)) t.st = String(fd.get('ts' + i)); }); s0.topics = (s0.topics || []).filter((t, i) => !fd.get('td' + i)); } else db.students.push(Object.assign({ id: uid(), topics: [] }, data)); closeSheet(); commit(); }
   else if (k === 'lesson') { const data = { student: c.student, date: g('date') || T(), dur: +g('dur') || 60, topics: g('topics'), next: g('next'), paid: !!fd.get('paid') }; if (c.id) Object.assign(byId('lessons', c.id), data); else db.lessons.push(Object.assign({ id: uid() }, data)); closeSheet(); commit(); toast('Clase registrada'); }
   else if (k === 'topicAdd') { const s = byId('students', f.dataset.id); const v = g('t'); if (s && v) { s.topics = (s.topics || []).concat([{ t: v, st: 'visto' }]); commit(); setTimeout(() => { const i = $(`[data-f=topicAdd][data-id="${CSS.escape(s.id)}"] input`); if (i) i.focus(); }, 0); } }
   else if (k === 'app') {
@@ -2452,7 +2498,7 @@ function cCV() {
   const l = ui.cvl || 'es'; const gh = ghCfg();
   return `<div class="toolbar"><div class="seg"><button class="${l === 'es' ? 'on' : ''}" data-a="cvLang" data-k="es">Español</button><button class="${l === 'en' ? 'on' : ''}" data-a="cvLang" data-k="en">English</button></div><span class="grow"></span>
       <button class="btn sm" data-a="cvHead">${ic('ajustes', 15)}Datos personales</button><button class="btn sm" data-a="cvTexDl" data-k="${l}">Descargar .tex</button><button class="btn sm" data-a="aneca">Resumen ANECA</button>
-      ${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
+      <button class="btn sm" data-a="ghPreview">${ic('ojo', 15)}Vista previa</button>${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
     ${gh.token && cvDoc().edited > (gh.published || 0) ? `<p class="small next" style="margin:0 0 8px">Tienes cambios sin publicar en tu web.</p>` : gh.published ? `<p class="small muted" style="margin:0 0 8px">Publicado en tu web ${esc(ago(gh.published))}.</p>` : ''}
     ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo en la web, no sale en el CV' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
       <button class="mini" data-a="cvSecUp" data-id="${esc(s.id)}" aria-label="Subir sección" ${si ? '' : 'disabled'}>${ic('up', 14)}</button><button class="mini" data-a="cvSecEdit" data-id="${esc(s.id)}" aria-label="Editar sección">${ic('lapiz', 14)}</button></div>
@@ -2518,7 +2564,7 @@ const ghSet = o => LS.set(GHK, JSON.stringify(Object.assign(ghCfg(), o)));
 const b64utf8 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); };
 const utf8b64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 async function gh(path, opt = {}, token) {
-  const r = await fetch('https://api.github.com' + path, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + (token || ghCfg().token), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt.body ? { 'Content-Type': 'application/json' } : {}) }));
+  const r = await fetch('https://api.github.com' + path, Object.assign({}, opt, { headers: Object.assign((token || ghCfg().token) ? { Authorization: 'Bearer ' + (token || ghCfg().token) } : {}, { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt.body ? { 'Content-Type': 'application/json' } : {}) }));
   if (r.status === 404 && opt.allow404) return null;
   if (!r.ok) { let m = ''; try { m = (await r.json()).message; } catch (e) { /* nada */ } const err = new Error(m || 'HTTP ' + r.status); err.status = r.status; throw err; }
   return r.status === 204 ? {} : r.json();
@@ -2564,6 +2610,82 @@ async function ghConnect(token, repo) {
   }
 }
 let ghPoll = null;
+/* ---------- vista previa de lo que se va a subir a la web ---------- */
+async function ghFile(repo, path) {
+  const cur = await gh(`/repos/${repo}/contents/${encodeURI(path)}`, { allow404: true });
+  return cur && cur.content ? utf8b64(cur.content) : null;
+}
+// el CV tal y como saldrá en el PDF (aproximado: el PDF definitivo lo genera LaTeX al publicar)
+function cvPreviewHtml(cv, l) {
+  const B = CVBuild, tx = (v) => (v && typeof v === 'object' ? (v[l] != null ? v[l] : v.es || v.en || '') : (v || ''));
+  const md = t => B.mdHtml(t), h = cv.header || {}, H = k => tx(h[k]);
+  const contact = [H('email'), H('linkedin') && 'LinkedIn: ' + H('linkedin'), H('web') && 'Web: ' + H('web'), H('orcid') && 'ORCID: ' + H('orcid'), H('city')].filter(Boolean).map(x => esc(x)).join('<br>');
+  const has = e => ['title', 'sub', 'desc', 'authors'].some(f => String(tx(e[f])).trim());
+  const date = e => { const d = B.dateText(e, l, false); return d.main ? esc(d.main).replace('\u0001', ' – ') + (d.note ? ` (${esc(d.note)})` : '') : ''; };
+  const items = e => {
+    const out = []; if (tx(e.title) || date(e)) out.push(`<div class="cvp-e"><b>${md(tx(e.title))}</b><i>${date(e)}</i></div>`);
+    if (tx(e.sub)) out.push(`<div class="cvp-s"><i>${md(tx(e.sub))}</i></div>`);
+    const li = [];
+    for (const raw of String(tx(e.desc)).split('\n')) { const ln = raw.trim(); if (!ln) continue; if (/^[-•] /.test(ln)) li.push(`<li>${md(ln.slice(2))}</li>`); else { if (li.length) { out.push(`<ul class="${e.cols2 ? 'c2' : ''}">${li.join('')}</ul>`); li.length = 0; } out.push(`<p>${md(ln)}</p>`); } }
+    if (li.length) out.push(`<ul class="${e.cols2 ? 'c2' : ''}">${li.join('')}</ul>`);
+    return out.join('');
+  };
+  const secs = (cv.sections || []).filter(s => s.cv !== false).map(s => {
+    const es = (s.entries || []).filter(e => e.cv !== false && has(e)); const t = tx(s.title); if (!es.length || !t) return '';
+    let body;
+    if (s.kind === 'pubs') body = `<ul class="pubs">${es.map(e => `<li>${md(tx(e.authors))}, <i>${md(tx(e.title))}</i>${tx(e.meta) ? ', ' + md(tx(e.meta)) : ''}.${e.arxiv ? ' arXiv:' + esc(e.arxiv) + '.' : ''}</li>`).join('')}</ul>`;
+    else if (s.kind === 'refs') body = `<div class="refs" style="grid-template-columns:repeat(${es.length},1fr)">${es.map(e => `<div>${items(e)}</div>`).join('')}</div>`;
+    else body = es.map(items).join(s.sep ? '<div class="sep">·&nbsp;&nbsp;·&nbsp;&nbsp;·</div>' : '');
+    return `<h3>${md(t)}</h3>${body}`;
+  }).join('');
+  return `<!DOCTYPE html><html lang="${l}"><head><meta charset="utf-8"><style>
+    body{margin:0;background:#e9e9e4;font:11pt/1.35 "Palatino Linotype","Book Antiqua",Palatino,"TeX Gyre Pagella",serif;color:#111}
+    .pg{background:#fff;max-width:794px;margin:16px auto;padding:46px 58px;box-shadow:0 2px 14px rgba(0,0,0,.18)}
+    header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:18px}
+    header h1{font-size:25pt;margin:0;font-weight:700} header div{text-align:right;font-size:12pt}
+    h3{font-variant:small-caps;color:#008B72;font-size:14.5pt;border-bottom:1px solid #008B72;margin:14px 0 6px;padding-bottom:1px}
+    .cvp-e{display:flex;justify-content:space-between;gap:12px;margin-top:5px} .cvp-e i{white-space:nowrap}
+    p{margin:2px 0} ul{margin:2px 0 2px 1.1em;padding:0} ul.c2{columns:2;font-size:10pt} .sep{text-align:center;margin:4px 0;color:#444}
+    .pubs{list-style:none;margin-left:0} .refs{display:grid;gap:12px;font-size:9.5pt} a{color:#073528}
+    .note{max-width:794px;margin:12px auto 0;font:12px system-ui,sans-serif;color:#555;text-align:center}
+  </style></head><body><p class="note">Vista previa aproximada. El PDF definitivo (con tu plantilla LaTeX) se genera al publicar.</p><div class="pg"><header><h1>${esc(H('name'))}</h1><div>${contact}</div></header>${secs}</div></body></html>`;
+}
+async function ghPreview() {
+  const c = ghCfg(); const cv = cvData(); if (!cv) return;
+  // sin conectar la web también se puede ver: el CV siempre, y la web si se sabe cuál es (es pública)
+  c.repo = c.repo || cv.repo || '';
+  openSheet('<h2>Vista previa</h2><div class="spinner" aria-hidden="true"></div><p class="small muted">Preparando cómo quedará tu web…</p>');
+  sheet.classList.add('wide');
+  try {
+    const host = c.repo ? 'https://' + c.repo.split('/')[1] + '/' : '';
+    const pages = []; const changes = [];
+    for (const l of c.repo ? ['en', 'es'] : []) {
+      const path = (cv.pages || {})[l] || (l === 'en' ? 'index.html' : 'es/index.html');
+      let html0 = null; try { html0 = await ghFile(c.repo, path); } catch (e) { if (c.token) throw e; } if (html0 == null) continue;
+      const secs = CVBuild.webSections(cv, l);
+      const { html } = CVBuild.applyWeb(html0, secs);
+      const sec = h => { const o = {}; for (const m of h.matchAll(/<section id="([^"]+)">([\s\S]*?)\n\s*<\/section>/g)) o[m[1]] = m[2].replace(/\s+/g, ' ').trim(); return o; };
+      const a = sec(html0), b = sec(html); const diff = Object.keys(b).filter(k => a[k] !== b[k]);
+      const h2 = k => ((html.match(new RegExp(`<section id="${k}">\\s*<h2>([\\s\\S]*?)</h2>`)) || [])[1] || k).replace(/<[^>]+>/g, '').trim();
+      for (const k of diff) changes.push(h2(k) + (l === 'en' ? ' (inglés)' : ' (español)'));
+      const base = host + path.replace(/[^/]*$/, '');
+      // rutas relativas → absolutas; sin scripts; lo que cambia, resaltado
+      let doc = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/(src|href)="(?!https?:|data:|#|mailto:|tel:)([^"]+)"/g, (m, at, u) => `${at}="${new URL(u, base).href}"`);
+      for (const k of diff) doc = doc.replace(`<section id="${k}">`, `<section id="${k}" style="outline:3px dashed #e8a33d;outline-offset:8px;border-radius:4px">`);
+      doc = doc.replace('</head>', '<style>a{pointer-events:none}</style></head>');
+      pages.push({ l, doc });
+    }
+    const cvTab = l => ({ l: 'cv-' + l, doc: cvPreviewHtml(cv, l) });
+    ui.ghPrev = [...pages, cvTab('en'), cvTab('es')]; ui.ghPrevI = 0;
+    const tabs = ui.ghPrev.map((p, i) => `<button type="button" class="${i ? '' : 'on'}" data-a="ghPrevTab" data-k="${i}">${{ en: 'Web (inglés)', es: 'Web (español)', 'cv-en': 'CV (inglés)', 'cv-es': 'CV (español)' }[p.l]}</button>`).join('');
+    openSheet(`<h2>Vista previa</h2>
+      <p class="small" style="margin:0">${changes.length ? `Cambia${changes.length > 1 ? 'n' : ''} <b>${changes.length}</b> apartado${changes.length > 1 ? 's' : ''} de tu web (marcado${changes.length > 1 ? 's' : ''} en naranja): ${esc(changes.join(', '))}.` : pages.length ? 'Tu web se queda igual; solo se regeneran los PDF del CV.' : 'Así quedará tu CV. Cuando conectes tu web, aquí verás también cómo queda la página y qué apartados cambian.'}</p>
+      <div class="seg" role="tablist">${tabs}</div>
+      <iframe class="prevframe" title="Vista previa" sandbox referrerpolicy="no-referrer" srcdoc="${esc(ui.ghPrev[0].doc)}"></iframe>
+      <div class="foot"><button class="btn" data-a="close">Cerrar</button><span class="grow"></span>${c.token ? `<button class="btn pri" data-a="ghPublishGo">${ic('web', 15)}Publicar así</button>` : `<button class="btn pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web para publicar</button>`}</div>`);
+    sheet.classList.add('wide');
+  } catch (e) { openSheet(`<h2>Vista previa</h2><p class="small">${esc(e.status === 401 ? 'El permiso de GitHub ha caducado: vuelve a conectar tu web.' : 'No se ha podido preparar: ' + (e.message || e))}</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="ghPublishGo">Publicar igualmente</button></div>`); }
+}
 async function ghPublish() {
   const c = ghCfg(); const cv = cvData(); if (!c.token || !cv) return;
   clearInterval(ghPoll);
@@ -3318,7 +3440,8 @@ document.addEventListener('click', e => {
     cvSecEdit: () => editCvSection(id), cvSecNew: () => editCvSection(null),
     cvSecUp: () => { const ss = cvData().sections; const i = ss.findIndex(x => x.id === id); if (i > 0) { [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]]; cvSave(); commit(); } },
     cvSecDel: () => { const c = sheetCtx; cvData().sections = cvData().sections.filter(x => x.id !== c.id); cvSave(); closeSheet(); commit(); },
-    ghConnect: () => ghConnectSheet(), ghPublish: () => ghPublish(), ghForget: () => { LS.remove(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
+    ghConnect: () => ghConnectSheet(), ghPublish: () => ghPreview(), ghPublishGo: () => { sheet.classList.remove('wide'); ghPublish(); }, ghPreview: () => ghPreview(),
+    ghPrevTab: () => { const i = +b.dataset.k; const f = $('#panel .prevframe'); if (f && ui.ghPrev) { f.srcdoc = ui.ghPrev[i].doc; panel.querySelectorAll('[data-a=ghPrevTab]').forEach((x, j) => x.classList.toggle('on', j === i)); } }, ghForget: () => { LS.remove(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
     aneca: () => { const t = anecaText(); openSheet(`<h2>Resumen por apartados</h2><p class="small muted" style="margin:0">Orientativo, con los apartados de la ANECA. Para solicitudes oficiales hará falta el CVN de la FECYT, pero tendrás todo a mano.</p><textarea readonly rows="14" id="anecat">${esc(t || 'Sin méritos todavía.')}</textarea><div class="foot"><button class="btn" data-a="anecaDl">Descargar .txt</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="anecaCopy">Copiar</button></div>`); },
     anecaCopy: () => copyText(anecaText()), anecaDl: () => dl('meritos-aneca.txt', anecaText()),
     callFollow: () => { const c = CALLS.find(x => x[0] === b.dataset.k); if (c) editApp(null, { uni: c[2], program: c[1], kind: 'beca', yearly: true, call: c[0], notes: c[3], docs: [] }); },
@@ -3485,16 +3608,17 @@ function agShift(dir) {
 }
 let swX = null, swY = null, swT = 0;
 document.addEventListener('touchstart', e => {
-  if (ui.view !== 'agenda' || !e.target.closest('#agswipe') || e.touches.length !== 1) { swX = null; return; }
+  // sobre una tarea que se puede arrastrar, el gesto es arrastrarla, no cambiar de día
+  if (ui.view !== 'agenda' || !e.target.closest('#agswipe') || e.target.closest('[data-drag],[data-kdrag]') || e.touches.length !== 1) { swX = null; return; }
   swX = e.touches[0].clientX; swY = e.touches[0].clientY; swT = Date.now();
 }, { passive: true });
 document.addEventListener('touchmove', e => {
-  if (swX == null) return;
+  if (swX == null || TD.on) return;
   const dx = e.touches[0].clientX - swX, dy = e.touches[0].clientY - swY;
   const el = $('#agswipe'); if (el && Math.abs(dx) > Math.abs(dy) * 1.3) el.style.transform = `translateX(${dx * 0.35}px)`;
 }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (swX == null) return;
+  if (swX == null || TD.on) { swX = null; return; }
   const t = e.changedTouches[0]; const dx = t.clientX - swX, dy = t.clientY - swY;
   const el = $('#agswipe'); if (el) el.style.transform = '';
   swX = null;
@@ -3709,8 +3833,65 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('subtxt')) { e.preventDefault(); if (e.target.value.trim()) addSubRow(); }
 });
 
+/* Arrastrar con el dedo (móvil y tablet). El arrastre nativo de Android exige una pulsación larga y lenta;
+   aquí basta con mantener el dedo quieto 0,2 s sobre la tarea y moverla. Si mueves antes, es un desplazamiento normal. */
+const TD = { el: null, on: false, timer: 0 };
+function tdTarget(x, y) { const h = document.elementFromPoint(x, y); return h && h.closest(TD.kind === 'k' ? '[data-kdrop]' : '[data-drop]'); }
+function tdStart() {
+  if (!TD.el) return; TD.on = true; if (navigator.vibrate) navigator.vibrate(12);
+  const r = TD.el.getBoundingClientRect(); const g = TD.el.cloneNode(true);
+  g.classList.add('dragghost'); g.removeAttribute('data-drag'); g.removeAttribute('data-kdrag'); g.setAttribute('aria-hidden', 'true');
+  Object.assign(g.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' });
+  document.body.appendChild(g); TD.g = g; TD.dx = TD.x - r.left; TD.dy = TD.y - r.top;
+  TD.el.classList.add('dragging'); document.body.classList.add('touchdrag');
+}
+function tdEnd(drop) {
+  clearTimeout(TD.timer); cancelAnimationFrame(TD.raf);
+  if (TD.on) {
+    const d = drop && tdTarget(TD.lx, TD.ly);
+    if (TD.g) TD.g.remove(); if (TD.over) TD.over.classList.remove('over');
+    TD.el.classList.remove('dragging'); document.body.classList.remove('touchdrag'); ui.tdBlock = Date.now();
+    if (d) {
+      if (TD.kind === 'k') kMove(TD.id, d.dataset.kdrop);
+      else { const t = byId('tasks', TD.id); if (t) { t.plan = d.dataset.drop; commit(); toast('Planificada: ' + dueLabel(t.plan)); } }
+    }
+  }
+  Object.assign(TD, { el: null, on: false, g: null, over: null });
+}
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) { tdEnd(false); return; }
+  const el = e.target.closest && e.target.closest('[data-drag],[data-kdrag]');
+  if (!el || e.target.closest('.chk,input,select,textarea,button:not(.tt)')) return;
+  const p = e.touches[0];
+  Object.assign(TD, { el, kind: el.dataset.kdrag ? 'k' : 'd', id: el.dataset.kdrag || el.dataset.drag, x: p.clientX, y: p.clientY, lx: p.clientX, ly: p.clientY, on: false });
+  clearTimeout(TD.timer);
+  // por el asa se coge al instante; por el resto de la fila, tras una pulsación corta
+  if (e.target.closest('.grip')) tdStart(); else TD.timer = setTimeout(tdStart, 90);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!TD.el) return; const p = e.touches[0];
+  if (!TD.on) { const dx = Math.abs(p.clientX - TD.x), dy = Math.abs(p.clientY - TD.y); if (TD.kind !== 'k' && dx > 8 && dx > dy * 1.2) { clearTimeout(TD.timer); tdStart(); e.preventDefault(); } else if (Math.hypot(dx, dy) > 14) { clearTimeout(TD.timer); TD.el = null; } return; }
+  e.preventDefault(); // mientras arrastras, la página no se desplaza
+  TD.lx = p.clientX; TD.ly = p.clientY;
+  TD.g.style.transform = `translate(${p.clientX - TD.x}px,${p.clientY - TD.y}px) rotate(1.5deg)`;
+  const d = tdTarget(p.clientX, p.clientY); if (d !== TD.over) { if (TD.over) TD.over.classList.remove('over'); if (d) d.classList.add('over'); TD.over = d; }
+  // cerca de los bordes, la página (o el tablero) se desplaza sola
+  cancelAnimationFrame(TD.raf);
+  const edge = () => {
+    if (!TD.on) return; const m = 56; let moved = false;
+    if (TD.ly < m) { scrollBy(0, -10); moved = true; } else if (TD.ly > innerHeight - m) { scrollBy(0, 10); moved = true; }
+    const k = TD.kind === 'k' ? TD.el.closest('.kanban') : document.querySelector('#agswipe .week, #agswipe > div'); if (k && k.scrollWidth > k.clientWidth) { const r = k.getBoundingClientRect(); if (TD.lx < r.left + m) { k.scrollLeft -= 10; moved = true; } else if (TD.lx > r.right - m) { k.scrollLeft += 10; moved = true; } }
+    if (moved) TD.raf = requestAnimationFrame(edge);
+  };
+  edge();
+}, { passive: false });
+document.addEventListener('touchend', () => tdEnd(true), { passive: true });
+document.addEventListener('touchcancel', () => tdEnd(false), { passive: true });
+document.addEventListener('contextmenu', e => { if (TD.el) e.preventDefault(); });
+document.addEventListener('click', e => { if (Date.now() - (ui.tdBlock || 0) < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
+
 /* arrastrar tareas a un día */
-document.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('[data-drag]'); if (el) { e.dataTransfer.setData('text/plain', el.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
+document.addEventListener('dragstart', e => { if (TD.el) { e.preventDefault(); return; } const el = e.target.closest && e.target.closest('[data-drag]'); if (el) { e.dataTransfer.setData('text/plain', el.dataset.drag); e.dataTransfer.effectAllowed = 'move'; } });
 document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
 document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
 document.addEventListener('drop', e => {

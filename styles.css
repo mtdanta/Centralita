@@ -621,3 +621,68 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border
 .ajtop input[type=search]{height:42px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);padding:0 14px;outline:0;font:inherit}
 .ajtop input[type=search]:focus-visible{border-color:var(--accent-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
 .srow.wrap{flex-wrap:wrap}
+/* Barra lateral en tablets apaisadas (con la barra del navegador queda poca altura): nunca se corta Ajustes */
+@media (min-width:641px){.side{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}.side::-webkit-scrollbar{display:none}}
+@media (max-height:680px) and (min-width:641px){.side{gap:1px;padding:8px 0}.side .nav{min-height:34px;font-size:9.5px;gap:1px;line-height:1.05}.side .nav svg{width:16px;height:16px}.logo{width:28px;height:28px;margin-bottom:4px;font-size:13px;border-radius:9px}}
+@media (max-height:590px) and (min-width:641px){.side .nav{min-height:32px;font-size:0;gap:0}.side .nav svg{width:18px;height:18px}}
+/* arrastre táctil */
+[data-drag],[data-kdrag]{-webkit-touch-callout:none}
+@media (pointer:coarse){[data-drag],[data-kdrag]{-webkit-user-select:none;user-select:none}}
+.dragghost{position:fixed;z-index:200;pointer-events:none;margin:0;opacity:.95;box-shadow:0 14px 34px rgba(0,0,0,.25);border-radius:12px;background:var(--card);list-style:none;transition:none}
+.dragging{opacity:.35}
+body.touchdrag{overscroll-behavior:none}
+[data-drop].over,[data-kdrop].over{outline:2px dashed var(--accent-ink);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+
+/* Tablet: la barra lateral siempre cabe y Ajustes siempre se ve */
+.side .navset{position:sticky;bottom:0;background:var(--side);box-shadow:0 -10px 12px -8px var(--side)}
+.side.fit1{gap:0;padding:8px 0}
+.side.fit1 .nav{min-height:31px;font-size:9px;gap:1px;line-height:1.05}
+.side.fit1 .nav svg{width:16px;height:16px}
+.side.fit1 .logo{width:28px;height:28px;margin-bottom:2px}
+.side.fit2{gap:0;padding:6px 0}
+.side.fit2 .nav{min-height:36px;gap:0}
+.side.fit2 .nav span{display:none}
+.side.fit2 .nav svg{width:19px;height:19px}
+.side.fit2 .logo{width:26px;height:26px;margin-bottom:2px}
+
+/* Arrastrar en pantallas táctiles: asa visible y sin menú de pulsación larga */
+.grip{display:none}
+@media (pointer:coarse),(any-pointer:coarse){
+  .task[data-drag],.kcard[data-kdrag]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  .grip{display:grid;place-items:center;align-self:stretch;width:26px;margin:-6px 0 -6px -8px;color:var(--faint);touch-action:none;cursor:grab;flex:none}
+  .kcard .grip{float:right;width:30px;height:30px;margin:-6px -6px 0 4px}
+}
+
+/* Tablets y móviles con la app «de borde a borde» (Android 15, barra de tareas de Samsung):
+   nada queda debajo de las barras del sistema */
+.side{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));padding-left:env(safe-area-inset-left);box-sizing:border-box;width:calc(88px + env(safe-area-inset-left));
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none}
+.side::-webkit-scrollbar{display:none}
+.side.fit1{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.side.fit2{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+/* si aun así no cabe todo, Ajustes se queda siempre visible abajo */
+.side .navset{position:sticky;bottom:0;background:var(--side);flex:none}
+.side.fit1 .nav{font-size:10px}
+.main{padding-bottom:calc(40px + env(safe-area-inset-bottom));padding-right:max(clamp(16px,3vw,32px),env(safe-area-inset-right))}
+.panel{max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+
+/* tablets (y las que tienen lápiz): asa más ancha, se coge al instante */
+@media (any-pointer:coarse) and (min-width:641px){ .grip{width:34px} .grip svg{width:18px;height:18px} }
+/* vista previa de la web */
+.sheet.wide .panel{width:min(1100px,100%)}
+.prevframe{width:100%;height:min(70dvh,900px);border:1px solid var(--line);border-radius:12px;background:#fff}
+.sheet.wide .seg{flex-wrap:wrap}
+
+/* Tablet: la barra lateral siempre cabe en la pantalla visible */
+@media (min-width:641px){
+  .side{height:var(--app-h,100dvh);max-height:var(--app-h,100dvh)}
+  .side.fit3{gap:0;padding:4px 0}
+  .side.fit3 .nav{min-height:30px;gap:0}
+  .side.fit3 .nav span{display:none}
+  .side.fit3 .nav svg{width:17px;height:17px}
+  .side.fit3 .logo{width:22px;height:22px;margin-bottom:0}
+  .side .nav.ovf{display:none}
+  .side .navmore{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+}
+/* Asa de arrastre más grande en tablet: se coge al instante */
+@media (any-pointer:coarse) and (min-width:641px){ .grip{width:40px;color:var(--mute)} .grip svg{width:20px;height:20px} }
