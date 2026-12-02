@@ -103,7 +103,7 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - **Avisos con la app cerrada,** también en iPhone: Web Push cifrado en el dispositivo y un Worker gratuito que montas tú ([guía](GUIA-AVISOS.md)).
 
 ## Etapa 6.1 · CV vivo y web sincronizada (v6.1)
-- **Carrera → CV:** tu CV completo en español e inglés, por secciones, con tu formato (Palatino, títulos en verde pino y versalitas, separadores «· · ·», referencias en tres columnas).
+- **Carrera → CV:** tu CV completo en español e inglés, por secciones, generado con tu propia plantilla LaTeX. Sale idéntico, píxel a píxel, al que compilas tú. Cada entrada puede estar en los dos idiomas o solo en uno.
 - **Importar el CV de mi web:** carga tu CV actual y los textos de tu web tal cual.
 - **Publicar en mi web:** genera los PDF y actualiza las secciones de tu web en un par de minutos, sin entrar en GitHub. Se conecta una sola vez ([guía](GUIA-WEB.md)).
 - Los congresos y las clases particulares se pueden pasar al CV con un toque.

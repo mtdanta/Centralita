@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.2.0';
+const VERSION = '6.2.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -2076,7 +2076,7 @@ function cCV() {
     ${gh.token && cvDoc().edited > (gh.published || 0) ? `<p class="small next" style="margin:0 0 8px">Tienes cambios sin publicar en tu web.</p>` : gh.published ? `<p class="small muted" style="margin:0 0 8px">Publicado en tu web ${esc(ago(gh.published))}.</p>` : ''}
     ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo web' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
       <button class="mini" data-a="cvSecUp" data-id="${esc(s.id)}" aria-label="Subir sección" ${si ? '' : 'disabled'}>${ic('up', 14)}</button><button class="mini" data-a="cvSecEdit" data-id="${esc(s.id)}" aria-label="Editar sección">${ic('lapiz', 14)}</button></div>
-      ${es.map((e, ei) => { const t = s.kind === 'pubs' ? `${CVBuild.mdHtml(L2(e.authors, l), true)}, <i>${CVBuild.mdHtml(L2(e.title, l))}</i>` : CVBuild.mdHtml(L2(e.title, l) || L2(e.webTitle, l) || String(L2(e.desc, l)).split('\n')[0].slice(0, 90)); const tags = [e.cv === false ? 'solo web' : '', (e.web === undefined ? s.web : e.web) && s.cv !== false && e.cv !== false ? 'también en la web' : ''].filter(Boolean);
+      ${es.map((e, ei) => { const lx = ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], l)).trim()) ? l : (l === 'es' ? 'en' : 'es'); const t = s.kind === 'pubs' ? `${CVBuild.mdHtml(L2(e.authors, lx), true)}, <i>${CVBuild.mdHtml(L2(e.title, lx))}</i>` : CVBuild.mdHtml(L2(e.title, lx) || L2(e.webTitle, lx) || String(L2(e.desc, lx)).split('\n')[0].slice(0, 90)); const hasL = x => ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], x)).trim()); const tags = [e.cv === false ? 'solo web' : '', hasL('es') && !hasL('en') ? 'solo en español' : '', hasL('en') && !hasL('es') ? 'solo en inglés' : '', (e.web === undefined ? s.web : e.web) && s.cv !== false && e.cv !== false ? 'también en la web' : ''].filter(Boolean);
         return `<div class="cvrow"><button class="mrow" data-a="cvEntry" data-s="${esc(s.id)}" data-id="${esc(e.id)}"><em>${esc(cvDateLabel(e, l))}</em><span><span class="md">${t || '<span class="muted">(sin título)</span>'}</span>${tags.length ? `<span class="small muted"> · ${tags.join(' · ')}</span>` : ''}</span></button><button class="mini" data-a="cvEntryUp" data-s="${esc(s.id)}" data-id="${esc(e.id)}" aria-label="Subir" ${ei ? '' : 'disabled'}>${ic('up', 13)}</button></div>`; }).join('')}
       <button class="btn sm ghost" data-a="cvEntryNew" data-s="${esc(s.id)}">${ic('mas1', 14)}Añadir</button></section>`; }).join('')}
     <div class="foot"><button class="btn" data-a="cvSecNew">${ic('mas1', 15)}Nueva sección</button></div>`;
@@ -2108,11 +2108,13 @@ function editCvSection(id) {
     <div class="foot">${id && !s.entries.length ? '<button type="button" class="btn danger" data-a="cvSecDel">Eliminar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'cvSec', id });
 }
 function editCvHead() {
-  const cv = cvData(); const h = cv.header || {};
+  const cv = cvData(); const h = cv.header || {}; const one = v => L2(v, 'en') || L2(v, 'es');
   openSheet(`<form data-f="cvHead"><h2>Datos personales del CV</h2>
-    <div class="row"><label class="f">Nombre<input name="name" value="${esc(h.name || '')}"></label><label class="f">Correo <span class="small muted">(tal como se ve)</span><input name="email" value="${esc(h.email || '')}"></label></div>
-    <div class="row"><label class="f">LinkedIn <span class="small muted">(usuario)</span><input name="linkedin" value="${esc(h.linkedin || '')}"></label><label class="f">Web<input name="web" value="${esc(h.web || '')}"></label></div>
-    <label class="f">ORCID <span class="small muted">(opcional)</span><input name="orcid" value="${esc(h.orcid || '')}" placeholder="0000-0000-0000-0000"></label>
+    <div class="row"><label class="f">Nombre<input name="name" value="${esc(one(h.name))}"></label><label class="f">LinkedIn <span class="small muted">(usuario)</span><input name="linkedin" value="${esc(one(h.linkedin))}"></label></div>
+    <div class="row"><label class="f">Correo, tal como se ve<input name="email" value="${esc(one(h.email))}" placeholder="nombre[at]correo.com"></label><label class="f">Correo real <span class="small muted">(para el enlace)</span><input name="mail" value="${esc(one(h.mail))}" type="email"></label></div>
+    <label class="f">Web, tal como se ve<input name="web" value="${esc(one(h.web))}"></label>
+    ${bil('webUrl', 'Enlace de la web', h.webUrl, { hint: '(la versión en cada idioma)' })}
+    ${bil('orcid', 'ORCID', h.orcid, { hint: '(déjalo vacío en un idioma para no mostrarlo)' })}
     ${bil('city', 'Ciudad', h.city)}
     <div class="sec">En tu web</div>
     ${bil('pdf', 'Nombre de los PDF', cv.pdf, { hint: '(se sustituyen al publicar)' })}
@@ -2997,7 +2999,7 @@ document.addEventListener('submit', e => {
     cvSave(); closeSheet(); commit();
   }
   else if (k === 'cvHead') {
-    const cv = cvData(); cv.header = { name: g('name'), email: g('email'), linkedin: g('linkedin'), web: g('web'), orcid: g('orcid'), city: { es: g('city_es'), en: g('city_en') } };
+    const cv = cvData(); cv.header = { name: g('name'), email: g('email'), mail: g('mail'), linkedin: g('linkedin'), web: g('web'), webUrl: { es: g('webUrl_es'), en: g('webUrl_en') }, orcid: { es: g('orcid_es'), en: g('orcid_en') }, city: { es: g('city_es'), en: g('city_en') } };
     cv.pdf = { es: g('pdf_es') || 'CV ES.pdf', en: g('pdf_en') || 'CV.pdf' }; cv.syncWeb = !!fd.get('syncWeb'); cvSave(); closeSheet(); commit(); toast('Guardado');
   }
   else if (k === 'ghConnect') { ghConnect(g('token'), g('repo')); }

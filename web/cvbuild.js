@@ -17,69 +17,92 @@
     return { main: b && b !== a ? a + '\u0001' + b : a, note: e.expected && !web ? L10N[l].expected : '' };
   }
 
-  /* ---------- LaTeX ---------- */
-  const texEsc = s => String(s).replace(/\\/g, '\u0000').replace(/([&%#_{}])/g, '\\$1').replace(/\$/g, '\\$').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}').replace(/\u0000/g, '\\textbackslash{}');
-  /** Markdown ligero → LaTeX: **negrita**, *cursiva*, $matemáticas$ y [texto](url) */
-  function mdTex(s) {
+  /* ---------- LaTeX (con la plantilla de tu CV) ---------- */
+  const texEsc = s => String(s).replace(/\\/g, '\u0000').replace(/([&%#_{}])/g, '\\$1').replace(/\$/g, '\\$').replace(/~/g, '\\~{}').replace(/\^/g, '\\textasciicircum{}').replace(/\u0000/g, '\\textbackslash{}');
+  const urlEsc = u => u.replace(/([%#])/g, '\\$1');
+  /** Markdown ligero → LaTeX: **negrita**, *cursiva*, $matemáticas$, [texto](url) y correos enlazados */
+  function mdTex(s, inLink) {
     if (!s) return '';
     return String(s).split(/(\$[^$]+\$)/).map((part, i) => {
       if (i % 2) return part;
-      const links = []; part = part.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => { links.push([t, u]); return '\u0002' + (links.length - 1) + '\u0003'; });
+      const links = [];
+      const keep = (t, u) => { links.push([t, u]); return '\u0002' + (links.length - 1) + '\u0003'; };
+      part = part.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => keep(t, u));
+      if (!inLink) part = part.replace(/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g, m => keep(m, 'mailto:' + m));
       let o = texEsc(part).replace(/\*\*(.+?)\*\*/g, '\\textbf{$1}').replace(/\*(.+?)\*/g, '\\textit{$1}');
-      o = o.replace(/"([^"]+)"/g, '``$1\'\'').replace(/\u2026/g, '\\ldots{}').replace(/\bLaTeX\b/g, '\\LaTeX{}');
-      return o.replace(/\u0002(\d+)\u0003/g, (_, k) => `\\href{${links[k][1].replace(/[%#]/g, '\\$&')}}{${mdTex(links[k][0])}}`);
+      o = o.replace(/"([^"]+)"/g, '``$1\'\'').replace(/\u2026/g, '\\ldots{}').replace(/\bLaTeX\b/g, '\\LaTeX{}').replace(/\b(Dept|Dpto)\. /g, '$1.\\ ').replace(/ {2,}/g, ' \\quad ');
+      return o.replace(/\u0002(\d+)\u0003/g, (_, k) => `\\href{${urlEsc(links[k][1])}}{${mdTex(links[k][0], true)}}`);
     }).join('');
   }
-  function linesTex(desc, cols2) {
-    const out = []; let list = [];
-    const flush = () => {
-      if (!list.length) return;
-      const items = list.map(x => '\\item ' + mdTex(x)).join('\n');
-      out.push(cols2 ? `\\begin{multicols}{2}\\small\\bfseries\n\\begin{itemize}[label=--,leftmargin=1.4em,nosep]\n${items}\n\\end{itemize}\n\\end{multicols}` : `\\begin{itemize}[label=\\textbullet,leftmargin=1.2em,nosep]\n${items}\n\\end{itemize}`);
-      list = [];
-    };
-    for (const raw of String(desc || '').split('\n')) { const ln = raw.trim(); if (!ln) continue; if (/^[-•] /.test(ln)) list.push(ln.slice(2)); else { flush(); out.push(mdTex(ln) + '\\par'); } }
+  const has = (e, l) => ['title', 'sub', 'desc', 'authors'].some(f => String(tx(e[f], l)).trim());
+  function texDate(e, l) { const d = dateText(e, l, false); return d.main ? texEsc(d.main).replace('\u0001', ' -- ') + (d.note ? ` (${d.note})` : '') : ''; }
+  /** Las líneas de una entrada como \item de tu lista */
+  function texItems(e, l) {
+    const out = []; const t = tx(e.title, l); const date = texDate(e, l);
+    if (t || date) out.push(`\\entry{${mdTex(t)}}{${date}}`);
+    if (tx(e.sub, l)) out.push(`\\item[] \\textit{${mdTex(tx(e.sub, l))}}`);
+    let list = [];
+    const flush = () => { if (!list.length) return; out.push(`\\setlength{\\columnsep}{0.5em}\\begin{multicols}{2}\\raggedright\\small\n\\begin{itemize}\n${list.map(x => '\\item ' + mdTex(x)).join('\n')}\n\\end{itemize}\n\\end{multicols}`); list = []; };
+    for (const raw of String(tx(e.desc, l)).split('\n')) {
+      const ln = raw.trim(); if (!ln) continue;
+      if (/^[-•] /.test(ln)) { if (e.cols2) list.push(ln.slice(2)); else out.push('\\item ' + mdTex(ln.slice(2))); }
+      else { flush(); out.push('\\item[] ' + mdTex(ln)); }
+    }
     flush(); return out.join('\n');
-  }
-  const showCv = (s, e) => s.cv !== false && e.cv !== false;
-  function texEntry(s, e, l) {
-    const d = dateText(e, l, false); const date = d.main ? texEsc(d.main).replace('\u0001', ' -- ') + (d.note ? ` (${d.note})` : '') : '';
-    const t = tx(e.title, l); const title = t ? (s.italicTitle ? `\\textit{${mdTex(t)}}` : mdTex(t)) : '';
-    const parts = [];
-    if (title || date) parts.push(`\\cvtitle{${title}}{${date}}`);
-    if (tx(e.sub, l)) parts.push(`\\cvsub{${mdTex(tx(e.sub, l))}}`);
-    const body = linesTex(tx(e.desc, l), e.cols2); if (body) parts.push(body);
-    return parts.join('\n');
   }
   function texPub(e, l) {
     const meta = tx(e.meta, l); const m = meta ? meta.charAt(0).toLowerCase() + meta.slice(1) : '';
-    return `${mdTex(tx(e.authors, l) || e.authors || '')}, \\textit{${mdTex(tx(e.title, l))}}${m ? ', ' + mdTex(m) + '.' : '.'}${e.arxiv ? ' \\href{https://arxiv.org/abs/' + e.arxiv + '}{arXiv:' + texEsc(e.arxiv) + '}.' : ''}\\par`;
+    return `\\item[] ${mdTex(tx(e.authors, l))}, \\textit{${mdTex(tx(e.title, l))}}${m ? ', ' + mdTex(m) + '.' : '.'}${e.arxiv ? ` \\href{https://arxiv.org/abs/${e.arxiv}}{arXiv:${texEsc(e.arxiv)}}.` : ''}`;
   }
   function texRefs(es, l) {
-    const w = (0.96 / Math.max(1, es.length)).toFixed(3);
-    return '\\noindent' + es.map(e => `\\begin{minipage}[t]{${w}\\textwidth}\\small\\raggedright\n\\textbf{${mdTex(tx(e.title, l))}}\\\\\n{\\itshape ${mdTex(tx(e.sub, l))}}\\\\\n${String(tx(e.desc, l)).split('\n').filter(Boolean).map(mdTex).join('\\\\\n')}\n\\end{minipage}`).join('\\hfill\n');
+    return `${es.length >= 4 ? '\\setlength{\\columnsep}{1em}\n' : ''}\\begin{multicols}{${es.length}}\n\\raggedcolumns${es.length >= 4 ? '\\footnotesize\\raggedright' : '\\small'}\n` + es.map(e => `\\begin{itemize}[leftmargin=0pt]\n\\item[] \\textbf{${mdTex(tx(e.title, l))}}\n\\item[] \\textit{${mdTex(tx(e.sub, l))}}\n${String(tx(e.desc, l)).split('\n').filter(x => x.trim()).map(x => '\\item[] ' + mdTex(x.trim())).join('\n')}\n\\end{itemize}`).join('\n\\columnbreak\n') + '\n\\end{multicols}';
   }
+  const PREAMBLE = String.raw`\documentclass[11pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{mathpazo}
+\usepackage{amssymb}
+\usepackage[margin=0.8in, top=0.6in, bottom=0.6in]{geometry}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{microtype}
+\usepackage{multicol}
+\usepackage{textcomp}
+\usepackage{enumitem}
+\usepackage{needspace}
+\definecolor{linkgreen}{HTML}{073528}
+\hypersetup{colorlinks=true, linkcolor=linkgreen, urlcolor=linkgreen, citecolor=black}
+\titleformat{\section}{\Large\bfseries\scshape\color{PineGreen}}{}{0em}{}[\color{PineGreen}\titlerule]
+\titlespacing*{\section}{0pt}{8pt}{5pt}
+\setlist[itemize]{topsep=3pt, itemsep=1pt, parsep=1pt}
+\pagestyle{empty}
+\newcommand{\entry}[2]{\item[] \textbf{#1} \hfill \textit{#2}}
+\newcommand{\entrysep}{%
+	\vspace{-3mm}
+	\begin{center} \textperiodcentered \quad \textperiodcentered \quad \textperiodcentered \end{center}
+	\vspace{-3mm}}`;
   function tex(cv, l) {
-    const h = cv.header || {};
-    const contact = [h.email ? `{\\color{cvlink}${texEsc(h.email)}}` : '', h.linkedin ? `{\\color{cvlink}LinkedIn: \\href{https://www.linkedin.com/in/${h.linkedin}}{${texEsc(h.linkedin)}}}` : '', h.web ? `{\\color{cvlink}Web: \\href{https://${h.web}}{${texEsc(h.web)}}}` : '', h.orcid ? `{\\color{cvlink}ORCID: \\href{https://orcid.org/${h.orcid}}{${texEsc(h.orcid)}}}` : '', tx(h.city, l) ? texEsc(tx(h.city, l)) : ''].filter(Boolean);
-    const out = [`% CV generado por la Centralita a partir de cv.json (${l}). No lo edites a mano: cambia los datos en la app y vuelve a publicar.`,
-      '\\documentclass[11pt,a4paper]{article}', '\\usepackage[T1]{fontenc}', '\\usepackage[utf8]{inputenc}', '\\usepackage{textcomp}', '\\usepackage{mathpazo}',
-      '\\usepackage[margin=2cm,top=1.45cm,bottom=1.6cm]{geometry}', '\\usepackage[dvipsnames]{xcolor}', '\\usepackage{enumitem}', '\\usepackage{multicol}', '\\usepackage[hidelinks]{hyperref}',
-      '\\definecolor{cvlink}{RGB}{7,53,40}', '\\setlength{\\parindent}{0pt}', '\\setlength{\\multicolsep}{3pt}', '\\pagestyle{empty}', '\\frenchspacing', '\\hyphenpenalty=10000', '\\exhyphenpenalty=10000', '\\emergencystretch=3em',
-      '\\newcommand{\\cvsection}[1]{\\par\\vspace{9pt}{\\Large\\bfseries\\scshape\\color{PineGreen}#1}\\par\\vspace{-4pt}{\\color{PineGreen}\\rule{\\textwidth}{0.5pt}}\\par\\vspace{4pt}}',
-      '\\newenvironment{cvbody}{\\begin{list}{}{\\setlength{\\leftmargin}{0.95cm}\\setlength{\\topsep}{0pt}\\setlength{\\itemsep}{0pt}\\setlength{\\parsep}{1.5pt}}\\item[]}{\\end{list}}',
-      '\\newcommand{\\cvtitle}[2]{\\textbf{#1}\\hfill{\\itshape #2}\\par}', '\\newcommand{\\cvsub}[1]{{\\itshape #1}\\par}',
-      '\\newcommand{\\cvsep}{\\par\\vspace{3pt}{\\centering$\\cdot\\;\\cdot\\;\\cdot$\\par}\\vspace{3pt}}', '\\newcommand{\\cvgap}{\\par\\vspace{6pt}}',
-      '\\begin{document}',
-      `\\begin{minipage}[t]{0.58\\textwidth}\\vspace{0pt}{\\huge\\bfseries ${texEsc(h.name || '')}}\\end{minipage}\\hfill\\begin{minipage}[t]{0.38\\textwidth}\\vspace{0pt}\\raggedleft\\large\n${contact.join('\\\\\n')}\n\\end{minipage}\\hspace*{0.45cm}`, '\\par\\vspace{6pt}'];
+    const h = cv.header || {}; const H = k => tx(h[k], l);
+    const lines = [];
+    if (H('email')) lines.push(`\\href{mailto:${urlEsc(H('mail') || H('email').replace('[at]', '@'))}}{${texEsc(H('email'))}}`);
+    if (H('linkedin')) lines.push(`\\href{https://www.linkedin.com/in/${urlEsc(H('linkedin'))}}{LinkedIn: ${texEsc(H('linkedin'))}}`);
+    if (H('web')) lines.push(`\\href{${urlEsc(H('webUrl') || 'https://' + H('web') + '/')}}{Web: ${texEsc(H('web'))}}`);
+    if (H('orcid')) lines.push(`\\href{https://orcid.org/${urlEsc(H('orcid'))}}{ORCID: ${texEsc(H('orcid'))}}`);
+    if (H('city')) lines.push(texEsc(H('city')));
+    const out = [`% CV generado por la Centralita a partir de cv.json (${l}). Para cambiarlo, edita los datos en la app y vuelve a publicar.`, PREAMBLE, '', '\\begin{document}', '',
+      `{\\noindent\n{\\Huge \\bfseries ${texEsc(H('name'))}}\n\\hfill\n\\parbox[t]{.4\\textwidth}{\\raggedleft \\large\n${lines.join(' \\\\\n')}\n}\n}\n\\vspace{6mm}`, ''];
     for (const s of cv.sections || []) {
       if (s.cv === false) continue;
-      const es = (s.entries || []).filter(e => showCv(s, e)); if (!es.length) continue;
-      out.push(`\\cvsection{${mdTex(tx(s.title, l))}}`);
-      if (s.kind === 'refs') { out.push(texRefs(es, l)); continue; }
-      out.push('\\begin{cvbody}');
-      out.push(es.map(e => s.kind === 'pubs' ? texPub(e, l) : texEntry(s, e, l)).join(s.sep ? '\n\\cvsep\n' : '\n\\cvgap\n'));
-      out.push('\\end{cvbody}');
+      const es = (s.entries || []).filter(e => e.cv !== false && has(e, l)); if (!es.length) continue;
+      const title = tx(s.title, l); if (!title) continue;
+      out.push(`\\section*{${mdTex(title)}}`);
+      if (s.kind === 'refs') out.push(texRefs(es, l));
+      else if (s.kind === 'pubs') out.push(`\\begin{itemize}\n${es.map(e => texPub(e, l)).join('\n')}\n\\end{itemize}`);
+      else if (s.sep) out.push(es.map((e, i) => `${i ? '\\needspace{5\\baselineskip}\n' : ''}\\begin{itemize}\n${texItems(e, l)}\n\\end{itemize}`).join('\n\n\\entrysep\n\n'));
+      else out.push(`\\begin{itemize}\n${es.map(e => texItems(e, l)).join('\n')}\n\\end{itemize}`);
+      out.push('');
     }
     out.push('\\end{document}', '');
     return out.join('\n');
@@ -129,7 +152,7 @@
   function webSections(cv, l) {
     const by = {}; let k = 0;
     (cv.sections || []).forEach((s, si) => (s.entries || []).forEach((e, ei) => {
-      const target = e.web === undefined ? s.web : e.web; if (!target) return;
+      const target = e.web === undefined ? s.web : e.web; if (!target || !(['title', 'webTitle', 'authors', 'webDesc'].some(f => String(tx(e[f], l)).trim()))) return;
       (by[target] = by[target] || []).push({ s, e, key: [e.wo == null ? 100 : e.wo, si, s.webReverse ? -ei : ei, k++] });
     }));
     const out = {};

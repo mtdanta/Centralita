@@ -3,9 +3,17 @@
  "header": {
   "name": "Mario Torres Danta",
   "email": "mtdanta[at]outlook.com",
+  "mail": "mtdanta@outlook.com",
   "linkedin": "mtdanta",
   "web": "mtdanta.github.io",
-  "orcid": "",
+  "webUrl": {
+   "es": "https://mtdanta.github.io/es/",
+   "en": "https://mtdanta.github.io/"
+  },
+  "orcid": {
+   "es": "",
+   "en": "0009-0001-7099-7200"
+  },
   "city": {
    "es": "Sevilla, España",
    "en": "Seville, Spain"
@@ -42,8 +50,8 @@
       "en": "University of Seville (US), Seville, Spain"
      },
      "desc": {
-      "es": "**Nota media actual: 8,73 / 10** (sobre 28 asignaturas calificadas)\n**Trabajo Fin de Grado (en curso):** *Introducción a la K-teoría*. Director: Prof. Ramón J. Flores.",
-      "en": "**Current GPA: 8.73 / 10.0** (Based on 28 graded courses)\n**Bachelor’s thesis (in progress):** *Introduction to K-theory*. Supervisor: Prof. Ramón J. Flores."
+      "es": "**Nota media actual: 8,73 / 10**  (sobre 28 asignaturas calificadas)\n**Trabajo Fin de Grado (en curso):** *Introducción a la K-teoría*. Director: Prof. Ramón J. Flores.",
+      "en": "**Current GPA: 8.73 / 10.0**  (Based on 28 graded courses)\n**Bachelor's thesis (in progress):** *Introduction to K-theory*. Supervisor: Prof. Ramón J. Flores.\n**Current study for the thesis:** topological and algebraic K-theory (Hatcher, *Vector Bundles and K-Theory*)."
      },
      "web": ""
     },
@@ -94,6 +102,22 @@
      "webNoDesc": true
     },
     {
+     "id": "h-erasmus",
+     "start": "2026",
+     "title": {
+      "es": "",
+      "en": "Erasmus+ Traineeship Grant (research stay in Copenhagen), University of Seville"
+     }
+    },
+    {
+     "id": "h-fusrp",
+     "start": "2026",
+     "title": {
+      "es": "",
+      "en": "Fields Undergraduate Summer Research Program (FUSRP), selected participant"
+     }
+    },
+    {
      "id": "h-mh",
      "cols2": true,
      "title": {
@@ -102,8 +126,8 @@
      },
      "web": "",
      "desc": {
-      "es": "Matrícula de Honor en varias asignaturas, entre ellas:\n- Topología (10)\n- Lógica Matemática y Fundamentos (10)\n- Series de Funciones e Integral de Lebesgue (10)\n- Cálculo Numérico I (9,5)\n- Ecuaciones Diferenciales Ordinarias (9,4)\n- Teoría de la Probabilidad (9,4)\n- Programación Matemática (9,2)\n*Sobresaliente, entre otras, en Geometría Local de Curvas y Superficies (10), Estructuras Algebraicas, Funciones de Una Variable Compleja, Álgebra Lineal y Geometría II y Matemática Discreta.*",
-      "en": "Awarded “Matrícula de Honor” (Highest Distinction) in several courses, such as:\n- Topology (10.0)\n- Mathematical Logic and Foundations (10.0)\n- Series of Functions and Lebesgue Integral (10.0)\n- Numerical Analysis I (9.5)\n- Ordinary Differential Equations (9.4)\n- Probability Theory (9.4)\n- Mathematical Programming (9.2)\n*Additional “Sobresaliente” (A-Grade) in courses such as Local Geometry of Curves and Surfaces (10.0), Algebraic Structures, Functions of a Complex Variable, Linear Algebra and Geometry II, Discrete Mathematics.*"
+      "es": "**Matrícula de Honor** en varias asignaturas, entre ellas:\n- **Topología (10)**\n- **Lógica Matemática y Fundamentos (10)**\n- **Series de Funciones e Integral de Lebesgue (10)**\n- **Cálculo Numérico I (9,5)**\n- **Ecuaciones Diferenciales Ordinarias (9,4)**\n- **Teoría de la Probabilidad (9,4)**\n- **Programación Matemática (9,2)**\n*Sobresaliente, entre otras, en Geometría Local de Curvas y Superficies (10), Estructuras Algebraicas, Funciones de Una Variable Compleja, Álgebra Lineal y Geometría II y Matemática Discreta.*",
+      "en": "Awarded **\"Matrícula de Honor\" (Highest Distinction)** in seven courses:\n- **Topology (10.0)**\n- **Mathematical Logic and Foundations (10.0)**\n- **Series of Functions and Lebesgue Integral (10.0)**\n- **Numerical Analysis I (9.5)**\n- **Ordinary Differential Equations (9.4)**\n- **Probability Theory (9.4)**\n- **Mathematical Programming (9.2)**\n*Additional \"Sobresaliente\" (A-Grade) in courses such as Local Geometry of Curves and Surfaces (10.0), Algebraic Structures, Functions of a Complex Variable, Linear Algebra and Geometry II, Discrete Mathematics.*"
      }
     }
    ]
@@ -132,7 +156,7 @@
      },
      "desc": {
       "es": "**Proyecto:** mapping class groups de recubrimientos ramificados de superficies con grupo de automorfismos abeliano finito. Identificación de los grupos levantable y simétrico con grupos de trenzas mixtos, levantamientos explícitos de un sistema de generadores y resultados de estabilidad homológica. Manuscrito en preparación (ver abajo).\n**Supervisora:** Prof.ª Nathalie Wahl",
-      "en": "**Project:** Mapping class groups of finite abelian branched covers of surfaces. Identified the liftable and symmetric mapping class groups with mixed braid groups, described the lifts explicitly via chain twists and multi-Dehn twists, and derived homological stability results. Resulted in a manuscript in preparation (see below).\n**Supervisor:** Prof. Nathalie Wahl"
+      "en": "**Project:** Mapping class groups of finite abelian branched covers of surfaces. Identified the liftable and symmetric mapping class groups with mixed braid groups, described the lifts explicitly via chain twists and roots of multitwists, derived homological stability results, and showed that it is a mixed braid group if and only if the deck group is abelian. Resulted in a manuscript in preparation (see below).\n**Supervisor:** Prof. Nathalie Wahl"
      },
      "webTitle": {
       "es": "Estancia de investigación",
@@ -295,7 +319,7 @@
      },
      "title": {
       "es": "The symmetric mapping class group of finite abelian branched covers",
-      "en": "The symmetric mapping class group of finite abelian branched covers"
+      "en": "The symmetric mapping class groups of finite abelian branched covers"
      },
      "meta": {
       "es": "Manuscrito en preparación (2026)",
@@ -309,10 +333,9 @@
    "id": "talks",
    "title": {
     "es": "Charlas",
-    "en": "Talks"
+    "en": "Talks and Posters"
    },
    "kind": "entries",
-   "italicTitle": true,
    "web": "talks",
    "webReverse": true,
    "entries": [
@@ -320,8 +343,8 @@
      "id": "t-fields",
      "start": "2026-07",
      "title": {
-      "es": "Laurent symmetric functions",
-      "en": "Laurent symmetric functions"
+      "es": "*Laurent symmetric functions*",
+      "en": "*Laurent symmetric functions*"
      },
      "desc": {
       "es": "Presentación final, Fields Undergraduate Summer Research Program, Fields Institute, Toronto.",
@@ -337,8 +360,8 @@
      "id": "t-cph",
      "start": "2026-09",
      "title": {
-      "es": "Symmetric mapping class groups of finite abelian branched covers",
-      "en": "Symmetric mapping class groups of finite abelian branched covers"
+      "es": "*Symmetric mapping class groups of finite abelian branched covers*",
+      "en": "*Symmetric mapping class groups of finite abelian branched covers*"
      },
      "desc": {
       "es": "Department of Mathematical Sciences, Universidad de Copenhague.",
@@ -347,6 +370,23 @@
      "webSub": {
       "es": "Department of Mathematical Sciences, Universidad de Copenhague",
       "en": "Department of Mathematical Sciences, University of Copenhagen"
+     },
+     "webNoDesc": true
+    },
+    {
+     "id": "t-poster",
+     "start": "2027-01",
+     "title": {
+      "es": "",
+      "en": "*The symmetric mapping class groups of finite abelian branched covers* (poster)"
+     },
+     "desc": {
+      "es": "",
+      "en": "8th Congress of Young Researchers of the Royal Spanish Mathematical Society (RSME), Zaragoza (accepted)."
+     },
+     "webSub": {
+      "es": "",
+      "en": "8th Congress of Young Researchers of the Royal Spanish Mathematical Society (RSME), Zaragoza (accepted)"
      },
      "webNoDesc": true
     }
@@ -416,15 +456,15 @@
      "start": "2025-11",
      "title": {
       "es": "7.º congreso ByMat (Bringing Young Mathematicians Together)",
-      "en": "ByMat Conference (Bringing Young Mathematicians Together)"
+      "en": ""
      },
      "sub": {
       "es": "Universidad de Sevilla / RSME (Real Sociedad Matemática Española)",
-      "en": "University of Seville / RSME (Royal Spanish Mathematical Society)"
+      "en": ""
      },
      "desc": {
       "es": "**Asistente.** Destacado: conferencias plenarias de la **Prof.ª Marithania Silvero** (teoría de nudos) y del **Prof. Alberto Rodríguez** (geometría y topología diferencial).",
-      "en": "**Role: Attendee.** Highlights: plenary lectures by **Prof. Marithania Silvero** (Knot Theory) and **Prof. Alberto Rodríguez** (Differential Geometry/Topology)."
+      "en": ""
      }
     }
    ]
@@ -444,8 +484,8 @@
       "en": ""
      },
      "desc": {
-      "es": "- **Idiomas:** español (nativo), inglés (C1), francés (B2)\n- **Informática:** **Python** (*certificado de Santander Open Academy*), **MATLAB**, **LaTeX**, **GitHub**",
-      "en": "- **Languages:** Spanish (Native), English (C1), French (B2)\n- **Computing:** **Python** (*Santander Open Academy* certificate), **MATLAB**, **LaTeX**, **GitHub**"
+      "es": "- **Idiomas:** español (nativo), inglés (C1), francés (B2)\n- **Informática:** **Python** (certificado de *Santander Open Academy*), **MATLAB**, **LaTeX**, **GitHub**",
+      "en": "- **Languages:** Spanish (Native), English (C1; IELTS Academic 7.5, Nov 2026), French (B2)\n- **Computing:** **Python** (*Santander Open Academy* certificate), **MATLAB**, **LaTeX**, **GitHub**"
      }
     }
    ]
@@ -469,8 +509,8 @@
       "en": "Professor, Dept. of Mathematical Sciences, University of Copenhagen"
      },
      "desc": {
-      "es": "Correo: wahl@math.ku.dk\nWeb: web.math.ku.dk/~wahl",
-      "en": "E-mail: wahl@math.ku.dk\nWeb: web.math.ku.dk/~wahl"
+      "es": "Correo: wahl@math.ku.dk\nWeb: [web.math.ku.dk/~wahl](https://web.math.ku.dk/~wahl/)",
+      "en": "wahl@math.ku.dk\n[researchprofiles.ku.dk](https://researchprofiles.ku.dk/en/persons/nathalie-wahl/)"
      }
     },
     {
@@ -484,8 +524,8 @@
       "en": "Professor, Dept. of Mathematics and Statistics, University of Ottawa"
      },
      "desc": {
-      "es": "Correo: alistair.savage@uottawa.ca\nWeb: alistairsavage.ca",
-      "en": "E-mail: alistair.savage@uottawa.ca\nWeb: alistairsavage.ca"
+      "es": "Correo: alistair.savage@uottawa.ca\nWeb: [alistairsavage.ca](https://alistairsavage.ca/)",
+      "en": "alistair.savage@uottawa.ca\n[alistairsavage.ca](https://alistairsavage.ca/)"
      }
     },
     {
@@ -499,8 +539,23 @@
       "en": "Professor, Dept. of Geometry and Topology, University of Seville"
      },
      "desc": {
-      "es": "Correo: ramonjflores@us.es\nWeb: personal.us.es/ramonjflores",
-      "en": "E-mail: ramonjflores@us.es\nWeb: personal.us.es/ramonjflores"
+      "es": "Correo: ramonjflores@us.es\nWeb: [personal.us.es/ramonjflores](http://personal.us.es/ramonjflores)",
+      "en": "ramonjflores@us.es\n[personal.us.es/ramonjflores](http://personal.us.es/ramonjflores)"
+     }
+    },
+    {
+     "id": "f-carriazo",
+     "title": {
+      "es": "",
+      "en": "Prof. Alfonso Carriazo"
+     },
+     "sub": {
+      "es": "",
+      "en": "Professor, Dept. of Geometry and Topology, University of Seville"
+     },
+     "desc": {
+      "es": "",
+      "en": "carriazo@us.es\n[personal.us.es/carriazo](https://personal.us.es/carriazo/)"
      }
     }
    ]
