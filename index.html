@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com; media-src 'self' blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://login.microsoftonline.com https://graph.microsoft.com https://api.github.com https://export.arxiv.org https://cdn.jsdelivr.net https://*.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Centralita</title>
 <meta name="description" content="Tu centralita personal: agenda, tareas, fechas importantes y notas en un solo sitio.">
@@ -16,9 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script>
-try{const s=JSON.parse(localStorage.getItem('centralita.v1')||'{}').settings||{};const t=s.theme==='auto'||!s.theme?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):s.theme;document.documentElement.dataset.theme=t;if(s.accent)document.documentElement.style.setProperty('--accent',s.accent);if(s.density)document.documentElement.dataset.density=s.density}catch(e){}
-</script>
+<script src="theme.js"></script>
 </head>
 <body>
 <div class="app">
@@ -35,12 +35,6 @@ try{const s=JSON.parse(localStorage.getItem('centralita.v1')||'{}').settings||{}
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="focus" id="focus" role="dialog" aria-label="Modo enfoque" hidden></div>
 <noscript>Centralita necesita JavaScript activado.</noscript>
-<script src="parse.js"></script>
-<script src="md.js"></script>
-<script src="google.js"></script>
-<script src="ms.js"></script>
-  <script src="push.js"></script>
-  <script src="web/cvbuild.js"></script>
-<script src="app.js"></script>
+<script src="lock.js"></script>
 </body>
 </html>

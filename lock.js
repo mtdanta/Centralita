@@ -1,0 +1,144 @@
+/* Centralita · bloqueo y cifrado de los datos en el dispositivo.
+   - Los datos sensibles se guardan cifrados (AES-GCM 256) con una clave aleatoria (DEK).
+   - La DEK se guarda envuelta con una clave derivada de tu PIN (PBKDF2-SHA256, 400 000 iteraciones)
+     y, si activas la huella, con otra clave que solo entrega tu huella/cara (WebAuthn PRF).
+   - Sin desbloquear, lo guardado es ilegible. La app se carga solo después de desbloquear. */
+(function (g) {
+  'use strict';
+  const CFG = 'centralita.lock', ENC = 'centralita.enc:', FAILS = 'centralita.lockfails';
+  const SCRIPTS = ['parse.js', 'md.js', 'google.js', 'ms.js', 'push.js', 'web/cvbuild.js', 'app.js'];
+  const ITER = 400000;
+  const te = new TextEncoder(), td = new TextDecoder();
+  const b64 = u => { let s = ''; const a = new Uint8Array(u); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+  const isSecret = k => k === 'centralita.v1' || k === 'centralita.gcache' || k === 'centralita.gh' || k === 'centralita.gtoken' || k.startsWith('centralita.mstok.');
+  const cfg = () => { try { return JSON.parse(localStorage.getItem(CFG) || 'null'); } catch (e) { return null; } };
+  let dek = null, rawDek = null; const mem = new Map(); const pending = new Map(); let flushT = null;
+
+  async function aesKey(raw, usages) { return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages || ['encrypt', 'decrypt']); }
+  async function seal(key, bytes) { const iv = rnd(12); return { iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)) }; }
+  async function open(key, o) { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct))); }
+  async function pinKey(pin, salt, iter) {
+    const base = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(salt), iterations: iter || ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  /* ---------- almacén: igual que localStorage, pero cifrado si el bloqueo está activo ---------- */
+  const store = {
+    get enabled() { return !!cfg(); },
+    get(k) { if (dek && isSecret(k)) return mem.has(k) ? mem.get(k) : null; return localStorage.getItem(k); },
+    set(k, v) {
+      v = String(v);
+      if (dek && isSecret(k)) { mem.set(k, v); pending.set(k, v); localStorage.removeItem(k); clearTimeout(flushT); flushT = setTimeout(flush, 30); return; }
+      localStorage.setItem(k, v);
+    },
+    remove(k) { if (dek && isSecret(k)) { mem.delete(k); pending.delete(k); localStorage.removeItem(ENC + k); } localStorage.removeItem(k); },
+    keys() { const out = new Set(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.add(k.startsWith(ENC) ? k.slice(ENC.length) : k); } for (const k of mem.keys()) out.add(k); return [...out]; },
+    /** cifra/descifra textos sueltos (copias de la máquina del tiempo) */
+    async sealText(t) { return dek ? Object.assign({ e: 1 }, await seal(dek, te.encode(t))) : null; },
+    async openText(o) { if (!dek) throw new Error('bloqueado'); return td.decode(await open(dek, o)); }
+  };
+  async function flush() {
+    const batch = [...pending.entries()]; pending.clear();
+    for (const [k, v] of batch) { try { localStorage.setItem(ENC + k, JSON.stringify(await seal(dek, te.encode(v)))); localStorage.removeItem(k); } catch (e) { console.error('No se pudo cifrar', k, e); } }
+  }
+  window.addEventListener('pagehide', () => { if (pending.size) flush(); });
+
+  async function unlockWith(rawDek) {
+    dek = await aesKey(rawDek);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i); if (!k || !k.startsWith(ENC)) continue;
+      try { mem.set(k.slice(ENC.length), td.decode(await open(dek, JSON.parse(localStorage.getItem(k))))); } catch (e) { console.error('Dato ilegible', k); }
+    }
+    // lo que quede sin cifrar (de antes de activar el bloqueo) se cifra ahora
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && isSecret(k)) store.set(k, localStorage.getItem(k)); }
+    await flush();
+  }
+
+  /* ---------- activar, cambiar y quitar ---------- */
+  async function enable(pin) {
+    const raw = rnd(32); const salt = b64(rnd(16));
+    const c = { v: 1, salt, iter: ITER, pin: await seal(await pinKey(pin, salt), raw), bio: null, auto: 5 };
+    localStorage.setItem(CFG, JSON.stringify(c));
+    rawDek = raw; await unlockWith(raw);
+  }
+  async function changePin(pin) {
+    const c = cfg(); const salt = b64(rnd(16)); c.salt = salt; c.iter = ITER; c.pin = await seal(await pinKey(pin, salt), rawDek); localStorage.setItem(CFG, JSON.stringify(c));
+  }
+  async function disable() {
+    await flush();
+    for (const [k, v] of mem) localStorage.setItem(k, v);
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(ENC)) localStorage.removeItem(k); }
+    localStorage.removeItem(CFG); localStorage.removeItem(FAILS); dek = null; mem.clear(); rawDek = null;
+  }
+  function setAuto(min) { const c = cfg(); if (c) { c.auto = +min; localStorage.setItem(CFG, JSON.stringify(c)); } }
+
+  /* ---------- huella / cara (WebAuthn con la extensión PRF) ---------- */
+  const bioSupported = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  async function enrollBio() {
+    if (!bioSupported()) throw new Error('Este navegador no permite usar la huella aquí');
+    const prfSalt = rnd(32);
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: 'Centralita', id: location.hostname }, user: { id: rnd(16), name: 'centralita', displayName: 'Centralita' }, challenge: rnd(32),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      timeout: 60000, extensions: { prf: { eval: { first: prfSalt } } } } });
+    const ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+    if (!ext.prf || ext.prf.enabled === false) throw new Error('Tu dispositivo no permite desbloquear con huella en la app (le falta la función PRF). Sigue usando el PIN.');
+    let out = ext.prf.results && ext.prf.results.first;
+    const id = b64(cred.rawId);
+    if (!out) out = await bioSecret(id, b64(prfSalt));
+    const c = cfg(); c.bio = { id, salt: b64(prfSalt), dek: await seal(await aesKey(new Uint8Array(out).slice(0, 32)), rawDek) }; localStorage.setItem(CFG, JSON.stringify(c));
+  }
+  async function bioSecret(id, salt) {
+    const a = await navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000, extensions: { prf: { eval: { first: unb64(salt) } } } } });
+    const r = a.getClientExtensionResults().prf; if (!r || !r.results || !r.results.first) throw new Error('La huella no devolvió la clave');
+    return r.results.first;
+  }
+  function removeBio() { const c = cfg(); c.bio = null; localStorage.setItem(CFG, JSON.stringify(c)); }
+
+  /* ---------- pantalla de bloqueo ---------- */
+  const fails = () => { try { return JSON.parse(localStorage.getItem(FAILS) || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
+  function lockScreen(onOk) {
+    const c = cfg();
+    const el = document.createElement('div'); el.id = 'lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Centralita bloqueada');
+    el.innerHTML = `<div class="lockbox"><div class="logo">C</div><h1>Centralita</h1><p class="lmsg" id="lmsg">Introduce tu PIN para abrir tus datos</p>
+      <form id="lform" autocomplete="off"><input id="lpin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" placeholder="PIN" autofocus><button class="btn pri" type="submit">Abrir</button></form>
+      ${c.bio ? '<button class="btn" id="lbio" type="button">Usar huella o cara</button>' : ''}
+      <button class="link lforgot" id="lforgot" type="button">He olvidado el PIN</button></div>`;
+    document.body.appendChild(el);
+    const msg = (t, bad) => { const m = el.querySelector('#lmsg'); m.textContent = t; m.classList.toggle('bad', !!bad); if (bad) { el.querySelector('.lockbox').classList.remove('shake'); void el.offsetWidth; el.querySelector('.lockbox').classList.add('shake'); } };
+    const done = async raw => { rawDek = raw; await unlockWith(raw); localStorage.removeItem(FAILS); el.remove(); onOk(); };
+    el.querySelector('#lform').addEventListener('submit', async e => {
+      e.preventDefault(); const f = fails(); if (Date.now() < f.until) { msg(`Demasiados intentos. Espera ${Math.ceil((f.until - Date.now()) / 1000)} s.`, true); return; }
+      const pin = el.querySelector('#lpin').value; if (!pin) return;
+      msg('Comprobando…');
+      try { const raw = await open(await pinKey(pin, c.salt, c.iter), c.pin); await done(raw); }
+      catch (err) { f.n++; if (f.n >= 5) f.until = Date.now() + 30000 * Math.pow(2, f.n - 5); localStorage.setItem(FAILS, JSON.stringify(f)); el.querySelector('#lpin').value = ''; msg(f.n >= 5 ? `PIN incorrecto. Espera ${Math.round(30 * Math.pow(2, f.n - 5))} s antes de volver a probar.` : 'PIN incorrecto', true); }
+    });
+    const tryBio = async () => { try { msg('Esperando a tu huella o cara…'); const out = await bioSecret(c.bio.id, c.bio.salt); await done(await open(await aesKey(new Uint8Array(out).slice(0, 32)), c.bio.dek)); } catch (err) { msg('No se pudo con la huella. Usa el PIN.', true); } };
+    if (c.bio) { el.querySelector('#lbio').addEventListener('click', tryBio); if (!/iPhone|iPad|Macintosh/.test(navigator.userAgent)) setTimeout(tryBio, 300); }
+    let armed = false;
+    el.querySelector('#lforgot').addEventListener('click', e => {
+      if (!armed) { armed = true; e.target.textContent = 'Pulsa otra vez para borrar los datos de este dispositivo'; msg('Sin el PIN no se pueden leer los datos guardados aquí. Puedes borrarlos y recuperarlos desde tu copia de Google Drive al volver a conectar Google.', true); return; }
+      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k.startsWith(ENC) || isSecret(k))) localStorage.removeItem(k); }
+      localStorage.removeItem(CFG); localStorage.removeItem(FAILS); try { indexedDB.deleteDatabase('centralita-tm'); } catch (err) { /* nada */ } location.reload();
+    });
+    setTimeout(() => { const i = el.querySelector('#lpin'); if (i) i.focus(); }, 50);
+  }
+
+  /* ---------- autobloqueo al volver tras un rato ---------- */
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    const c = cfg(); if (!c || !dek) return;
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > (c.auto || 5) * 60000) { flush().then(() => location.reload()); }
+  });
+  const lockNow = () => flush().then(() => location.reload());
+
+  function boot() { let i = 0; const next = () => { if (i >= SCRIPTS.length) return; const s = document.createElement('script'); s.src = SCRIPTS[i++]; s.async = false; s.onload = next; s.onerror = next; document.body.appendChild(s); }; next(); }
+  g.CStore = store;
+  g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, lockNow, bioSupported, cfg, get unlocked() { return !!dek; } };
+  if (cfg()) lockScreen(boot); else boot();
+})(window);

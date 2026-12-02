@@ -23,7 +23,8 @@
   function decode(jwt) {
     try { return JSON.parse(decodeURIComponent(escape(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; }
   }
-  function store(id, j) { localStorage.setItem(TK(id), JSON.stringify({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 })); }
+  const LS = window.CStore || { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: k => localStorage.removeItem(k) };
+  function store(id, j) { LS.set(TK(id), JSON.stringify({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 })); }
   /** Al volver de Microsoft: canjea el código por un token. null si la URL no es nuestra. */
   async function handleRedirect(clientId) {
     const q = new URLSearchParams(location.search);
@@ -48,7 +49,7 @@
   }
   async function token(clientId, id) {
     let t = null;
-    try { t = JSON.parse(localStorage.getItem(TK(id)) || 'null'); } catch (e) { t = null; }
+    try { t = JSON.parse(LS.get(TK(id)) || 'null'); } catch (e) { t = null; }
     if (!t) throw { code: 'auth' };
     if (t.exp > Date.now() + 60000) return t.access;
     if (!t.refresh) throw { code: 'auth' };
@@ -57,11 +58,11 @@
       r = await fetch(AUTH + '/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: clientId, grant_type: 'refresh_token', refresh_token: t.refresh, scope: SCOPES }) });
       j = await r.json();
     } catch (e) { throw { code: 'offline' }; }
-    if (!r.ok) { localStorage.removeItem(TK(id)); throw { code: 'auth' }; }
+    if (!r.ok) { LS.remove(TK(id)); throw { code: 'auth' }; }
     store(id, j); return j.access_token;
   }
-  const hasToken = id => !!localStorage.getItem(TK(id));
-  const forget = id => localStorage.removeItem(TK(id));
+  const hasToken = id => !!LS.get(TK(id));
+  const forget = id => LS.remove(TK(id));
 
   function client(clientId, acc) {
     async function api(path, opts = {}) {

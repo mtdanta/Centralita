@@ -12,8 +12,9 @@
   const redirectUri = () => location.origin + location.pathname;
   const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+  const LS = window.CStore || { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: k => localStorage.removeItem(k) };
   let tok = null;
-  try { tok = JSON.parse(localStorage.getItem(TK) || 'null'); } catch (e) { tok = null; }
+  try { tok = JSON.parse(LS.get(TK) || 'null'); } catch (e) { tok = null; }
   const valid = () => !!(tok && tok.access && tok.exp > Date.now() + 60000);
 
   /** Lleva a Google para iniciar sesión (o renovar en silencio con silent=true) */
@@ -40,12 +41,12 @@
     if (p.get('state') !== saved.state) return { ok: false, error: 'state', back, silent: saved.silent };
     if (p.get('error')) return { ok: false, error: p.get('error'), back, silent: saved.silent };
     tok = { access: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000, scope: p.get('scope') || '' };
-    localStorage.setItem(TK, JSON.stringify(tok));
+    LS.set(TK, JSON.stringify(tok));
     return { ok: true, back, silent: saved.silent };
   }
   function signOut() {
     if (tok && tok.access) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok.access), { method: 'POST' }).catch(() => {});
-    tok = null; localStorage.removeItem(TK);
+    tok = null; LS.remove(TK);
   }
   const has = s => !!(tok && tok.scope && tok.scope.includes(s));
 
@@ -55,7 +56,7 @@
     const headers = Object.assign({ Authorization: 'Bearer ' + tok.access }, opts.body && typeof opts.body === 'string' && !opts.raw ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
     let r;
     try { r = await fetch(url, Object.assign({}, opts, { headers })); } catch (e) { throw { code: 'offline' }; }
-    if (r.status === 401) { tok.exp = 0; localStorage.setItem(TK, JSON.stringify(tok)); throw { code: 'auth' }; }
+    if (r.status === 401) { tok.exp = 0; LS.set(TK, JSON.stringify(tok)); throw { code: 'auth' }; }
     if (!r.ok) { let msg = ''; try { msg = (await r.json()).error.message; } catch (e) { msg = r.statusText; } throw { code: r.status, msg }; }
     if (r.status === 204) return null;
     const ct = r.headers.get('content-type') || '';

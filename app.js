@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.1.0';
+const VERSION = '6.2.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -78,6 +78,7 @@ const I = {
 const ic = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
 /* ---------- datos ---------- */
+const LS = window.CStore || { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: k => localStorage.removeItem(k) };
 const KEY = 'centralita.v1';
 const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc'];
 const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días', paseo: 'Pregunta para el paseo' };
@@ -132,7 +133,7 @@ function upgrade(d) {
   return out;
 }
 let db = load();
-function load() { try { const raw = localStorage.getItem(KEY); return raw ? upgrade(JSON.parse(raw)) : fresh(); } catch (e) { return fresh(); } }
+function load() { try { const raw = LS.get(KEY); return raw ? upgrade(JSON.parse(raw)) : fresh(); } catch (e) { return fresh(); } }
 const gs = () => db.settings.google;
 const ms = () => db.settings.ms;
 const pj = () => db.settings.pareja;
@@ -152,7 +153,7 @@ function stamp() {
   if (snap.get('settings') !== ss) { db.settings.u = now; snap.set('settings', ss); changed = true; }
   return changed;
 }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
+function persist() { try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
 function commit() { save(); render(); }
@@ -166,12 +167,12 @@ const GKEY = 'centralita.gcache';
 const GC = { events: new Map(), ranges: {}, mail: [], mailAt: 0, lastSync: 0, status: '', err: '', msErr: {} };
 const evKey = e => (e.src || 'g') + '|' + e.cal + '|' + e.gid;
 try {
-  const c = JSON.parse(localStorage.getItem(GKEY) || '{}');
+  const c = JSON.parse(LS.get(GKEY) || '{}');
   (c.events || []).forEach(e => { e.src = e.src || 'g'; GC.events.set(evKey(e), e); });
   GC.mail = (c.mail || []).map(m => Object.assign({ src: 'g' }, m)); GC.mailAt = c.mailAt || 0; GC.lastSync = c.lastSync || 0;
 } catch (e) { /* vacía */ }
 let gcT = null;
-function saveGC() { clearTimeout(gcT); gcT = setTimeout(() => { try { localStorage.setItem(GKEY, JSON.stringify({ events: [...GC.events.values()], mail: GC.mail, mailAt: GC.mailAt, lastSync: GC.lastSync })); } catch (e) { /* lleno */ } }, 300); }
+function saveGC() { clearTimeout(gcT); gcT = setTimeout(() => { try { LS.set(GKEY, JSON.stringify({ events: [...GC.events.values()], mail: GC.mail, mailAt: GC.mailAt, lastSync: GC.lastSync })); } catch (e) { /* lleno */ } }, 300); }
 const gConnected = () => !!(gs().clientId && gs().email);
 const gOnline = () => gConnected() && G.valid();
 const msAcc = id => ms().accounts.find(a => a.id === id);
@@ -447,7 +448,7 @@ function linkTile(l, i, edit) {
   const h = host(l.url);
   return `<div class="wtile">
     <a class="wlink" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">
-      <span class="wico"><b>${esc((l.name || '?').charAt(0).toUpperCase())}</b>${h ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&amp;sz=64" alt="" loading="lazy" onload="this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">` : ''}</span>
+      <span class="wico"><b>${esc((l.name || '?').charAt(0).toUpperCase())}</b>${h ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&amp;sz=64" alt="" loading="lazy" class="wfav">` : ''}</span>
       <span class="wname">${esc(l.name)}</span><span class="wdom">${esc(h)}</span></a>
     ${edit ? `<div class="wtools"><button class="mini" data-a="linkUp" data-i="${i}" aria-label="Mover antes">${ic('izq', 16)}</button><button class="mini" data-a="editLink" data-id="${esc(l.id)}" aria-label="Editar ${esc(l.name)}">${ic('lapiz', 16)}</button><button class="mini" data-a="linkDown" data-i="${i}" aria-label="Mover después">${ic('der', 16)}</button></div>` : ''}</div>`;
 }
@@ -2015,13 +2016,13 @@ try { if (navigator.storage && navigator.storage.persist) navigator.storage.pers
 /* =====================================================================
    ETAPA 6 · Carrera, estudio con ciencia, personas y magia
    ===================================================================== */
-const PLUS6_FORMS = new Set(['cvEntry', 'cvSec', 'cvHead', 'ghConnect', 'person', 'pAsk', 'conf', 'group', 'qAdd', 'q', 'qAns', 'iqAdd', 'arxivCfg', 'recall', 'woop', 'fresh', 'pushCfg', 'inboxCfg']);
+const PLUS6_FORMS = new Set(['lockOn', 'lockPin', 'cvEntry', 'cvSec', 'cvHead', 'ghConnect', 'person', 'pAsk', 'conf', 'group', 'qAdd', 'q', 'qAns', 'iqAdd', 'arxivCfg', 'recall', 'woop', 'fresh', 'pushCfg', 'inboxCfg']);
 const dl = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
 const copyText = async t => { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch (e) { toast('No se pudo copiar'); } };
 const texEsc = s => String(s || '').replace(/\\/g, '\\textbackslash{}').replace(/([&%$#_{}])/g, '\\$1').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}');
 const texEscM = s => String(s || '').split(/(\$[^$]+\$)/).map((p, i) => i % 2 ? p : texEsc(p)).join('');
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const loadScript = src => new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
+const loadScript = (src, integrity) => new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; } s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const stars = n => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0));
 const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
@@ -2130,8 +2131,8 @@ function cvAddEntry(secId, entry, sTitle) {
 
 /* ---- publicar en tu web (GitHub) ---- */
 const GHK = 'centralita.gh';
-const ghCfg = () => { try { return JSON.parse(localStorage.getItem(GHK) || '{}'); } catch (e) { return {}; } };
-const ghSet = o => localStorage.setItem(GHK, JSON.stringify(Object.assign(ghCfg(), o)));
+const ghCfg = () => { try { return JSON.parse(LS.get(GHK) || '{}'); } catch (e) { return {}; } };
+const ghSet = o => LS.set(GHK, JSON.stringify(Object.assign(ghCfg(), o)));
 const b64utf8 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); };
 const utf8b64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
 async function gh(path, opt = {}, token) {
@@ -2568,16 +2569,20 @@ function interleave(s, n) {
   }
   return out;
 }
+function sheetMath(t) {
+  return esc(t).replace(/\$([^$]+)\$/g, (m, x) => { try { return window.katex ? katex.renderToString(x.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"), { throwOnError: false }) : m; } catch (e) { return m; } });
+}
 function sheetHtml(s, items) {
   const k = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de repaso · ${esc(s.name)}</title><link rel="stylesheet" href="${k}katex.min.css"><script defer src="${k}katex.min.js"></script><script defer src="${k}contrib/auto-render.min.js" onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
-<style>body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22px;margin:0}.sub{color:#666;margin:4px 0 24px}ol li{margin:0 0 28px}.foot{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}@media print{button{display:none}}</style></head><body>
-<button onclick="print()" style="float:right">Imprimir / PDF</button><h1>Hoja de repaso</h1><p class="sub">${esc(s.name)} · ${esc(fmt(T(), { day: 'numeric', month: 'long', year: 'numeric' }))}</p>
-<ol>${items.map(i => `<li>${i.ex ? esc(i.ex) : `Un ejercicio de <i>${esc(i.topic)}</i> (elígelo del libro o de clase).`}</li>`).join('')}</ol>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de repaso · ${esc(s.name)}</title><link rel="stylesheet" href="${k}katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<style>body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22px;margin:0}.sub{color:#666;margin:4px 0 24px}ol li{margin:0 0 28px}.foot{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}.tip{font:13px system-ui,sans-serif;color:#555;background:#f3f4f6;border-radius:8px;padding:8px 12px}@media print{.tip{display:none}}</style></head><body>
+<p class="tip">Para guardarla en PDF o imprimirla, usa «Imprimir» en el menú del navegador.</p><h1>Hoja de repaso</h1><p class="sub">${esc(s.name)} · ${esc(fmt(T(), { day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+<ol>${items.map(i => `<li>${i.ex ? sheetMath(i.ex) : `Un ejercicio de <i>${esc(i.topic)}</i> (elígelo del libro o de clase).`}</li>`).join('')}</ol>
 <p class="foot">Los ejercicios están mezclados a propósito: decidir qué técnica usar es parte del aprendizaje. Temas: ${esc([...new Set(items.map(i => i.topic))].join(', '))}.</p></body></html>`;
 }
-function genSheet(id) {
+async function genSheet(id) {
   const s = byId('students', id); if (!s) return;
+  if (!window.katex) { const tmp = document.createElement('div'); tmp.innerHTML = '<span class="md-math">$x$</span>'; await MD.typeset(tmp); }
   if (!(s.topics || []).length) { toast('Añade primero temas al alumno'); return; }
   const items = interleave(s, Math.max(6, Math.min(12, (s.topics || []).length * 3)));
   const w = window.open(URL.createObjectURL(new Blob([sheetHtml(s, items)], { type: 'text/html' })), '_blank');
@@ -2738,10 +2743,10 @@ async function pullInbox() {
 /* ---------- Máquina del tiempo ---------- */
 const TMDB = 'centralita-tm';
 function tmOpen() { return new Promise((res, rej) => { const r = indexedDB.open(TMDB, 1); r.onupgradeneeded = () => r.result.createObjectStore('snaps', { keyPath: 'd' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function tmTx(mode, fn) { const d = await tmOpen(); return new Promise((res, rej) => { const tx = d.transaction('snaps', mode); const out = fn(tx.objectStore('snaps')); tx.oncomplete = () => res(out && out.result !== undefined ? out.result : undefined); tx.onerror = () => rej(tx.error); }); }
+async function tmTx(mode, fn) { const d = await tmOpen(); return new Promise((res, rej) => { const tx = d.transaction('snaps', mode); const out = fn(tx.objectStore('snaps')); tx.oncomplete = () => { d.close(); res(out && out.result !== undefined ? out.result : undefined); }; tx.onerror = () => { d.close(); rej(tx.error); }; }); }
 const tmAll = () => tmTx('readonly', s => s.getAll());
-async function tmPack(obj) { const s = JSON.stringify(obj); if (window.CompressionStream) return { z: true, b: await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob() }; return { z: false, s }; }
-async function tmUnpack(r) { return JSON.parse(r.z ? await new Response(r.b.stream().pipeThrough(new DecompressionStream('gzip'))).text() : r.s); }
+async function tmPack(obj) { const s = JSON.stringify(obj); if (window.CStore && CStore.enabled) return { z: false, x: await CStore.sealText(s) }; if (window.CompressionStream) return { z: true, b: await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob() }; return { z: false, s }; }
+async function tmUnpack(r) { if (r.x) return JSON.parse(await CStore.openText(r.x)); return JSON.parse(r.z ? await new Response(r.b.stream().pipeThrough(new DecompressionStream('gzip'))).text() : r.s); }
 async function tmDaily() {
   if (!window.indexedDB) return;
   try {
@@ -2779,7 +2784,7 @@ async function photoRead(file) {
   openSheet('<h2>Leyendo la foto…</h2><p class="small muted">La primera vez se descarga el lector de texto (unos MB); después funciona más rápido.</p><div class="spinner" aria-hidden="true"></div>');
   let codes = [], text = '';
   try { if ('BarcodeDetector' in window) { const bd = new window.BarcodeDetector({ formats: ['qr_code'] }); codes = (await bd.detect(await createImageBitmap(file))).map(c => c.rawValue); } } catch (e) { /* sin QR */ }
-  try { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'); const r = await window.Tesseract.recognize(file, 'spa'); text = (r.data.text || '').trim(); }
+  try { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F'); const r = await window.Tesseract.recognize(file, 'spa'); text = (r.data.text || '').trim(); }
   catch (e) { if (!codes.length) { openSheet(`<h2>No he podido leer la foto</h2><p class="small muted">${esc(e.message || 'Sin conexión')}. Necesita conexión la primera vez.</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); return; } }
   ui.photo = { text, codes }; photoSheet();
 }
@@ -2857,8 +2862,21 @@ function pushCard() {
 }
 
 /* ---------- tarjetas de Ajustes ---------- */
+function lockCard() {
+  if (!window.CLock) return '';
+  const c = CLock.cfg();
+  if (!c) return `<section class="card"><h2>Bloqueo de la app</h2><p class="small muted" style="margin:0">Pide un PIN (y, si quieres, tu huella o tu cara) para abrir la Centralita. Tus datos se guardan cifrados en este dispositivo: sin desbloquear son ilegibles.</p>
+    <form data-f="lockOn" autocomplete="off"><div class="row"><label class="f">PIN nuevo <span class="small muted">(mínimo 6 cifras o letras)</span><input name="p1" type="password" inputmode="numeric" minlength="6" required autocomplete="new-password"></label><label class="f">Repítelo<input name="p2" type="password" inputmode="numeric" minlength="6" required autocomplete="new-password"></label></div>
+    <p class="small" style="margin:0"><b>Importante:</b> si olvidas el PIN, los datos de este dispositivo no se pueden recuperar. Tu copia de Google Drive no se ve afectada.</p>
+    <div class="foot"><span class="grow"></span><button class="btn pri" type="submit">Activar el bloqueo</button></div></form></section>`;
+  return `<section class="card"><h2>Bloqueo de la app</h2><p class="small" style="margin:0;color:var(--ok)">Activado: tus datos están cifrados en este dispositivo.</p>
+    <div class="srow"><span class="grow">Huella o cara</span>${c.bio ? '<span class="small" style="color:var(--ok)">Activada</span><button class="btn sm ghost" data-a="lockBioOff">Quitar</button>' : CLock.bioSupported() ? '<button class="btn sm" data-a="lockBio">Activar</button>' : '<span class="small muted">No disponible en este navegador</span>'}</div>
+    <label class="f">Bloquear al volver tras<select data-ch="lockAuto">${[[1, '1 minuto'], [5, '5 minutos'], [15, '15 minutos'], [60, '1 hora'], [480, '8 horas']].map(([v, n]) => opt(v, c.auto || 5, n)).join('')}</select></label>
+    <form data-f="lockPin" autocomplete="off"><div class="row"><label class="f">Cambiar PIN<input name="p1" type="password" inputmode="numeric" minlength="6" placeholder="PIN nuevo" autocomplete="new-password"></label><label class="f">Repítelo<input name="p2" type="password" inputmode="numeric" minlength="6" autocomplete="new-password"></label></div>
+    <div class="foot"><button type="button" class="btn ghost" data-a="lockOff">${ui.lockOffArm ? 'Pulsa otra vez para quitar el bloqueo' : 'Quitar el bloqueo'}</button><span class="grow"></span><button type="button" class="btn" data-a="lockNow">Bloquear ahora</button><button class="btn pri" type="submit">Cambiar PIN</button></div></form></section>`;
+}
 function stage6Settings() {
-  return `<section class="card"><h2>Estudio y ayudas</h2>
+  return `${lockCard()}<section class="card"><h2>Estudio y ayudas</h2>
     <label class="check"><input type="checkbox" data-ch="set6" data-k="recall" ${db.settings.recall !== false ? 'checked' : ''}>Antes de retomar una tarea, intentar recordar dónde ibas</label>
     <label class="check"><input type="checkbox" data-ch="set6" data-k="clip" ${db.settings.clip !== false ? 'checked' : ''}>Ofrecer lo que acabas de copiar (portapapeles)</label>
     <label class="f">Tu cumpleaños <span class="small muted">(para el «nuevo comienzo»)</span><input type="date" data-ch="set6" data-k="birthday" value="${esc(db.settings.birthday || '')}"></label>
@@ -2868,6 +2886,10 @@ function stage6Settings() {
       <label class="check"><input type="checkbox" data-ch="set6g" data-k="inbox" ${gs().inbox !== false ? 'checked' : ''}>Recoger estos correos al sincronizar (se archivan después)</label></section>` : ''}
     ${pushCard()}`;
 }
+
+/* iconos de los accesos web: sin atributos en línea (los prohíbe la política de seguridad) */
+document.addEventListener('load', e => { const t = e.target; if (t && t.classList && t.classList.contains('wfav') && t.previousElementSibling) t.previousElementSibling.style.visibility = 'hidden'; }, true);
+document.addEventListener('error', e => { const t = e.target; if (t && t.classList && t.classList.contains('wfav')) t.remove(); }, true);
 
 /* ---------- eventos de la etapa 6 ---------- */
 document.addEventListener('click', e => {
@@ -2885,7 +2907,7 @@ document.addEventListener('click', e => {
     cvSecEdit: () => editCvSection(id), cvSecNew: () => editCvSection(null),
     cvSecUp: () => { const ss = cvData().sections; const i = ss.findIndex(x => x.id === id); if (i > 0) { [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]]; cvSave(); commit(); } },
     cvSecDel: () => { const c = sheetCtx; cvData().sections = cvData().sections.filter(x => x.id !== c.id); cvSave(); closeSheet(); commit(); },
-    ghConnect: () => ghConnectSheet(), ghPublish: () => ghPublish(), ghForget: () => { localStorage.removeItem(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
+    ghConnect: () => ghConnectSheet(), ghPublish: () => ghPublish(), ghForget: () => { LS.remove(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
     aneca: () => { const t = anecaText(); openSheet(`<h2>Resumen por apartados</h2><p class="small muted" style="margin:0">Orientativo, con los apartados de la ANECA. Para solicitudes oficiales hará falta el CVN de la FECYT, pero tendrás todo a mano.</p><textarea readonly rows="14" id="anecat">${esc(t || 'Sin méritos todavía.')}</textarea><div class="foot"><button class="btn" data-a="anecaDl">Descargar .txt</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="anecaCopy">Copiar</button></div>`); },
     anecaCopy: () => copyText(anecaText()), anecaDl: () => dl('meritos-aneca.txt', anecaText()),
     callFollow: () => { const c = CALLS.find(x => x[0] === b.dataset.k); if (c) editApp(null, { uni: c[2], program: c[1], kind: 'beca', yearly: true, call: c[0], notes: c[3], docs: [] }); },
@@ -2937,6 +2959,10 @@ document.addEventListener('click', e => {
     photoFirst: () => { const t = ($('#phtxt') || {}).value || ''; const l = t.split('\n').map(s => s.trim()).find(Boolean); closeSheet(); if (l) addFromText(l); },
     photoNote: () => { const t = ($('#phtxt') || {}).value || ''; if (t.trim()) db.notes.push({ id: uid(), text: t.trim(), created: Date.now(), project: null }); closeSheet(); commit(); toast('Guardado en la bandeja'); },
     pushOn: () => pushOn(), pushOff: () => pushOff(), pushTest: () => pushTest(),
+    lockBio: async () => { try { await CLock.enrollBio(); render(); toast('Huella activada: la próxima vez podrás abrir con ella'); } catch (e) { toast(e.name === 'NotAllowedError' ? 'Cancelado' : e.message); } },
+    lockBioOff: () => { CLock.removeBio(); render(); toast('Huella quitada: se abrirá con el PIN'); },
+    lockNow: () => { CLock.lockNow(); },
+    lockOff: async () => { if (!ui.lockOffArm) { ui.lockOffArm = true; render(); return; } ui.lockOffArm = false; await CLock.disable(); render(); toast('Bloqueo quitado: los datos ya no están cifrados en el dispositivo'); },
     vapidGen: async () => { const k = await CentralitaPush.genVapid(); const tok = [...crypto.getRandomValues(new Uint8Array(18))].map(x => x.toString(16).padStart(2, '0')).join(''); openSheet(`<h2>Claves para tu Worker</h2><p class="small muted" style="margin:0">Cópialas en la configuración del Worker (Settings → Variables and Secrets) tal y como explica la guía. Guarda la privada solo allí: no la compartas.</p>
       <label class="f">VAPID_PUBLIC<textarea readonly rows="2">${esc(k.publicKey)}</textarea></label><label class="f">VAPID_PRIVATE<textarea readonly rows="4">${esc(k.privateJwk)}</textarea></label><label class="f">TOKEN <span class="small muted">(ponlo también aquí, en «Clave»)</span><textarea readonly rows="1">${tok}</textarea></label>
       <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); }
@@ -3008,6 +3034,12 @@ document.addEventListener('submit', e => {
     if (drop.size) { db.tasks = db.tasks.filter(t => { if (drop.has(t.id)) { db.tomb[t.id] = now; return false; } return true; }); }
     closeSheet(); commit(); toast(drop.size ? `Meta guardada · ${drop.size} cosas soltadas` : 'Meta guardada');
   }
+  else if (k === 'lockOn' || k === 'lockPin') {
+    const p1 = String(fd.get('p1') || ''), p2 = String(fd.get('p2') || '');
+    if (p1.length < 6) { toast('El PIN debe tener al menos 6 caracteres'); return; }
+    if (p1 !== p2) { toast('Los dos PIN no coinciden'); return; }
+    (async () => { try { if (k === 'lockOn') { await CLock.enable(p1); try { indexedDB.deleteDatabase('centralita-tm'); } catch (e) { /* las copias antiguas no estaban cifradas */ } setTimeout(tmDaily, 500); toast('Bloqueo activado. Tus datos ya están cifrados'); } else { await CLock.changePin(p1); toast('PIN cambiado'); } f.reset(); render(); } catch (e) { toast('No se pudo: ' + e.message); } })();
+  }
   else if (k === 'pushCfg') { db.settings.push = { url: g('url'), token: g('token') }; commit(); toast('Guardado'); }
 });
 document.addEventListener('change', e => {
@@ -3015,6 +3047,7 @@ document.addEventListener('change', e => {
   if (ch === 'pAskChk') { const p = byId('people', t.dataset.id); if (p && p.ask[+t.dataset.i]) { p.ask[+t.dataset.i].d = t.checked; save(); openPerson(p.id); } }
   else if (ch === 'axOnly') { ui.axOnly = t.checked; render(); }
   else if (ch === 'set6') { db.settings[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; commit(); }
+  else if (ch === 'lockAuto') { CLock.setAuto(t.value); toast('Guardado'); }
   else if (ch === 'set6g') { gs()[t.dataset.k] = t.checked; commit(); }
 });
 

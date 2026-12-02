@@ -55,8 +55,8 @@
     if (katexP) return katexP;
     katexP = new Promise((res, rej) => {
       const base = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/';
-      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'katex.min.css'; document.head.appendChild(css);
-      const s = document.createElement('script'); s.src = base + 'katex.min.js'; s.onload = () => res(window.katex); s.onerror = rej; document.head.appendChild(s);
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'katex.min.css'; css.integrity = 'sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+'; css.crossOrigin = 'anonymous'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = base + 'katex.min.js'; s.integrity = 'sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg'; s.crossOrigin = 'anonymous'; s.onload = () => res(window.katex); s.onerror = rej; document.head.appendChild(s);
     }).catch(() => { katexP = null; return null; });
     return katexP;
   }
