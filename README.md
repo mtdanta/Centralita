@@ -141,6 +141,10 @@ Un comité de «competidores» (Todoist, Linear, Google Calendar/Outlook y un eq
 - **Seguridad:** los enlaces externos (`?c=`, `?vincular=`) ya no escriben nada sin tu confirmación; arreglada una inyección de HTML en enlaces Markdown; la captura por correo solo acepta tus propias cuentas; el portapapeles ya no se guarda en claro; el CV siempre compila (emoji, Unicode, fórmulas peligrosas bloqueadas).
 - **Detalles:** recurrentes (Todoist), mañana/tarde con un toque, atajo Q, fechas imposibles avisadas («31 de febrero»), «de 9 a 1» = 9:00–13:00, el 29 de febrero, archivar correo con deshacer, Esc ya no tira lo escrito, importar una copia pregunta si fusionar o reemplazar.
 
+## Etapa 6.7 · Copia de Drive cifrada (v6.7)
+
+Opcional, en **Ajustes → Google → Cifrarla**. La copia que se guarda en Google Drive pasa a ir cifrada (AES-256-GCM) con una clave aleatoria que solo existe en tus dispositivos: ni Google ni nadie que entre en tu Drive puede leerla. La clave viaja a los otros dispositivos dentro del QR de «Vincular otro dispositivo» (en la parte del enlace que nunca sale del navegador), o se escribe a mano (clave de recuperación de 32 caracteres). Un dispositivo sin clave nunca sube nada en claro encima. Se puede desactivar en cualquier momento.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

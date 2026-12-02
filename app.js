@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.6.0';
+const VERSION = '6.7.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -34,6 +34,7 @@ const safeUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u || '').
 const host = u => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
 const I = {
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   tareas: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
@@ -345,6 +346,22 @@ function capture(ph) {
 }
 
 /* ---------- render ---------- */
+function encRow() {
+  if (GC.needKey || (db.settings.driveEnc && !syncKey())) return `<div class="srow" style="align-items:flex-start">${ic('lock', 18)}<span class="grow small"><b>Tu copia en Drive está cifrada</b> y este dispositivo aún no tiene la clave. Abre «Vincular otro dispositivo» en uno que ya funcione y escanea el código, o escribe la clave de recuperación.</span><button class="btn sm pri" data-a="encEnter">Escribir la clave</button></div>`;
+  if (db.settings.driveEnc) return `<div class="srow">${ic('lock', 18)}<span class="grow small"><b>Copia en Drive cifrada.</b> Solo tus dispositivos pueden leerla; Google no.</span><button class="btn sm" data-a="encShow">Ver clave</button><button class="btn sm ghost" data-a="encOff">Desactivar</button></div>`;
+  return `<div class="srow">${ic('lock', 18)}<span class="grow small">La copia en Drive se guarda sin cifrar (solo la ve tu cuenta de Google).</span><button class="btn sm" data-a="encOn">Cifrarla</button></div>`;
+}
+function keySheet(k, intro, foot) {
+  openSheet(`<h2>Clave de recuperación</h2>${intro}
+    <div class="keybox" aria-label="Clave">${esc(keyFmt(k))}</div>
+    <p class="small muted" style="margin:0">Guárdala fuera de la app (en papel o en tu gestor de contraseñas). Solo la necesitas si pierdes todos tus dispositivos o si uno no puede escanear el código de vincular. Sin ella, la copia de Drive no se puede abrir.</p>
+    <div class="foot"><button class="btn" data-a="encCopy" data-k="${esc(k)}">Copiar</button><span class="grow"></span>${foot}</div>`);
+}
+async function encEnable() {
+  const k = ui.encNew; if (!k) return;
+  LS.set(SKEY, k); db.settings.driveEnc = true; ui.encNew = ''; closeSheet(); commit();
+  if (gOnline()) await syncAll(true); toast('Copia de Drive cifrada. Para los otros dispositivos, usa «Vincular otro dispositivo».');
+}
 function brokenBanner() {
   return `<div class="banner bad" role="alert"><b>No he podido leer tus datos de este dispositivo${loadBroken === 'cifrado' ? ' (no se han podido descifrar)' : ''}.</b> Para no estropear nada, no se guarda ningún cambio hasta que elijas qué hacer. Tus datos originales siguen guardados.
     <div class="chips" style="margin-top:8px">${gOnline() ? '<button class="btn sm pri" data-a="brokenDrive">Recuperar desde Google Drive</button>' : ''}${loadBroken === 'formato' ? '<button class="btn sm" data-a="brokenSave">Descargar los datos dañados</button>' : ''}<button class="btn sm" data-a="tmOpen">Máquina del tiempo</button><button class="btn sm ghost" data-a="brokenFresh">Empezar de cero aquí</button></div></div>`;
@@ -695,6 +712,7 @@ function googleCard() {
   return `<section class="card"><div class="card-h"><h2>Google</h2><span class="small muted">${esc(g.email)}</span></div>
     <div class="foot"><button class="btn sm" data-a="syncNow">${ic('sync', 16)}Sincronizar ahora</button><button class="btn sm pri" data-a="linkDevice">Vincular otro dispositivo</button><span class="grow"></span><button class="btn sm ghost danger" data-a="gOut">Desconectar</button></div>
     <p class="small muted" style="margin:0">${GC.lastSync ? 'Última sincronización: ' + esc(ago(GC.lastSync)) : 'Aún sin sincronizar'}${GC.err ? ` · <span style="color:var(--danger)">${esc(GC.err)}</span>` : ''}</p>
+    ${encRow()}
     <div class="sec">Calendarios que se muestran</div>
     ${g.cals.map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="g" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span>${c.primary ? '<span class="small muted">principal</span>' : ''}</label>`).join('') || '<p class="empty">Cargando calendarios…</p>'}
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="blocks" ${g.blocks ? 'checked' : ''}><span class="grow">Copiar los bloques de trabajo a Google Calendar <span class="small muted">(salen en Samsung y en el widget)</span></span></label>
@@ -1267,6 +1285,8 @@ function schedulePush() { if (!gOnline()) return; clearTimeout(pushT); pushT = s
 function gErr(e) {
   if (e && e.code === 'auth') return 'La sesión ha caducado';
   if (e && e.code === 'offline') return 'Sin conexión';
+  if (e && e.code === 'needkey') return 'La copia de Drive está cifrada: falta la clave en este dispositivo';
+  if (e && e.code === 'badkey') return 'La clave de cifrado no coincide con la de la copia de Drive';
   const m = String((e && e.msg) || '');
   if (/insufficient authentication scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(m)) return 'Falta un permiso: vuelve a conectar la cuenta y marca todas las casillas';
   if (/time range is empty|end time.*before/i.test(m)) return 'La hora de fin es anterior a la de inicio';
@@ -1291,7 +1311,9 @@ function merge(a, b) {
     const pa = setPaths(a.settings), pb = setPaths(b.settings); const outU = Object.assign({}, ua);
     for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) {
       const ta = ua[k] != null ? ua[k] : (k in pa ? ga : 0), tb = ub[k] != null ? ub[k] : (k in pb ? gb : 0);
-      if (k in pb && tb > ta) { setPut(out.settings, k, JSON.parse(pb[k])); outU[k] = tb; } else if (ta) outU[k] = ta;
+      // empate (ajustes de antes de las marcas): mejor un valor rellenado que uno vacío
+      const blank = v => v == null || v === '""' || v === '[]' || v === 'null' || v === '{}';
+      if (k in pb && (tb > ta || (tb === ta && blank(pa[k]) && !blank(pb[k])))) { setPut(out.settings, k, JSON.parse(pb[k])); outU[k] = tb; } else if (ta) outU[k] = ta;
     }
     out.settingsU = outU;
     delete out.isNew;
@@ -1408,6 +1430,49 @@ async function fetchRange(from, to, force) {
 }
 function ensureVisibleRange() { if (!anyOnline()) return; const [a, b] = visibleRange(); fetchRange(a, b); }
 
+/* ---------- cifrado de la copia en Drive ----------
+   Una clave aleatoria (160 bits) que solo está en tus dispositivos. Drive guarda {centralitaEnc, kid, iv, ct}:
+   AES-256-GCM sobre el JSON. Sin la clave, ni Google ni nadie con acceso a tu Drive puede leerlo. */
+const SKEY = 'centralita.synckey';
+const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const keyNorm = k => String(k || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+const keyFmt = k => keyNorm(k).match(/.{1,4}/g).join('-');
+const keyOk = k => keyNorm(k).length === 32 && [...keyNorm(k)].every(c => B32.includes(c));
+const syncKey = () => { const k = LS.get(SKEY); return k && keyOk(k) ? keyNorm(k) : ''; };
+function newSyncKey() { const b = crypto.getRandomValues(new Uint8Array(20)); let bits = '', out = ''; for (const x of b) bits += x.toString(2).padStart(8, '0'); for (let i = 0; i < 160; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)]; return out; }
+async function sha(t) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))); }
+async function aesKey(k) { return crypto.subtle.importKey('raw', await sha('centralita-drive-v1|' + keyNorm(k)), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function keyId(k) { return [...(await sha('kid|' + keyNorm(k))).slice(0, 4)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function encryptDb(obj, k) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(k), new TextEncoder().encode(JSON.stringify(obj))));
+  return { centralitaEnc: 1, kid: await keyId(k), iv: b64(iv), ct: b64(ct) };
+}
+async function decryptDb(r, k) {
+  if (r.kid !== await keyId(k)) throw { code: 'badkey' };
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(r.iv) }, await aesKey(k), unb64(r.ct)))); }
+  catch (e) { throw { code: 'badkey' }; }
+}
+// lectura y escritura de Drive pasando siempre por aquí
+async function driveRead(id) {
+  const r = await G.drive.read(id);
+  if (r && r.centralitaEnc) {
+    const k = syncKey(); if (!k) { GC.needKey = true; throw { code: 'needkey' }; }
+    const d = await decryptDb(r, k); GC.needKey = false; return d;
+  }
+  GC.needKey = false;
+  // otro dispositivo desactivó el cifrado a propósito: este también olvida la clave
+  if (r && r.settings && r.settings.driveEnc === false && r.settingsU && r.settingsU.driveEnc && syncKey()) LS.remove(SKEY);
+  return r;
+}
+async function drivePack() {
+  if (!db.settings.driveEnc) return db;
+  const k = syncKey(); if (!k) { GC.needKey = true; throw { code: 'needkey' }; } // nunca se sube en claro algo que debía ir cifrado
+  return encryptDb(db, k);
+}
+
 async function syncAll(manual, light) {
   if (loadBroken) return;
   if (syncing) { syncQueued = true; return; }
@@ -1421,7 +1486,7 @@ async function syncAll(manual, light) {
   try {
     if (gOk) {
       const f = await G.drive.find();
-      if (f) { const remote = await G.drive.read(f.id); if (remote && remote.settings) { db = merge(db, remote); rebuildSnap(); persist(); applySettings(); } }
+      if (f) { const remote = await driveRead(f.id); if (remote && remote.settings) { db = merge(db, remote); rebuildSnap(); persist(); applySettings(); } }
       if (!light) await refreshCalendars();
       await pushBlocks();
       await mirrorTasks();
@@ -1429,9 +1494,10 @@ async function syncAll(manual, light) {
       if (f) {
         // otro dispositivo pudo escribir mientras tanto: si la copia cambió, se vuelve a mezclar antes de escribir
         const f2 = await G.drive.find();
-        if (f2 && f2.modifiedTime !== f.modifiedTime) { const r2 = await G.drive.read(f2.id); if (r2 && r2.settings) { db = merge(db, r2); rebuildSnap(); save(true); persist(); applySettings(); } }
-        await G.drive.write((f2 || f).id, db);
-      } else await G.drive.create(db);
+        if (f2 && f2.modifiedTime !== f.modifiedTime) { const r2 = await driveRead(f2.id); if (r2 && r2.settings) { db = merge(db, r2); rebuildSnap(); save(true); persist(); applySettings(); } }
+        await G.drive.write((f2 || f).id, await drivePack());
+      } else await G.drive.create(await drivePack());
+      if (!db.settings.driveEnc && syncKey()) LS.remove(SKEY); // cifrado desactivado y ya subido en claro: fuera la clave
     }
     for (const a of accs) { try { if (!light) await refreshMsCalendars(a); delete GC.msErr[a.id]; } catch (e) { GC.msErr[a.id] = gErr(e); } }
     for (const a of gxLive()) { try { if (!light) await refreshGxCalendars(a); } catch (e) { /* sin conexión */ } }
@@ -1921,7 +1987,8 @@ const estReal = t => Math.round((t.est || 60) * (t.est ? calib(t.project || unde
 function linkUrl() {
   const p = { g: gs().clientId, e: gs().email, m: ms().clientId || '' };
   const b = btoa(unescape(encodeURIComponent(JSON.stringify(p)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return location.origin + location.pathname + '?vincular=' + b;
+  const k = db.settings.driveEnc && syncKey();
+  return location.origin + location.pathname + '?vincular=' + b + (k ? '#k=' + k : '');
 }
 async function linkSheet() {
   const url = linkUrl(); let svg = '';
@@ -1931,13 +1998,16 @@ async function linkSheet() {
     ${svg ? `<div class="qrbox">${svg}</div>` : ''}
     <p class="small muted" style="margin:0">¿Es un ordenador? Mándate el enlace (por correo o WhatsApp) y ábrelo allí.</p>
     <div class="foot">${navigator.share ? '<button class="btn" data-a="linkShare">Compartir enlace</button>' : ''}<button class="btn" data-a="linkCopy">Copiar enlace</button><span class="grow"></span><button class="btn pri" data-a="close">Hecho</button></div>
-    <p class="small muted" style="margin:0">El código no contiene contraseñas ni llaves: solo el identificador público de tu app y tu correo. Quien lo escanee necesitaría además entrar en tu cuenta de Google.</p>`);
+    <p class="small muted" style="margin:0">${db.settings.driveEnc && syncKey() ? '<b>Este código incluye la clave de cifrado</b>: no lo compartas ni le hagas captura. Aun así, quien lo tenga necesitaría además entrar en tu cuenta de Google.' : 'El código no contiene contraseñas ni llaves: solo el identificador público de tu app y tu correo. Quien lo escanee necesitaría además entrar en tu cuenta de Google.'}</p>`);
 }
 function handleLink(q) {
+  const hk = (location.hash.match(/^#k=([0-9A-Za-z]+)/) || [])[1];
+  if (hk && keyOk(hk)) ui.linkKey = keyNorm(hk);
+  if (hk) history.replaceState(null, '', location.pathname + location.search + '#hoy'); // la clave no se queda en la barra ni en el historial
   let p = null; try { p = JSON.parse(decodeURIComponent(escape(atob(q.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { p = null; }
   history.replaceState(null, '', location.pathname + (location.hash || '#hoy'));
   if (!p || !/\.apps\.googleusercontent\.com$/.test(p.g || '')) { toast('El enlace de vinculación no es válido'); return; }
-  if (gOnline() && gs().email && gs().clientId === p.g) { toast('Este dispositivo ya está vinculado'); syncAll(true); return; }
+  if (gOnline() && gs().email && gs().clientId === p.g) { if (ui.linkKey) { LS.set(SKEY, ui.linkKey); ui.linkKey = ''; } toast('Este dispositivo ya está vinculado'); syncAll(true); return; }
   // nada se cambia hasta que confirmas; y si ya había otra configuración, se avisa
   ui.linkP = p;
   const other = gs().clientId && gs().clientId !== p.g;
@@ -3411,11 +3481,18 @@ document.addEventListener('click', e => {
     syncNow: () => syncAll(true),
     mailKind: () => { db.settings.mailKind = b.dataset.k; save(); GC.mail = []; GC.mailAt = 0; render(); refreshMail(true).then(render, er => toast(gErr(er))); },
     brokenDrive: async () => {
-      try { const f = await G.drive.find(); const r = f && await G.drive.read(f.id); if (!r || !r.settings) { toast('No hay copia en Drive'); return; } db = upgrade(r); loadBroken = ''; rebuildSnap(); persist(); applySettings(); render(); toast('Datos recuperados desde Drive'); syncAll(false); } catch (e) { toast(gErr(e)); }
+      try { const f = await G.drive.find(); const r = f && await driveRead(f.id); if (!r || !r.settings) { toast('No hay copia en Drive'); return; } db = upgrade(r); loadBroken = ''; rebuildSnap(); persist(); applySettings(); render(); toast('Datos recuperados desde Drive'); syncAll(false); } catch (e) { toast(gErr(e)); }
     },
     brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
     brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
     importGo: () => importGo(b.dataset.k),
+    encOn: () => { ui.encNew = newSyncKey(); keySheet(ui.encNew, `<p class="small" style="margin:0">Desde ahora la copia que se guarda en Google Drive irá cifrada con esta clave, que <b>solo existe en tus dispositivos</b>. Tus otros dispositivos dejarán de sincronizar hasta que les pases la clave escaneando el código de «Vincular otro dispositivo» (o escribiéndola).</p>`, '<button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="encGo">La he guardado: cifrar</button>'); },
+    encGo: () => encEnable(),
+    encShow: () => keySheet(syncKey(), '', '<button class="btn pri" data-a="close">Hecho</button>'),
+    encCopy: () => copyText(keyFmt(b.dataset.k)),
+    encOff: () => openSheet(`<h2>Desactivar el cifrado</h2><p class="small" style="margin:0">La copia de Drive volverá a guardarse sin cifrar y tus otros dispositivos olvidarán la clave al sincronizar. Tus datos no se tocan.</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button><button class="btn danger" data-a="encOffGo">Desactivar</button></div>`),
+    encOffGo: async () => { db.settings.driveEnc = false; if (!gOnline()) LS.remove(SKEY); closeSheet(); commit(); if (gOnline()) await syncAll(true); },
+    encEnter: () => openSheet(`<h2>Clave de cifrado</h2><form data-f="encKey" class="stack"><label class="f">Escribe la clave de recuperación<input name="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label><p class="small muted" style="margin:0">Está en «Ajustes → Google → Ver clave» de un dispositivo que ya funcione. Más fácil: escanea allí el código de «Vincular otro dispositivo».</p><div class="foot"><span class="grow"></span><button class="btn" type="button" data-a="close">Cancelar</button><button class="btn pri" type="submit">Usar esta clave</button></div></form>`),
     mailSrc: () => { ui.mailSrc = b.dataset.k; render(); },
     mailRefresh: () => { refreshMail(true).then(n => { render(); if (!n) toast('Correo actualizado'); }, er => toast(gErr(er))); },
     mailArchive: () => {
@@ -3443,7 +3520,7 @@ document.addEventListener('click', e => {
     capFlip: () => { ui.capAlt = !ui.capAlt; preview(); const c = $('#cap'); if (c) c.focus(); },
     linkDevice: () => linkSheet(), linkCopy: () => copyText(linkUrl()),
     linkShare: () => navigator.share({ title: 'Centralita', text: 'Abre este enlace para vincular este dispositivo a tu Centralita', url: linkUrl() }).catch(() => null),
-    linkGo: () => { const p = ui.linkP; if (!p) return; gs().clientId = p.g; if (p.m && !ms().clientId) ms().clientId = p.m; save(true); persist(); G.signIn({ clientId: p.g, hint: id && id.includes('@') ? id : undefined }); },
+    linkGo: () => { const p = ui.linkP; if (!p) return; if (ui.linkKey) LS.set(SKEY, ui.linkKey); gs().clientId = p.g; if (p.m && !ms().clientId) ms().clientId = p.m; save(true); persist(); G.signIn({ clientId: p.g, hint: id && id.includes('@') ? id : undefined }); },
     gxAdd: () => { if (!gs().clientId) return; G.signIn({ clientId: gs().clientId, extra: true }); },
     gxConnect: () => G.signIn({ clientId: gs().clientId, extra: true, hint: id }),
     gxRemove: () => { G.signOut(id); gs().extra = gxs().filter(a => a.email !== id); for (const [k2, ev] of GC.events) if (ev.src === 'gx:' + id) GC.events.delete(k2); GC.mail = GC.mail.filter(m => m.src !== 'gx:' + id); if ((db.settings.target || '').startsWith('gx:' + id + '|')) db.settings.target = ''; saveGC(); commit(); toast('Cuenta quitada'); }
@@ -3465,6 +3542,11 @@ document.addEventListener('submit', e => {
   else if (k === 'addNoteProj') { if (v) { db.notes.push({ id: uid(), text: v, created: Date.now(), project: ui.pid }); commit(); refocus('[data-f=addNoteProj] input'); } }
   else if (k === 'projLink') { if (v) { const m = v.match(/^(.*?)\s*(https?:\/\/\S+)$/i) || v.match(/^(.*?)\s*(\S+\.\S+)$/); const p = proj(ui.pid); p.links = (p.links || []).concat([{ name: m ? m[1].trim() : '', url: safeUrl(m ? m[2] : v) }]); commit(); refocus('[data-f=projLink] input'); } }
   else if (k === 'name') { db.settings.name = (f.elements.n.value || '').trim(); commit(); toast('Guardado'); }
+  else if (k === 'encKey') {
+    const v = f.elements.k.value; if (!keyOk(v)) { toast('La clave tiene 32 letras y números; revísala'); return; }
+    const old = LS.get(SKEY); LS.set(SKEY, keyNorm(v)); closeSheet();
+    (async () => { await syncAll(true); if (GC.err && /no coincide/.test(GC.err)) { if (old) LS.set(SKEY, old); else LS.remove(SKEY); toast('Esa clave no abre la copia de Drive'); } render(); })();
+  }
   else if (k === 'clientId') { const c = (f.elements.c.value || '').trim(); if (!/\.apps\.googleusercontent\.com$/.test(c)) { toast('Eso no parece un ID de cliente de Google'); return; } gs().clientId = c; commit(); toast('Guardado. Ahora pulsa «Conectar con Google»'); }
   else if (k === 'msClientId') { const c = (f.elements.c.value || '').trim(); if (!/^[0-9a-f-]{36}$/i.test(c)) { toast('Eso no parece un Id. de aplicación (son 36 caracteres con guiones)'); return; } ms().clientId = c; commit(); toast('Guardado. Ahora pulsa «Añadir cuenta de Microsoft»'); }
   else if (k === 'pareja') { const p = pj(); p.name = f.elements.name.value.trim(); p.email = f.elements.email.value.trim(); p.sharedCal = f.elements.sharedCal.value; commit(); toast('Guardado'); }
