@@ -549,3 +549,12 @@ body.deskmode .main{max-width:none;padding:0}
 .lforgot{font-size:13px;color:var(--mute);background:none;border:0;text-decoration:underline}
 .shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+
+/* ---- Lector de correo ---- */
+.mail-open{display:block;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:0;cursor:pointer;font:inherit}
+.mail-open:hover .mail-s{text-decoration:underline}
+.mailview{display:flex;flex-direction:column;gap:10px}
+.mailview h2{margin:0;font-size:19px;line-height:1.3}
+.mvh{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.mvfiles{display:flex;flex-wrap:wrap;gap:6px}
+.mailframe{width:100%;height:min(62vh,640px);border:1px solid var(--line);border-radius:12px;background:#fff}

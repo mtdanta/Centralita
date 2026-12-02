@@ -15,15 +15,20 @@
   const LS = window.CStore || { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: k => localStorage.removeItem(k) };
   let tok = null;
   try { tok = JSON.parse(LS.get(TK) || 'null'); } catch (e) { tok = null; }
-  const valid = () => !!(tok && tok.access && tok.exp > Date.now() + 60000);
+  /* Cuentas adicionales de Google: cada una con su propio token */
+  const TKX = email => TK + '.x.' + String(email).toLowerCase();
+  const tokFor = acct => { if (!acct) return tok; try { return JSON.parse(LS.get(TKX(acct)) || 'null'); } catch (e) { return null; } };
+  const saveTok = (acct, t) => { if (!acct) { tok = t; LS.set(TK, JSON.stringify(t)); } else LS.set(TKX(acct), JSON.stringify(t)); };
+  const validTok = t => !!(t && t.access && t.exp > Date.now() + 60000);
+  const valid = acct => validTok(tokFor(acct));
 
   /** Lleva a Google para iniciar sesión (o renovar en silencio con silent=true) */
-  function signIn({ clientId, silent, hint }) {
+  function signIn({ clientId, silent, hint, extra }) {
     const state = Math.random().toString(36).slice(2);
-    sessionStorage.setItem(ST, JSON.stringify({ state, back: location.hash || '#hoy', silent: !!silent }));
+    sessionStorage.setItem(ST, JSON.stringify({ state, back: location.hash || '#hoy', silent: !!silent, extra: !!extra, hint: hint || '' }));
     const p = new URLSearchParams({
-      client_id: clientId, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPES,
-      include_granted_scopes: 'true', state, prompt: silent ? 'none' : 'consent'
+      client_id: clientId, redirect_uri: redirectUri(), response_type: 'token', scope: extra ? SCOPES_X : SCOPES,
+      include_granted_scopes: 'true', state, prompt: silent ? 'none' : extra && !hint ? 'select_account consent' : 'consent'
     });
     if (hint) p.set('login_hint', hint);
     location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
@@ -38,32 +43,47 @@
     sessionStorage.removeItem(ST);
     const back = saved.back || '#hoy';
     history.replaceState(null, '', location.pathname + back);
-    if (p.get('state') !== saved.state) return { ok: false, error: 'state', back, silent: saved.silent };
-    if (p.get('error')) return { ok: false, error: p.get('error'), back, silent: saved.silent };
-    tok = { access: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000, scope: p.get('scope') || '' };
-    LS.set(TK, JSON.stringify(tok));
+    if (p.get('state') !== saved.state) return { ok: false, error: 'state', back, silent: saved.silent, extra: saved.extra };
+    if (p.get('error')) return { ok: false, error: p.get('error'), back, silent: saved.silent, extra: saved.extra };
+    const t = { access: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000, scope: p.get('scope') || '' };
+    if (saved.extra) {
+      if (saved.hint) { saveTok(saved.hint, t); return { ok: true, back, silent: saved.silent, extra: saved.hint }; }
+      return { ok: true, back, silent: saved.silent, extra: true, token: t };
+    }
+    saveTok(null, t);
     return { ok: true, back, silent: saved.silent };
   }
-  function signOut() {
-    if (tok && tok.access) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok.access), { method: 'POST' }).catch(() => {});
-    tok = null; LS.remove(TK);
+  function signOut(acct, keepGrant) {
+    const t = tokFor(acct);
+    if (t && t.access && !keepGrant) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t.access), { method: 'POST' }).catch(() => {});
+    if (acct) LS.remove(TKX(acct)); else { tok = null; LS.remove(TK); }
+  }
+  /** Guarda el token de una cuenta adicional recién conectada y devuelve su correo */
+  async function addExtra(t) {
+    const r = await fetch('https://www.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + t.access } });
+    if (!r.ok) throw { code: r.status };
+    const email = (await r.json()).emailAddress; saveTok(email, t); return email;
   }
   const has = s => !!(tok && tok.scope && tok.scope.includes(s));
 
-  async function api(path, opts = {}) {
-    if (!valid()) throw { code: 'auth' };
+  async function apiFor(acct, path, opts = {}) {
+    const tok = tokFor(acct);
+    if (!validTok(tok)) throw { code: 'auth' };
     const url = path.startsWith('http') ? path : 'https://www.googleapis.com/' + path;
     const headers = Object.assign({ Authorization: 'Bearer ' + tok.access }, opts.body && typeof opts.body === 'string' && !opts.raw ? { 'Content-Type': 'application/json' } : {}, opts.headers || {});
     let r;
     try { r = await fetch(url, Object.assign({}, opts, { headers })); } catch (e) { throw { code: 'offline' }; }
-    if (r.status === 401) { tok.exp = 0; LS.set(TK, JSON.stringify(tok)); throw { code: 'auth' }; }
+    if (r.status === 401) { tok.exp = 0; saveTok(acct, tok); throw { code: 'auth' }; }
     if (!r.ok) { let msg = ''; try { msg = (await r.json()).error.message; } catch (e) { msg = r.statusText; } throw { code: r.status, msg }; }
     if (r.status === 204) return null;
     const ct = r.headers.get('content-type') || '';
     return ct.includes('json') ? r.json() : r.text();
   }
   const J = o => JSON.stringify(o);
+  const SCOPES_X = ['https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/gmail.modify'].join(' ');
 
+  function make(acct) {
+  const api = (path, opts) => apiFor(acct, path, opts);
   /* ---- Drive: copia sincronizada en la carpeta oculta de la app ---- */
   const drive = {
     async find() {
@@ -168,7 +188,29 @@
         return { id: m.id, thread: m.threadId, subject: header(m, 'Subject') || '(sin asunto)', from: from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from, fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], date: +m.internalDate, snippet: m.snippet || '', unread: (m.labelIds || []).includes('UNREAD') };
       });
     },
-    modify: (id, add, remove) => api(`gmail/v1/users/me/messages/${id}/modify`, { method: 'POST', body: J({ addLabelIds: add || [], removeLabelIds: remove || [] }) })
+    modify: (id, add, remove) => api(`gmail/v1/users/me/messages/${id}/modify`, { method: 'POST', body: J({ addLabelIds: add || [], removeLabelIds: remove || [] }) }),
+    /** Un correo completo: cabeceras, cuerpo (HTML o texto) y adjuntos */
+    async get(id) {
+      const m = await api(`gmail/v1/users/me/messages/${enc(id)}?format=full`);
+      let html = '', text = ''; const files = [];
+      const dec = (data, charset) => { const b = atob(data.replace(/-/g, '+').replace(/_/g, '/')); const u = Uint8Array.from(b, c => c.charCodeAt(0)); try { return new TextDecoder(charset || 'utf-8').decode(u); } catch (e) { return new TextDecoder().decode(u); } };
+      const walk = p => {
+        if (!p) return; const ct = (header({ payload: p }, 'Content-Type') || p.mimeType || '').toLowerCase(); const cs = (ct.match(/charset="?([\w-]+)/) || [])[1];
+        if (p.filename) files.push({ name: p.filename, size: (p.body && p.body.size) || 0 });
+        else if (p.mimeType === 'text/html' && p.body && p.body.data && !html) html = dec(p.body.data, cs);
+        else if (p.mimeType === 'text/plain' && p.body && p.body.data && !text) text = dec(p.body.data, cs);
+        (p.parts || []).forEach(walk);
+      };
+      walk(m.payload);
+      const from = header(m, 'From');
+      return { id: m.id, thread: m.threadId, subject: header(m, 'Subject') || '(sin asunto)', from: from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from, fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], to: header(m, 'To'), cc: header(m, 'Cc'), date: +m.internalDate, html, text, files, unread: (m.labelIds || []).includes('UNREAD') };
+    },
+    async unreadIds(q) {
+      let ids = [], page = '';
+      do { const r = await api(`gmail/v1/users/me/messages?maxResults=500&q=${enc(q || 'is:unread in:inbox')}${page ? '&pageToken=' + enc(page) : ''}`); ids = ids.concat((r.messages || []).map(m => m.id)); page = r.nextPageToken || ''; } while (page && ids.length < 5000);
+      return ids;
+    },
+    async readMany(ids) { for (let i = 0; i < ids.length; i += 1000) await api('gmail/v1/users/me/messages/batchModify', { method: 'POST', body: J({ ids: ids.slice(i, i + 1000), removeLabelIds: ['UNREAD'] }) }); return ids.length; }
   };
 
   /* ---- Disponibilidad (libre/ocupado) ---- */
@@ -177,5 +219,10 @@
     return r.calendars || {};
   }
 
-  g.CentralitaGoogle = { freeBusy, signIn, signOut, handleRedirect, valid, has, api, drive, cal, tasks, gmail, redirectUri, token: () => tok };
+  return { api, drive, cal, tasks, gmail, freeBusy };
+  }
+  const main = make(null);
+  const clients = {};
+  const client = acct => clients[acct] || (clients[acct] = Object.assign({ email: acct, valid: () => valid(acct) }, make(acct)));
+  g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra };
 })(window);

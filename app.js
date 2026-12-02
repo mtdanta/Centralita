@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.2.1';
+const VERSION = '6.3.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -83,7 +83,7 @@ const KEY = 'centralita.v1';
 const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc'];
 const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días', paseo: 'Pregunta para el paseo' };
 const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja', 'habitos', 'paseo'];
-const freshGoogle = () => ({ clientId: '', email: '', cals: [], blocks: true, tasksMirror: true, mail: true, tasksList: '' });
+const freshGoogle = () => ({ clientId: '', email: '', extra: [], cals: [], blocks: true, tasksMirror: true, mail: true, tasksList: '' });
 const fresh = () => ({
   v: 4, tasks: [], events: [], dates: [], notes: [], tomb: {}, habits: [], focus: [],
   students: [], lessons: [], apps: [], merits: [], people: [], confs: [], groups: [], questions: [], iq: [], cvdoc: [],
@@ -178,11 +178,16 @@ const gOnline = () => gConnected() && G.valid();
 const msAcc = id => ms().accounts.find(a => a.id === id);
 const msLive = () => ms().clientId ? ms().accounts.filter(a => MS.hasToken(a.id)) : [];
 const msApi = id => MS.client(ms().clientId, id);
-const anyOnline = () => gOnline() || msLive().length > 0;
-const srcLabel = src => src === 'g' ? 'Google' : (msAcc(src.slice(3)) || {}).email || 'Outlook';
+const gxs = () => gs().extra || [];
+const gxLive = () => gs().clientId ? gxs().filter(a => G.valid(a.email)) : [];
+const gxSrc = src => src && src.startsWith('gx:') ? src.slice(3) : null;
+const gmailFor = src => src === 'g' ? G.gmail : G.client(gxSrc(src)).gmail;
+const anyOnline = () => gOnline() || msLive().length > 0 || gxLive().length > 0;
+const srcLabel = src => src === 'g' ? 'Google' : gxSrc(src) || (msAcc(src.slice(3)) || {}).email || 'Outlook';
 function allCals() {
   const out = [];
   if (gConnected()) gs().cals.forEach(c => out.push(Object.assign({ src: 'g' }, c)));
+  if (gs().clientId) gxs().forEach(a => (a.cals || []).forEach(c => out.push(Object.assign({ src: 'gx:' + a.email, acct: a.email }, c))));
   ms().accounts.forEach(a => (a.cals || []).forEach(c => out.push(Object.assign({ src: 'ms:' + a.id, acct: a.email }, c))));
   return out;
 }
@@ -197,8 +202,8 @@ function targetCal() {
   return g ? g.v : null;
 }
 const splitTarget = v => { const i = v.indexOf('|'); return { src: v.slice(0, i), cal: v.slice(i + 1) }; };
-const calApi = src => src === 'g' ? G.cal : msApi(src.slice(3)).cal;
-const srcOnline = src => src === 'g' ? gOnline() : MS.hasToken(src.slice(3));
+const calApi = src => src === 'g' ? G.cal : gxSrc(src) ? G.client(gxSrc(src)).cal : msApi(src.slice(3)).cal;
+const srcOnline = src => src === 'g' ? gOnline() : gxSrc(src) ? G.valid(gxSrc(src)) : MS.hasToken(src.slice(3));
 function putItem(raw, src, calId) {
   const c = calOf(src, calId) || { id: calId, name: '', color: COLORS[0] };
   const it = calApi(src).toItem(raw, c); it.src = src; GC.events.set(evKey(it), it); return it;
@@ -379,16 +384,16 @@ function pTareas() {
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
 }
-const mailLink = m => m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+const mailLink = m => m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
 const mailKey = m => m.src + '|' + m.id;
-const mailSources = () => [...(gConnected() && gs().mail ? [['g', 'Gmail']] : []), ...ms().accounts.filter(a => a.mail !== false).map(a => ['ms:' + a.id, a.email || 'Outlook'])];
+const mailSources = () => [...(gConnected() && gs().mail ? [['g', gxs().length ? gs().email : 'Gmail']] : []), ...(gs().clientId ? gxs().filter(a => a.mail !== false).map(a => ['gx:' + a.email, a.email]) : []), ...ms().accounts.filter(a => a.mail !== false).map(a => ['ms:' + a.id, a.email || 'Outlook'])];
 function mailRow(m, compact) {
   const d = new Date(m.date); const isT = ds(d) === T();
   const when = isT ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
   const k = esc(mailKey(m)); const multi = mailSources().length > 1;
-  const tag = m.src === 'g' ? 'Gmail' : ((srcLabel(m.src).split('@')[1] || 'Outlook'));
-  return `<div class="mail ${m.unread ? 'unread' : ''}"><div class="mail-h"><b>${esc(m.from)}</b>${multi ? `<span class="srcchip">${esc(tag)}</span>` : ''}<span class="small muted">${esc(when)}</span></div>
-    <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}
+  const tag = m.src === 'g' ? (gxs().length ? gs().email : 'Gmail') : gxSrc(m.src) || ((srcLabel(m.src).split('@')[1] || 'Outlook'));
+  return `<div class="mail ${m.unread ? 'unread' : ''}"><button class="mail-open" data-a="mailView" data-id="${k}" aria-label="Leer: ${esc(m.subject)}"><div class="mail-h"><b>${esc(m.from)}</b>${multi ? `<span class="srcchip">${esc(tag)}</span>` : ''}<span class="small muted">${esc(when)}</span></div>
+    <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}</button>
     <div class="acts"><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button>
     ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir</a></div></div>`;
 }
@@ -581,7 +586,7 @@ function vCorreo() {
   const list = GC.mail.filter(m => ui.mailSrc === 'all' || m.src === ui.mailSrc);
   return topbar('Correo') + `<div class="toolbar"><div class="seg">${[['unread', 'Sin leer'], ['all', 'Bandeja'], ['starred', 'Destacados']].map(([v, n]) => `<button class="${k === v ? 'on' : ''}" data-a="mailKind" data-k="${v}">${n}</button>`).join('')}</div>
     ${srcs.length > 1 ? `<div class="seg"><button class="${ui.mailSrc === 'all' ? 'on' : ''}" data-a="mailSrc" data-k="all">Todas</button>${srcs.map(([v, n]) => `<button class="${ui.mailSrc === v ? 'on' : ''}" data-a="mailSrc" data-k="${esc(v)}">${esc(n)}</button>`).join('')}</div>` : ''}
-    <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
+    <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailAllRead">${ic('check', 16)}${ui.allReadArm ? (ui.mailSrc === 'all' ? '¿Seguro? Todas las cuentas' : '¿Seguro? Pulsa otra vez') : 'Marcar todo como leído'}</button><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
     <section class="card">${gConnected() && !G.valid() ? `<p class="small muted" style="margin:0">La sesión de Google ha caducado. <button class="link" data-a="gConnect">Reconectar</button></p>` : ''}
     ${list.length ? list.map(m => mailRow(m)).join('') : `<p class="empty">${GC.mailAt ? 'Nada por aquí. Bandeja al día.' : 'Cargando…'}</p>`}</section>`;
 }
@@ -639,7 +644,12 @@ function googleCard() {
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="blocks" ${g.blocks ? 'checked' : ''}><span class="grow">Copiar los bloques de trabajo a Google Calendar <span class="small muted">(salen en Samsung y en el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="tasksMirror" ${g.tasksMirror ? 'checked' : ''}><span class="grow">Copiar las tareas con fecha a Google Tasks <span class="small muted">(para el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="mail" ${g.mail ? 'checked' : ''}><span class="grow">Mostrar mi Gmail</span></label>
-    <p class="small muted" style="margin:0">Tus datos de la Centralita se guardan en una carpeta oculta de tu Google Drive para sincronizarse entre el móvil, la tablet y el ordenador.</p></section>`;
+    <p class="small muted" style="margin:0">Tus datos de la Centralita se guardan en una carpeta oculta de tu Google Drive para sincronizarse entre el móvil, la tablet y el ordenador.</p>
+    <div class="sec">Otras cuentas de Google</div>
+    ${gxs().map(a => { const live = G.valid(a.email); return `<div class="acct"><div class="srow"><span class="grow"><b>${esc(a.email)}</b></span>${live ? '' : `<button class="btn sm warn" data-a="gxConnect" data-id="${esc(a.email)}">Conectar en este dispositivo</button>`}<button class="btn sm ghost danger" data-a="gxRemove" data-id="${esc(a.email)}">Quitar</button></div>
+      ${(a.cals || []).map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="gx:${esc(a.email)}" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span></label>`).join('')}
+      <label class="srow check"><input type="checkbox" data-ch="gxMail" data-id="${esc(a.email)}" ${a.mail !== false ? 'checked' : ''}><span class="grow">Mostrar su correo</span></label></div>`; }).join('') || '<p class="small muted" style="margin:0">Puedes añadir más cuentas de Gmail para ver su correo y sus calendarios. La sincronización y las copias se quedan en tu cuenta principal.</p>'}
+    <div class="foot"><button class="btn" data-a="gxAdd">${ic('mas1', 16)}Añadir otra cuenta de Google</button></div></section>`;
 }
 function msCard() {
   const m = ms();
@@ -1170,6 +1180,11 @@ async function refreshCalendars() {
   const old = new Map(gs().cals.map(c => [c.id, c]));
   gs().cals = list.map(c => Object.assign(c, { on: old.has(c.id) ? old.get(c.id).on !== false : !/holiday|festivos|#contacts|addressbook/i.test(c.id) }));
 }
+async function refreshGxCalendars(a) {
+  const list = await G.client(a.email).cal.list();
+  const old = new Map((a.cals || []).map(c => [c.id, c]));
+  a.cals = list.map(c => Object.assign(c, { on: old.has(c.id) ? old.get(c.id).on !== false : !/holiday|festivos|#contacts|addressbook/i.test(c.id) }));
+}
 async function refreshMsCalendars(a) {
   const list = await msApi(a.id).cal.list();
   const old = new Map((a.cals || []).map(c => [c.id, c]));
@@ -1230,6 +1245,7 @@ async function refreshMail(force) {
   const k = db.settings.mailKind || 'unread';
   const jobs = [];
   if (gOnline() && gs().mail) jobs.push(G.gmail.inbox(GQ[k], 25).then(l => l.map(m => Object.assign(m, { src: 'g' }))));
+  for (const a of gxLive()) if (a.mail !== false) jobs.push(G.client(a.email).gmail.inbox(GQ[k], 25).then(l => l.map(m => Object.assign(m, { src: 'gx:' + a.email }))).catch(() => []));
   for (const a of msLive()) if (a.mail !== false) jobs.push(msApi(a.id).mail.inbox(k, 25).catch(e => { GC.msErr[a.id] = gErr(e); return []; }));
   if (!jobs.length) return;
   const res = await Promise.all(jobs);
@@ -1242,6 +1258,7 @@ async function fetchRange(from, to, force) {
   GC.ranges[key] = Date.now();
   const jobs = [];
   if (gOnline()) gs().cals.filter(c => c.on !== false).forEach(c => jobs.push(G.cal.events(c, from, to).then(evs => ({ src: 'g', c, evs }))));
+  for (const a of gxLive()) (a.cals || []).filter(c => c.on !== false).forEach(c => jobs.push(G.client(a.email).cal.events(c, from, to).then(evs => ({ src: 'gx:' + a.email, c, evs })).catch(() => null)));
   for (const a of msLive()) (a.cals || []).filter(c => c.on !== false).forEach(c => jobs.push(msApi(a.id).cal.events(c, from, to).then(evs => ({ src: 'ms:' + a.id, c, evs })).catch(e => { GC.msErr[a.id] = gErr(e); return null; })));
   try {
     const res = (await Promise.all(jobs)).filter(Boolean);
@@ -1259,7 +1276,7 @@ function ensureVisibleRange() { if (!anyOnline()) return; const [a, b] = visible
 async function syncAll(manual, light) {
   if (syncing) { syncQueued = true; return; }
   const gOk = gOnline(); const accs = msLive();
-  if (!gOk && !accs.length) {
+  if (!gOk && !accs.length && !gxLive().length) {
     if (manual) { if (gConnected() && !G.valid()) G.signIn({ clientId: gs().clientId, hint: gs().email }); else location.hash = '#ajustes'; }
     return;
   }
@@ -1275,6 +1292,7 @@ async function syncAll(manual, light) {
       if (f) await G.drive.write(f.id, db); else await G.drive.create(db);
     }
     for (const a of accs) { try { if (!light) await refreshMsCalendars(a); delete GC.msErr[a.id]; } catch (e) { GC.msErr[a.id] = gErr(e); } }
+    for (const a of gxLive()) { try { if (!light) await refreshGxCalendars(a); } catch (e) { /* sin conexión */ } }
     if (!gOk) save(true);
     if (!light) GC.ranges = {};
     await refreshMail(!light);
@@ -3108,7 +3126,7 @@ document.addEventListener('click', e => {
   if (e.target === sheet) { closeSheet(); return; }
   if (!b) return;
   const a = b.dataset.a, id = b.dataset.id;
-  const mail = () => GC.mail.find(m => mailKey(m) === id);
+  const mail = () => GC.mail.find(m => mailKey(m) === id) || (ui.mailCur && mailKey(ui.mailCur) === id ? ui.mailCur : null);
   const acts = {
     close: () => { if (b.tagName !== 'A') e.preventDefault(); closeSheet(); },
     more: moreMenu, search: () => { if (!sheet.hidden) closeSheet(); openSearch(); }, new: newChooser,
@@ -3185,15 +3203,21 @@ document.addEventListener('click', e => {
     mailRefresh: () => { refreshMail(true).then(() => { render(); toast('Correo actualizado'); }, er => toast(gErr(er))); },
     mailArchive: () => {
       const m = mail(); if (!m) return; GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
-      const p = m.src === 'g' ? G.gmail.modify(m.id, [], ['INBOX']) : msApi(m.src.slice(3)).mail.archive(m.id);
+      const p = m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.archive(m.id) : gmailFor(m.src).modify(m.id, [], ['INBOX']);
       p.then(() => toast('Archivado'), er => { toast(gErr(er)); GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); render(); });
     },
     mailRead: () => {
       const m = mail(); if (!m) return; m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
-      (m.src === 'g' ? G.gmail.modify(m.id, [], ['UNREAD']) : msApi(m.src.slice(3)).mail.read(m.id)).catch(er => toast(gErr(er)));
+      (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(er => toast(gErr(er)));
     },
     mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailLink(m)})`, plan: T() }); },
-    mailOpen: () => { const m = mail(); if (m) window.open(mailLink(m), '_blank', 'noopener'); }
+    mailOpen: () => { const m = mail(); if (m) window.open(mailLink(m), '_blank', 'noopener'); },
+    mailView: () => { const m = mail(); if (m) mailView(m); },
+    mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
+    mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
+    gxAdd: () => { if (!gs().clientId) return; G.signIn({ clientId: gs().clientId, extra: true }); },
+    gxConnect: () => G.signIn({ clientId: gs().clientId, extra: true, hint: id }),
+    gxRemove: () => { G.signOut(id); gs().extra = gxs().filter(a => a.email !== id); for (const [k2, ev] of GC.events) if (ev.src === 'gx:' + id) GC.events.delete(k2); GC.mail = GC.mail.filter(m => m.src !== 'gx:' + id); if ((db.settings.target || '').startsWith('gx:' + id + '|')) db.settings.target = ''; saveGC(); commit(); toast('Cuenta quitada'); }
   };
   if (acts[a]) acts[a]();
 });
@@ -3232,7 +3256,8 @@ document.addEventListener('change', e => {
   if (t.dataset.ch === 'panel') { const p = db.settings.panels.find(p => p.id === t.dataset.id); p.on = t.checked; commit(); }
   if (t.dataset.ch === 'accent') { db.settings.accent = t.value; applySettings(); commit(); }
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
-  if (t.dataset.ch === 'calOn') { const real = t.dataset.src === 'g' ? gs().cals.find(x => x.id === t.dataset.id) : ((msAcc(t.dataset.src.slice(3)) || {}).cals || []).find(x => x.id === t.dataset.id); if (real) real.on = t.checked; GC.ranges = {}; commit(); }
+  if (t.dataset.ch === 'gxMail') { const a = gxs().find(x => x.email === t.dataset.id); if (a) a.mail = t.checked; GC.mailAt = 0; commit(); refreshMail(true).then(render); return; }
+  if (t.dataset.ch === 'calOn') { const real = t.dataset.src === 'g' ? gs().cals.find(x => x.id === t.dataset.id) : gxSrc(t.dataset.src) ? ((gxs().find(a => a.email === gxSrc(t.dataset.src)) || {}).cals || []).find(x => x.id === t.dataset.id) : ((msAcc(t.dataset.src.slice(3)) || {}).cals || []).find(x => x.id === t.dataset.id); if (real) real.on = t.checked; GC.ranges = {}; commit(); }
   if (t.dataset.ch === 'target') { db.settings.target = t.value; commit(); }
   if (t.dataset.ch === 'gopt') { gs()[t.dataset.k] = t.checked; commit(); if (t.checked) syncAll(false); }
   if (t.dataset.ch === 'msMail') { const a = msAcc(t.dataset.id); if (a) { a.mail = t.checked; commit(); refreshMail(true).then(render); } }
@@ -3278,6 +3303,68 @@ setInterval(() => { if (!document.hidden && anyOnline()) syncAll(false, true); }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+/* ---------- cuentas adicionales de Google ---------- */
+function gxRefreshNext() {
+  let tried = []; try { tried = JSON.parse(sessionStorage.getItem('centralita.gxtried') || '[]'); } catch (e) { tried = []; }
+  const a = gxs().find(x => !G.valid(x.email) && !tried.includes(x.email));
+  if (!a || !navigator.onLine || !gs().clientId) return false;
+  tried.push(a.email); sessionStorage.setItem('centralita.gxtried', JSON.stringify(tried));
+  G.signIn({ clientId: gs().clientId, silent: true, extra: true, hint: a.email }); return true;
+}
+async function gxAdded(token) {
+  try {
+    const email = await G.addExtra(token);
+    if (email.toLowerCase() === (gs().email || '').toLowerCase()) { toast('Esa ya es tu cuenta principal'); render(); return; }
+    let a = gxs().find(x => x.email === email); if (!a) { a = { email, mail: true, cals: [] }; gs().extra = gxs().concat([a]); }
+    try { await refreshGxCalendars(a); } catch (e) { /* luego */ }
+    GC.ranges = {}; GC.mailAt = 0; commit(); toast('Cuenta añadida: ' + email); syncAll(false);
+  } catch (e) { toast('No se pudo añadir la cuenta'); }
+}
+
+/* ---------- leer un correo dentro de la app ---------- */
+function cleanMailHtml(h) {
+  return String(h)
+    .replace(/<(script|iframe|object|embed|noscript|frameset)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(script|iframe|object|embed|form|frame|frameset|link|meta|base)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/<img\b[^>]*\bsrc\s*=\s*["']?(https?:|\/\/)[^>]*>/gi, '')
+    .replace(/(href|src)\s*=\s*(["']?)\s*(javascript|vbscript|data:text\/html)[^"'\s>]*\2/gi, '$1="#"');
+}
+const fileSize = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+async function mailView(m) {
+  ui.mailCur = m;
+  openSheet(`<h2>${esc(m.subject)}</h2><div class="spinner" aria-hidden="true"></div>`, { kind: 'mail', key: mailKey(m) });
+  let f;
+  try { f = m.src.startsWith('ms:') ? await msApi(m.src.slice(3)).mail.get(m.id) : await gmailFor(m.src).get(m.id); }
+  catch (e) { openSheet(`<h2>${esc(m.subject)}</h2><p class="small od">No se pudo abrir el correo: ${esc(gErr(e))}</p><div class="foot"><a class="btn" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); return; }
+  const body = f.html ? cleanMailHtml(f.html) : `<pre>${esc(f.text || '(sin contenido)').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</pre>`;
+  const blocked = /<img[^>]+src=["']?https?:/i.test(f.html || '');
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html{background:#fff}body{font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2330;margin:14px;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap;font:15px/1.55 system-ui,sans-serif;margin:0}a{color:#2747d0}blockquote{margin:8px 0;padding-left:10px;border-left:3px solid #ddd;color:#555}</style></head><body>${body}</body></html>`;
+  const when = new Date(f.date || m.date).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const k = esc(mailKey(m));
+  openSheet(`<div class="mailview"><h2>${esc(f.subject)}</h2>
+    <div class="mvh"><div class="grow"><b>${esc(f.from)}</b> <span class="small muted">&lt;${esc(f.fromAddr || '')}&gt;</span>${f.to ? `<div class="small muted">Para: ${esc(f.to)}</div>` : ''}${f.cc ? `<div class="small muted">Cc: ${esc(f.cc)}</div>` : ''}</div><span class="small muted">${esc(when)}</span></div>
+    ${f.files.length ? `<div class="mvfiles">${f.files.map(x => `<span class="pill">${ic('archivo', 12)} ${esc(x.name)} · ${esc(fileSize(x.size))}</span>`).join('')}</div>` : ''}
+    ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a href="${esc(mailLink(m))}" target="_blank" rel="noopener">Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
+    <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
+    <div class="foot"><a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
+  if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
+}
+async function markAllRead() {
+  const srcs = mailSources().map(x => x[0]).filter(s0 => ui.mailSrc === 'all' || s0 === ui.mailSrc);
+  toast('Marcando como leído…'); let n = 0, bad = 0;
+  for (const s0 of srcs) {
+    try {
+      if (s0.startsWith('ms:')) { const c = msApi(s0.slice(3)).mail; n += await c.readMany(await c.unreadIds()); }
+      else { const gm = gmailFor(s0); n += await gm.readMany(await gm.unreadIds('is:unread in:inbox')); }
+    } catch (e) { bad++; }
+  }
+  GC.mail.forEach(m => { if (srcs.includes(m.src)) m.unread = false; });
+  if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(m => !srcs.includes(m.src));
+  saveGC(); render();
+  toast(bad ? `Hecho en parte: ${n} marcados, ${bad} ${bad === 1 ? 'cuenta falló' : 'cuentas fallaron'}` : n ? `${n} ${n === 1 ? 'correo marcado' : 'correos marcados'} como leídos` : 'No había nada sin leer');
+}
+
 /* ---------- arranque ---------- */
 (async () => {
   applySettings();
@@ -3293,14 +3380,16 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
     return;
   }
   if (back) {
-    if (back.ok && back.silent && gs().email) syncAll(false);
+    if (back.ok && back.extra === true) { await gxAdded(back.token); return; }
+    if (back.extra) { if (!back.ok && !back.silent) toast(back.error === 'access_denied' ? 'Has cancelado la conexión' : 'No se pudo conectar esa cuenta (' + back.error + ')'); if (gxRefreshNext()) return; if (anyOnline()) syncAll(false); return; }
+    if (back.ok && back.silent && gs().email) { if (gxRefreshNext()) return; syncAll(false); }
     else if (back.ok) { toast('Conectado con Google'); afterConnect(); }
     else if (!back.silent) toast(back.error === 'access_denied' ? 'Has cancelado la conexión con Google' : 'No se pudo conectar con Google (' + back.error + ')');
   } else if (gConnected() && !G.valid() && navigator.onLine && !sessionStorage.getItem('centralita.silent')) {
     sessionStorage.setItem('centralita.silent', '1');
     G.signIn({ clientId: gs().clientId, silent: true, hint: gs().email.includes('@') ? gs().email : undefined });
     return;
-  } else if (anyOnline()) syncAll(false);
+  } else { if (gxRefreshNext()) return; if (anyOnline()) syncAll(false); }
   const params = new URLSearchParams(location.search);
   if (params.get('accion') === 'enfoque') { history.replaceState(null, '', location.pathname + '#hoy'); setTimeout(focusChooser, 150); }
   if (params.get('accion') === 'nuevo') { history.replaceState(null, '', location.pathname + '#hoy'); setTimeout(() => $('#cap') && $('#cap').focus(), 100); }

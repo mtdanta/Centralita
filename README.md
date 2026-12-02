@@ -116,6 +116,11 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - **Política de seguridad del navegador (CSP):** la app solo carga código de sí misma y de jsDelivr, y solo envía datos a Google, Microsoft, GitHub, arXiv y tu Worker de avisos.
 - **Verificación de integridad (SRI):** KaTeX y el lector de fotos solo se usan si coinciden byte a byte con la versión revisada.
 
+## Etapa 6.3 · Correo y cuentas (v6.3)
+- **Leer el correo dentro de la app,** de Gmail y de Outlook, con los adjuntos listados. Por seguridad, el contenido se muestra en un marco aislado: sin scripts y sin imágenes externas que delaten cuándo lo abres.
+- **Marcar todo como leído:** en una cuenta o en todas, con confirmación.
+- **Varias cuentas de Google** además de la principal, cada una con su correo y sus calendarios, que eliges en Ajustes. Las de Outlook ya admitían varias. La sincronización sigue en la cuenta principal.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

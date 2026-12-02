@@ -121,7 +121,26 @@
           return (r.value || []).map(m => ({ src: 'ms:' + acc, id: m.id, subject: m.subject || '(sin asunto)', from: (m.from && m.from.emailAddress && (m.from.emailAddress.name || m.from.emailAddress.address)) || '', fromAddr: (m.from && m.from.emailAddress && m.from.emailAddress.address) || '', date: Date.parse(m.receivedDateTime), snippet: m.bodyPreview || '', unread: !m.isRead, link: m.webLink || '' }));
         },
         archive: id => api(`me/messages/${enc(id)}/move`, { method: 'POST', body: J({ destinationId: 'archive' }) }),
-        read: id => api(`me/messages/${enc(id)}`, { method: 'PATCH', body: J({ isRead: true }) })
+        read: id => api(`me/messages/${enc(id)}`, { method: 'PATCH', body: J({ isRead: true }) }),
+        unread: id => api(`me/messages/${enc(id)}`, { method: 'PATCH', body: J({ isRead: false }) }),
+        /** Un correo completo, con el cuerpo en HTML y la lista de adjuntos */
+        async get(id) {
+          const m = await api(`me/messages/${enc(id)}?$select=id,subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,isRead,webLink`, { headers: { Prefer: 'outlook.body-content-type="html"' } });
+          let files = [];
+          if (m.hasAttachments) { try { files = ((await api(`me/messages/${enc(id)}/attachments?$select=name,size,isInline`)).value || []).filter(a => !a.isInline).map(a => ({ name: a.name, size: a.size })); } catch (e) { files = []; } }
+          const who = r => (r || []).map(x => x.emailAddress && (x.emailAddress.name ? `${x.emailAddress.name} <${x.emailAddress.address}>` : x.emailAddress.address)).filter(Boolean).join(', ');
+          const ea = (m.from && m.from.emailAddress) || {};
+          return { src: 'ms:' + acc, id: m.id, subject: m.subject || '(sin asunto)', from: ea.name || ea.address || '', fromAddr: ea.address || '', to: who(m.toRecipients), cc: who(m.ccRecipients), date: Date.parse(m.receivedDateTime), html: m.body && m.body.contentType === 'html' ? m.body.content : '', text: m.body && m.body.contentType !== 'html' ? m.body.content : '', files, unread: !m.isRead, link: m.webLink || '' };
+        },
+        async unreadIds() {
+          let url = `me/mailFolders/inbox/messages?$top=100&$select=id&$filter=${enc('isRead eq false')}`, ids = [];
+          while (url && ids.length < 5000) { const r = await api(url); ids = ids.concat((r.value || []).map(m => m.id)); url = r['@odata.nextLink'] || ''; }
+          return ids;
+        },
+        async readMany(ids) {
+          for (let i = 0; i < ids.length; i += 20) await api('$batch', { method: 'POST', body: J({ requests: ids.slice(i, i + 20).map((id, k) => ({ id: String(k + 1), method: 'PATCH', url: `/me/messages/${id}`, headers: { 'Content-Type': 'application/json' }, body: { isRead: true } })) }) });
+          return ids.length;
+        }
       },
       todo: {
         async open() {
