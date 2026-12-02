@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.5.0';
+const VERSION = '6.5.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -399,9 +399,9 @@ function mailRow(m, compact) {
 }
 function pCorreo() {
   if (!mailSources().length) return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2></div><p class="empty">Conecta Google u Outlook en <a href="#ajustes">Ajustes</a> para ver aquí tu correo.</p></section>`;
-  const ms4 = GC.mail.slice(0, 4);
-  return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2><a href="#correo">${GC.mail.length ? GC.mail.length + ' en total' : 'Abrir'}</a></div>
-    ${ms4.length ? ms4.map(m => mailRow(m, true)).join('') : `<p class="empty">${GC.mailAt ? 'Bandeja al día.' : 'Cargando correo…'}</p>`}</section>`;
+  const un = GC.mail.filter(m => m.unread); const ms4 = un.slice(0, 4);
+  return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2><a href="#correo">${un.length ? un.length + (un.length === 1 ? ' sin leer' : ' sin leer') : 'Abrir'}</a></div>
+    ${ms4.length ? ms4.map(m => mailRow(m, true)).join('') : `<p class="empty">${GC.mailAt ? 'Nada sin leer. Bandeja al día.' : 'Cargando correo…'}</p>`}</section>`;
 }
 function sharedEvents(days) {
   const p = pj(); if (!p.sharedCal) return [];
