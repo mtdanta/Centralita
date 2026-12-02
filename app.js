@@ -3445,13 +3445,15 @@ const pushPost = (path, body) => fetch(pushBase() + path, { method: 'POST', head
 function pushItems() {
   const now = Date.now(); const out = [];
   const at = (d, hm) => { const [y, m, dd] = d.split('-').map(Number); const [h, mi] = hm.split(':').map(Number); return new Date(y, m - 1, dd, h, mi).getTime(); };
-  for (const d of [T(), addDays(T(), 1)]) {
-    for (const it of agendaOn(d)) { if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, title: it.title, body: (m ? 'A las ' : 'Ahora, a las ') + it.start + (it.sub ? ' · ' + it.sub : '') }); }
+  // dos semanas por delante: así un aviso de «1 día antes» para algo dentro de 10 días también suena aunque no abras la app
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(T(), i);
+    for (const it of agendaOn(d)) { if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
     for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
-    for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
+    if (i < 2) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
   }
   for (const t of db.tasks) if (!t.done && t.woop && t.woop.at) out.push({ at: t.woop.at, title: 'Tu plan: ' + t.title.slice(0, 60), body: t.woop.p });
-  return out.filter(i => i.at > now + 60000).sort((a, b) => a.at - b.at).slice(0, 80);
+  return out.filter(i => i.at > now + 60000).sort((a, b) => a.at - b.at).slice(0, 180);
 }
 let pushBusy = false;
 async function pushSchedule(force) {
