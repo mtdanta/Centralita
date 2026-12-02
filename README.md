@@ -64,8 +64,47 @@ Salió de un comité creativo con cuatro miradas: diseño de producto, ciencia d
 - **Modo escritorio**: reloj grande, lo siguiente y la pantalla siempre encendida (ideal para la tablet).
 - **Secciones a tu gusto** (Ajustes) y recordatorios automáticos en Google Calendar para bloques y cumpleaños.
 
-## Hoja de ruta (ideas del comité, sin construir aún)
-- **Matemáticas**: repaso espaciado de definiciones y teoremas · diario de atascos en demostraciones · cuaderno de reuniones con el tutor · mapa de dependencias de un libro y ruta de lectura · bibliografía BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro de progreso del TFG.
-- **Hábitos y bienestar**: límite de proyectos activos · registro de energía · bloques de descanso protegidos · primer paso diminuto · modo temporada (exámenes, verano) · ritual semanal en pareja.
-- **Flujo**: registro de promesas · detección de «esperando a…» · modos de contexto · triaje deslizando · deshacer universal con historial.
-- **Plataforma**: guía de Atajos y Siri para iPhone · pegatinas NFC · migración por QR · temporizador flotante (PiP) · feed .ics · cifrado del archivo de Drive · migración a IndexedDB.
+## Etapa 6 · Hecha (v6.0)
+Salió de un segundo comité: un científico cognitivo, un diseñador de interacción, un catedrático de matemáticas y un ingeniero de PWA.
+
+**Carrera** (nueva sección con pestañas)
+- **Méritos y CV vivo:** cada mérito se apunta una vez. Exporta el CV en LaTeX en español e inglés y un resumen por apartados al estilo de la ANECA.
+- **Becas:** radar de convocatorias que se repiten (FPU, FPI, INPhINIT, «la Caixa», Fulbright, DAAD, Erasmus Mundus, colaboración, JAE Intro, escuelas y ayudas de viaje). Cada una tiene plazo, hitos hacia atrás y la opción «prepara la del año que viene».
+- **Red académica:** contactos con dónde os conocisteis, temas y aviso para volver a escribirles.
+- **Congresos:** a quién quieres conocer, preguntas, presentación en 30 s y en 2 min, y gastos con justificantes. Los contactos pasan a la red y el congreso, a los méritos.
+- **Grupos y directores:** encaje, financiación y crear candidatura desde el grupo.
+- **Preguntas abiertas:** con estado, referencia e ideas. Cada día te sale una como «pregunta para el paseo».
+- **Ensayo de entrevistas:** banco de preguntas; grabas con micrófono y cronómetro, escuchas y te puntúas.
+- **Vigía de arXiv:** novedades de tus categorías, resaltando los autores y temas que sigues. Lo que guardas pasa a lecturas.
+
+**Personas**
+- Una ficha por persona con lo que querías preguntarle, lo pendiente con ella, vuestras citas, correos y notas.
+- **Informe previo:** antes de una reunión con alguien te salta lo que tienes pendiente con esa persona.
+
+**Estudio con base científica**
+- **Recuerda antes de mirar:** antes de retomar una tarea, intentas recordar dónde ibas y luego lo comparas con tu nota.
+- **Calibrómetro:** «¿lo explicarías sin el libro?» frente a lo que de verdad recuerdas, por proyecto.
+- **Racha elástica:** comodines, «nunca falles dos veces» y versión mínima para los días malos.
+- **Plan si… entonces… (WOOP):** sale cuando una tarea se aplaza 3 veces, con recordatorio al acabar un evento.
+- **Nuevo comienzo:** en cumpleaños, inicio de mes o de cuatrimestre, o al volver tras unos días. Eliges una meta y sueltas lo que sobra.
+- **Hojas de repaso intercaladas** para tus alumnos (imprimibles con LaTeX) y **portafolio docente** con borrador de *teaching statement*.
+
+**Magia**
+- **Portapapeles vivo:** reconoce arXiv, DOI, enlaces y fechas que has copiado.
+- **Texto fantasma:** completa la captura a partir de tu historial (Tab).
+- **Barómetro de carga:** 8 semanas en colores, con «repartir» para las semanas saturadas.
+- **Mañana en historias:** tu día siguiente en tarjetas, al cerrar la jornada.
+- **Transiciones** suaves entre secciones.
+
+**Plataforma**
+- **Captura por correo:** lo que envíes a `tu-correo+centralita@gmail.com` entra solo. Útil para compartir desde el iPhone y Siri.
+- **Máquina del tiempo:** copia diaria local; recuperas lo borrado o vuelves a un día.
+- **Foto → evento:** reconocimiento de texto (OCR) y QR de carteles y convocatorias.
+- **Avisos con la app cerrada,** también en iPhone: Web Push cifrado en el dispositivo y un Worker gratuito que montas tú ([guía](GUIA-AVISOS.md)).
+
+## Hoja de ruta (ideas aún sin construir)
+- **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
+- **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.
+- **Flujo:** registro de promesas · «esperando a…» · modos de contexto · triaje deslizando · deshacer universal · recetas grabadas · motor de reglas «si pasa esto, haz aquello» · pregúntale a tus datos.
+- **Interfaz:** zoom continuo en la agenda · pizarra para S Pen.
+- **Plataforma:** Atajos de iPhone · NFC · QR de migración · temporizador flotante · feed .ics · cifrado del archivo de Drive · IndexedDB · cola de sincronización a prueba de cortes · avisos al instante cuando tu pareja cambia algo · búsqueda semántica y dictado sin conexión con modelos locales.
