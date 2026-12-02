@@ -102,6 +102,12 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - **Foto → evento:** reconocimiento de texto (OCR) y QR de carteles y convocatorias.
 - **Avisos con la app cerrada,** también en iPhone: Web Push cifrado en el dispositivo y un Worker gratuito que montas tú ([guía](GUIA-AVISOS.md)).
 
+## Etapa 6.1 · CV vivo y web sincronizada (v6.1)
+- **Carrera → CV:** tu CV completo en español e inglés, por secciones, con tu formato (Palatino, títulos en verde pino y versalitas, separadores «· · ·», referencias en tres columnas).
+- **Importar el CV de mi web:** carga tu CV actual y los textos de tu web tal cual.
+- **Publicar en mi web:** genera los PDF y actualiza las secciones de tu web en un par de minutos, sin entrar en GitHub. Se conecta una sola vez ([guía](GUIA-WEB.md)).
+- Los congresos y las clases particulares se pueden pasar al CV con un toque.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

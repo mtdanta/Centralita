@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.0.0';
+const VERSION = '6.1.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -79,13 +79,13 @@ const ic = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" f
 
 /* ---------- datos ---------- */
 const KEY = 'centralita.v1';
-const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq'];
+const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc'];
 const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días', paseo: 'Pregunta para el paseo' };
 const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja', 'habitos', 'paseo'];
 const freshGoogle = () => ({ clientId: '', email: '', cals: [], blocks: true, tasksMirror: true, mail: true, tasksList: '' });
 const fresh = () => ({
   v: 4, tasks: [], events: [], dates: [], notes: [], tomb: {}, habits: [], focus: [],
-  students: [], lessons: [], apps: [], merits: [], people: [], confs: [], groups: [], questions: [], iq: [],
+  students: [], lessons: [], apps: [], merits: [], people: [], confs: [], groups: [], questions: [], iq: [], cvdoc: [],
   lists: [{ id: 'li1', name: 'Papers por leer', kind: 'lectura', items: [] }, { id: 'li2', name: 'Pelis para ver juntos', items: [] }],
   projects: [
     { id: 'p1', name: 'TFG', color: '#2747d0', desc: '', links: [] }, { id: 'p2', name: 'Máster', color: '#7c3aed', desc: '', links: [] },
@@ -125,7 +125,7 @@ function upgrade(d) {
   out.settings.focusLen = Object.assign({ work: 25, brk: 5 }, ds0.focusLen || {});
   if (!d.lists) out.lists = fresh().lists;
   out.habits = d.habits || []; out.focus = d.focus || []; out.students = d.students || []; out.lessons = d.lessons || []; out.apps = d.apps || [];
-  for (const c of ['merits', 'people', 'confs', 'groups', 'questions', 'iq']) out[c] = d[c] || [];
+  for (const c of ['merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc']) out[c] = d[c] || [];
   out.settings.hiddenViews = ds0.hiddenViews || [];
   out.lists.forEach(l => { if (!l.kind && /paper|lectura|leer/i.test(l.name)) l.kind = 'lectura'; });
   out.v = 4;
@@ -1081,7 +1081,7 @@ function commands() {
   return [
     ['Nueva tarea', () => editTask(null, {})], ['Nuevo evento', () => editEvent(null, { date: T() })], ['Nueva fecha importante', () => editDate(null)],
     ['Nuevo horario fijo', () => editEvent(null, { repeat: 'weekly', days: [wd(T())] })], ['Nueva nota', go('#notas')], ['Nuevo proyecto', () => editProject(null)],
-    ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)], ['Cerrar el día', () => openClose()], ['Modo escritorio', () => { closeSheet(); location.hash = '#escritorio'; }], ['Nuevo alumno', () => editStudent(null)], ['Nuevo mérito', () => editMerit(null)], ['Exportar CV en español', () => dl('cv-es.tex', cvTex('es'), 'application/x-tex')], ['Exportar CV en inglés', () => dl('cv-en.tex', cvTex('en'), 'application/x-tex')], ['Nueva persona', () => editPerson(null)], ['Nuevo congreso', () => editConf(null)], ['Nuevo grupo de investigación', () => editGroup(null)], ['Practicar entrevista', () => { seedIQ(); iqPractice(db.iq[Math.floor(Math.random() * db.iq.length)].id); }], ['Vigía de arXiv', () => { closeSheet(); ui.ctab = 'arxiv'; location.hash = '#carrera'; }], ['Preguntas abiertas', () => { closeSheet(); ui.ctab = 'preguntas'; location.hash = '#carrera'; }], ['Ver mañana', () => { closeSheet(); openStories(); }], ['Nuevo comienzo', () => openFresh()], ['Máquina del tiempo', () => openTM()], ['Leer una foto', () => { closeSheet(); photoPick(); }], ['Pegar lo copiado', () => { closeSheet(); clipCheck(true); }], ...db.people.map(p => ['Ficha de ' + p.name, () => openPerson(p.id)]), ['Nueva candidatura', () => editApp(null)], ['Nueva rutina', () => { closeSheet(); location.hash = '#habitos'; }], ...db.students.filter(s => !s.archived).map(s => ['Registrar clase con ' + s.name, () => editLesson(s.id, null)]),
+    ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)], ['Cerrar el día', () => openClose()], ['Modo escritorio', () => { closeSheet(); location.hash = '#escritorio'; }], ['Nuevo alumno', () => editStudent(null)], ['Abrir mi CV', () => { closeSheet(); ui.ctab = 'meritos'; location.hash = '#carrera'; }], ['Publicar mi CV en la web', () => ghCfg().token ? ghPublish() : ghConnectSheet()], ['Descargar CV en español (.tex)', () => cvData() && dl('cv-es.tex', CVBuild.tex(cvData(), 'es'), 'application/x-tex')], ['Descargar CV en inglés (.tex)', () => cvData() && dl('cv-en.tex', CVBuild.tex(cvData(), 'en'), 'application/x-tex')], ['Nueva persona', () => editPerson(null)], ['Nuevo congreso', () => editConf(null)], ['Nuevo grupo de investigación', () => editGroup(null)], ['Practicar entrevista', () => { seedIQ(); iqPractice(db.iq[Math.floor(Math.random() * db.iq.length)].id); }], ['Vigía de arXiv', () => { closeSheet(); ui.ctab = 'arxiv'; location.hash = '#carrera'; }], ['Preguntas abiertas', () => { closeSheet(); ui.ctab = 'preguntas'; location.hash = '#carrera'; }], ['Ver mañana', () => { closeSheet(); openStories(); }], ['Nuevo comienzo', () => openFresh()], ['Máquina del tiempo', () => openTM()], ['Leer una foto', () => { closeSheet(); photoPick(); }], ['Pegar lo copiado', () => { closeSheet(); clipCheck(true); }], ...db.people.map(p => ['Ficha de ' + p.name, () => openPerson(p.id)]), ['Nueva candidatura', () => editApp(null)], ['Nueva rutina', () => { closeSheet(); location.hash = '#habitos'; }], ...db.students.filter(s => !s.archived).map(s => ['Registrar clase con ' + s.name, () => editLesson(s.id, null)]),
     ...VIEWS.map(([id, n]) => ['Ir a ' + n, go('#' + id)]), ['Ir a Ajustes', go('#ajustes')],
     ['Tema oscuro', () => { db.settings.theme = 'dark'; applySettings(); commit(); closeSheet(); }], ['Tema claro', () => { db.settings.theme = 'light'; applySettings(); commit(); closeSheet(); }],
     ['Sincronizar', () => { closeSheet(); syncAll(true); }], ['Descargar copia de seguridad', () => { closeSheet(); exportData(); }],
@@ -2015,7 +2015,7 @@ try { if (navigator.storage && navigator.storage.persist) navigator.storage.pers
 /* =====================================================================
    ETAPA 6 · Carrera, estudio con ciencia, personas y magia
    ===================================================================== */
-const PLUS6_FORMS = new Set(['merit', 'person', 'pAsk', 'conf', 'group', 'qAdd', 'q', 'qAns', 'iqAdd', 'arxivCfg', 'recall', 'woop', 'fresh', 'pushCfg', 'inboxCfg']);
+const PLUS6_FORMS = new Set(['cvEntry', 'cvSec', 'cvHead', 'ghConnect', 'person', 'pAsk', 'conf', 'group', 'qAdd', 'q', 'qAns', 'iqAdd', 'arxivCfg', 'recall', 'woop', 'fresh', 'pushCfg', 'inboxCfg']);
 const dl = (name, text, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); };
 const copyText = async t => { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch (e) { toast('No se pudo copiar'); } };
 const texEsc = s => String(s || '').replace(/\\/g, '\\textbackslash{}').replace(/([&%$#_{}])/g, '\\$1').replace(/~/g, '\\textasciitilde{}').replace(/\^/g, '\\textasciicircum{}');
@@ -2028,59 +2028,185 @@ const avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const n1 = x => String(Math.round(x * 10) / 10).replace('.', ',');
 
 /* ---------- Carrera: vista con pestañas ---------- */
-const CTABS = [['meritos', 'Méritos'], ['becas', 'Becas'], ['red', 'Red'], ['congresos', 'Congresos'], ['grupos', 'Grupos'], ['preguntas', 'Preguntas'], ['entrevistas', 'Entrevistas'], ['arxiv', 'arXiv']];
+const CTABS = [['meritos', 'CV'], ['becas', 'Becas'], ['red', 'Red'], ['congresos', 'Congresos'], ['grupos', 'Grupos'], ['preguntas', 'Preguntas'], ['entrevistas', 'Entrevistas'], ['arxiv', 'arXiv']];
 function vCarrera() {
   const tab = CTABS.some(x => x[0] === ui.ctab) ? ui.ctab : 'meritos';
-  const body = { meritos: cMeritos, becas: cBecas, red: cRed, congresos: cCongresos, grupos: cGrupos, preguntas: cPreguntas, entrevistas: cEntrevistas, arxiv: cArxiv }[tab]();
+  const body = { meritos: cCV, becas: cBecas, red: cRed, congresos: cCongresos, grupos: cGrupos, preguntas: cPreguntas, entrevistas: cEntrevistas, arxiv: cArxiv }[tab]();
   return topbar('Carrera', 'Investigación, méritos y contactos') + `<div class="ctabs" role="tablist">${CTABS.map(([k, n]) => `<button class="ctab ${k === tab ? 'on' : ''}" role="tab" aria-selected="${k === tab}" data-a="ctab" data-k="${k}">${n}</button>`).join('')}</div>${body}`;
 }
 
-/* ---- Méritos y CV vivo ---- */
-const MERIT_T = [['pub', 'Publicaciones y preprints', 'Publications and preprints'], ['charla', 'Charlas', 'Talks'], ['estancia', 'Estancias de investigación', 'Research stays'], ['beca', 'Becas y premios', 'Grants and awards'], ['congreso', 'Congresos y escuelas', 'Conferences and schools'], ['resena', 'Reseñas y arbitraje', 'Reviewing'], ['docencia', 'Docencia', 'Teaching'], ['divulgacion', 'Divulgación y prensa', 'Outreach and media'], ['otro', 'Otros méritos', 'Other']];
-const ANECA = { pub: 'Investigación', charla: 'Investigación', estancia: 'Investigación', beca: 'Investigación', congreso: 'Investigación', resena: 'Investigación', docencia: 'Docencia', divulgacion: 'Transferencia y divulgación', otro: 'Otros méritos' };
-const mPeriod = (m, lang) => { const f = d => fromDs(d).toLocaleDateString(lang === 'en' ? 'en-GB' : 'es-ES', { month: 'short', year: 'numeric' }); return m.date ? f(m.date) + (m.end && m.end !== m.date ? ' – ' + f(m.end) : '') : ''; };
-function cMeritos() {
-  const groups = MERIT_T.map(([k, es]) => [k, es, db.merits.filter(m => m.type === k).sort((a, b) => (b.date || '').localeCompare(a.date || ''))]).filter(x => x[2].length);
-  return `<div class="toolbar"><span class="small muted grow">Apunta cada mérito una sola vez. De aquí salen tu CV en LaTeX (español e inglés) y un resumen por apartados al estilo de la ANECA.</span>
-    <button class="btn sm pri" data-a="newMerit">${ic('mas1', 15)}Nuevo mérito</button><button class="btn sm" data-a="cvEs">CV en español</button><button class="btn sm" data-a="cvEn">CV en inglés</button><button class="btn sm" data-a="aneca">Resumen ANECA</button></div>
-    ${groups.length ? `<div class="notes">${groups.map(([k, es, xs]) => `<section class="card"><div class="card-h"><h2>${esc(es)}</h2><span class="small muted">${xs.length}</span></div>
-      ${xs.map(m => `<button class="mrow" data-a="editMerit" data-id="${esc(m.id)}"><em>${esc(mPeriod(m))}</em><span><span class="md">${md1(m.title)}</span>${m.place || m.who ? `<span class="small muted"> · ${esc([m.place, m.who].filter(Boolean).join(' · '))}</span>` : ''}</span></button>`).join('')}</section>`).join('')}</div>`
-      : '<section class="card"><p class="empty">Empieza por lo que ya tienes: preprints, charlas, estancias, reseñas, congresos, becas, clases, apariciones en prensa… Cuando lo necesites, el CV estará hecho.</p></section>'}`;
-}
-function editMerit(id, preset = {}) {
-  const m = id ? byId('merits', id) : Object.assign({ type: 'charla', title: '', titleEn: '', date: T(), end: '', place: '', who: '', url: '', notes: '' }, preset);
-  openSheet(`<form data-f="merit"><h2>${id ? 'Mérito' : 'Nuevo mérito'}</h2>
-    <label class="f">Tipo<select name="type">${MERIT_T.map(([k, n]) => opt(k, m.type, n)).join('')}</select></label>
-    <label class="f">Título<input name="title" value="${esc(m.title)}" required autofocus placeholder="Charla «…» en el seminario de…"></label>
-    <label class="f">Título en inglés <span class="small muted">(opcional, para el CV en inglés)</span><input name="titleEn" value="${esc(m.titleEn || '')}"></label>
-    <div class="row"><label class="f">Fecha<input type="date" name="date" value="${esc(m.date || '')}"></label><label class="f">Hasta <span class="small muted">(opcional)</span><input type="date" name="end" value="${esc(m.end || '')}"></label></div>
-    <div class="row"><label class="f">Lugar o institución<input name="place" value="${esc(m.place || '')}"></label><label class="f">Con quién <span class="small muted">(coautores, supervisor…)</span><input name="who" value="${esc(m.who || '')}"></label></div>
-    <label class="f">Enlace<input name="url" value="${esc(m.url || '')}" inputmode="url" placeholder="https://arxiv.org/abs/…"></label>
-    <label class="f">Notas<textarea name="notes">${esc(m.notes || '')}</textarea></label>
-    <div class="foot">${id ? '<button type="button" class="btn danger" data-a="meritDel">Eliminar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'merit', id });
-}
-function cvTex(lang) {
-  const en = lang === 'en';
-  const out = [`% CV generado por la Centralita (${T()}). Compílalo con pdfLaTeX.`, '\\documentclass[11pt,a4paper]{article}', '\\usepackage[utf8]{inputenc}', '\\usepackage[T1]{fontenc}', '\\usepackage[margin=2.2cm]{geometry}', '\\usepackage{enumitem}', '\\usepackage[hidelinks]{hyperref}', '\\setlist[itemize]{label={},leftmargin=0pt,itemsep=3pt}', '\\pagestyle{empty}', '\\begin{document}',
-    `{\\LARGE\\bfseries ${texEsc(db.settings.name || (en ? 'Your Name' : 'Tu nombre'))}}\\\\[4pt]`, en ? '% Add here your e-mail, website and ORCID' : '% Añade aquí tu correo, tu web y tu ORCID', ''];
-  for (const [k, es, eng] of MERIT_T) {
-    const xs = db.merits.filter(m => m.type === k).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    if (!xs.length) continue;
-    out.push(`\\section*{${en ? eng : es}}`, '\\begin{itemize}');
-    for (const m of xs) {
-      const title = en && m.titleEn ? m.titleEn : m.title;
-      const bits = [texEscM(title), m.place ? texEsc(m.place) : '', m.who ? (en ? 'with ' : 'con ') + texEsc(m.who) : ''].filter(Boolean).join(', ');
-      out.push(`  \\item ${mPeriod(m, lang) ? `\\textbf{${texEsc(mPeriod(m, lang))}} --- ` : ''}${bits}.${m.url ? ` \\url{${m.url.replace(/%/g, '\\%').replace(/#/g, '\\#')}}` : ''}`);
-    }
-    out.push('\\end{itemize}', '');
+/* ---- CV vivo: una sola fuente para el CV (LaTeX) y tu web ---- */
+const WEB_T = [['', 'No sale en la web'], ['research', 'Investigación'], ['publications', 'Publicaciones'], ['talks', 'Charlas'], ['outreach', 'Docencia y divulgación'], ['service', 'Méritos y distinciones']];
+const SEC_KIND = [['entries', 'Entradas'], ['pubs', 'Publicaciones'], ['refs', 'Referencias']];
+const BLANK_CV = () => ({ v: 1, header: { name: db.settings.name || '', email: '', linkedin: '', web: '', orcid: '', city: { es: '', en: '' } }, pdf: { en: 'CV.pdf', es: 'CV ES.pdf' }, pages: { en: 'index.html', es: 'es/index.html' },
+  sections: [['education', 'Formación', 'Education'], ['honors', 'Becas y distinciones', 'Honors and Distinctions'], ['research', 'Experiencia investigadora', 'Research Experience', { sep: true, web: 'research' }], ['pubs', 'Publicaciones', 'Publications', { kind: 'pubs', web: 'publications', webReverse: true }], ['talks', 'Charlas', 'Talks', { italicTitle: true, web: 'talks', webReverse: true }], ['service', 'Servicio académico', 'Academic Service'], ['skills', 'Competencias', 'Skills'], ['refs', 'Referencias', 'References', { kind: 'refs' }]]
+    .map(([id, es, en, o]) => Object.assign({ id, title: { es, en }, kind: 'entries', entries: [] }, o || {})) });
+const cvDoc = () => (db.cvdoc[0] || null);
+const cvData = () => (cvDoc() || {}).cv;
+const L2 = (o, l) => (o && typeof o === 'object' ? o[l] || '' : o || '');
+const cvSec = id => (cvData().sections || []).find(s => s.id === id);
+function cvSave() { const d = cvDoc(); d.cv = JSON.parse(JSON.stringify(d.cv)); d.edited = Date.now(); }
+function cvMigrateMerits(cv) {
+  const map = { pub: 'pubs', charla: 'talks', estancia: 'research', beca: 'honors', congreso: 'engagement', resena: 'service', docencia: 'outreach', divulgacion: 'outreach', otro: 'honors' };
+  for (const m of db.merits || []) {
+    let s = cv.sections.find(x => x.id === map[m.type]);
+    if (!s) { s = { id: map[m.type], title: { es: m.type, en: m.type }, kind: 'entries', entries: [] }; cv.sections.push(s); }
+    if (s.entries.some(e => e.fromMerit === m.id)) continue;
+    s.entries.push(s.kind === 'pubs' ? { id: uid(), fromMerit: m.id, authors: { es: m.who || '', en: m.who || '' }, title: { es: m.title, en: m.titleEn || m.title }, meta: { es: m.place || '', en: m.place || '' } }
+      : { id: uid(), fromMerit: m.id, start: (m.date || '').slice(0, 7), end: m.end ? m.end.slice(0, 7) : '', title: { es: m.title, en: m.titleEn || m.title }, sub: { es: m.place || '', en: m.place || '' }, desc: { es: m.notes || '', en: '' } });
   }
-  out.push('\\end{document}', '');
-  return out.join('\n');
+}
+async function cvStart(fromWeb) {
+  let cv = BLANK_CV();
+  if (fromWeb) { try { cv = await (await fetch('./web/cv-inicial.json')).json(); } catch (e) { toast('No se pudo cargar el CV de la web'); return; } }
+  cvMigrateMerits(cv);
+  db.cvdoc = [{ id: 'main', cv, edited: Date.now() }]; commit(); toast(fromWeb ? 'Tu CV actual ya está en la Centralita' : 'CV creado');
+}
+function cvDateLabel(e, l) { const d = CVBuild.dateText(e, l, false); return d.main ? d.main.replace('\u0001', ' – ') + (d.note ? ` (${d.note})` : '') : ''; }
+function cCV() {
+  if (!window.CVBuild) return '<section class="card"><p class="empty">Cargando…</p></section>';
+  const cv = cvData();
+  if (!cv) return `<section class="card"><h2>Tu CV, siempre al día</h2><p class="small muted" style="margin:0">Apunta aquí cada mérito una sola vez. La Centralita genera tu CV en LaTeX, en español y en inglés, con tu formato, y actualiza tu web académica cuando publicas.</p>
+    <div class="foot"><button class="btn pri" data-a="cvStartWeb">Importar el CV de mi web</button><button class="btn" data-a="cvStartBlank">Empezar en blanco</button></div></section>`;
+  const l = ui.cvl || 'es'; const gh = ghCfg();
+  return `<div class="toolbar"><div class="seg"><button class="${l === 'es' ? 'on' : ''}" data-a="cvLang" data-k="es">Español</button><button class="${l === 'en' ? 'on' : ''}" data-a="cvLang" data-k="en">English</button></div><span class="grow"></span>
+      <button class="btn sm" data-a="cvHead">${ic('ajustes', 15)}Datos personales</button><button class="btn sm" data-a="cvTexDl" data-k="${l}">Descargar .tex</button><button class="btn sm" data-a="aneca">Resumen ANECA</button>
+      ${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
+    ${gh.token && cvDoc().edited > (gh.published || 0) ? `<p class="small next" style="margin:0 0 8px">Tienes cambios sin publicar en tu web.</p>` : gh.published ? `<p class="small muted" style="margin:0 0 8px">Publicado en tu web ${esc(ago(gh.published))}.</p>` : ''}
+    ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo web' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
+      <button class="mini" data-a="cvSecUp" data-id="${esc(s.id)}" aria-label="Subir sección" ${si ? '' : 'disabled'}>${ic('up', 14)}</button><button class="mini" data-a="cvSecEdit" data-id="${esc(s.id)}" aria-label="Editar sección">${ic('lapiz', 14)}</button></div>
+      ${es.map((e, ei) => { const t = s.kind === 'pubs' ? `${CVBuild.mdHtml(L2(e.authors, l), true)}, <i>${CVBuild.mdHtml(L2(e.title, l))}</i>` : CVBuild.mdHtml(L2(e.title, l) || L2(e.webTitle, l) || String(L2(e.desc, l)).split('\n')[0].slice(0, 90)); const tags = [e.cv === false ? 'solo web' : '', (e.web === undefined ? s.web : e.web) && s.cv !== false && e.cv !== false ? 'también en la web' : ''].filter(Boolean);
+        return `<div class="cvrow"><button class="mrow" data-a="cvEntry" data-s="${esc(s.id)}" data-id="${esc(e.id)}"><em>${esc(cvDateLabel(e, l))}</em><span><span class="md">${t || '<span class="muted">(sin título)</span>'}</span>${tags.length ? `<span class="small muted"> · ${tags.join(' · ')}</span>` : ''}</span></button><button class="mini" data-a="cvEntryUp" data-s="${esc(s.id)}" data-id="${esc(e.id)}" aria-label="Subir" ${ei ? '' : 'disabled'}>${ic('up', 13)}</button></div>`; }).join('')}
+      <button class="btn sm ghost" data-a="cvEntryNew" data-s="${esc(s.id)}">${ic('mas1', 14)}Añadir</button></section>`; }).join('')}
+    <div class="foot"><button class="btn" data-a="cvSecNew">${ic('mas1', 15)}Nueva sección</button></div>`;
+}
+const bil = (name, label, o, opts = {}) => `<div class="f"><span>${label}${opts.hint ? ` <span class="small muted">${opts.hint}</span>` : ''}</span><div class="bil"><label><em>ES</em>${opts.area ? `<textarea name="${name}_es" rows="${opts.rows || 3}">${esc(L2(o, 'es'))}</textarea>` : `<input name="${name}_es" value="${esc(L2(o, 'es'))}">`}</label><label><em>EN</em>${opts.area ? `<textarea name="${name}_en" rows="${opts.rows || 3}">${esc(L2(o, 'en'))}</textarea>` : `<input name="${name}_en" value="${esc(L2(o, 'en'))}">`}</label></div></div>`;
+function editCvEntry(secId, id, preset) {
+  const s = cvSec(secId); if (!s) return; const e = id ? s.entries.find(x => x.id === id) : Object.assign({ title: { es: '', en: '' } }, preset || {});
+  const pubs = s.kind === 'pubs', refs = s.kind === 'refs';
+  const webSel = e.web === undefined ? '__inherit' : e.web;
+  openSheet(`<form data-f="cvEntry" class="wide"><h2>${id ? 'Editar' : 'Nueva entrada'} · ${esc(L2(s.title, 'es'))}</h2>
+    ${pubs ? `${bil('authors', 'Autores', e.authors, { hint: '(tu nombre entre **asteriscos** sale en negrita)' })}${bil('title', 'Título', e.title)}${bil('meta', 'Estado', e.meta, { hint: '(«Preprint (2026)», «Manuscrito en preparación (2026)»…)' })}<label class="f">arXiv <span class="small muted">(solo el número)</span><input name="arxiv" value="${esc(e.arxiv || '')}" placeholder="2609.15690"></label>`
+      : `${!refs ? `<div class="row"><label class="f">Desde <span class="small muted">(2026 o 2026-08)</span><input name="start" value="${esc(e.start || '')}" placeholder="2026-08"></label><label class="f">Hasta<input name="end" value="${esc(e.end === 'now' ? '' : e.end || '')}" placeholder="2026-09"></label></div>
+      <div class="row"><label class="check"><input type="checkbox" name="now" ${e.end === 'now' ? 'checked' : ''}>Hasta la actualidad</label><label class="check"><input type="checkbox" name="expected" ${e.expected ? 'checked' : ''}>Fecha prevista</label></div>` : ''}
+      ${bil('title', refs ? 'Nombre' : 'Título', e.title, { hint: refs ? '' : '(puede ir vacío para un párrafo suelto)' })}${bil('sub', refs ? 'Puesto' : 'Lugar o institución', e.sub)}
+      ${bil('desc', refs ? 'Contacto' : 'Descripción', e.desc, { area: true, rows: 5, hint: '(una línea por párrafo · **negrita**, *cursiva*, $fórmulas$ · «- » al principio para listas)' })}
+      ${!refs ? `<label class="check"><input type="checkbox" name="cols2" ${e.cols2 ? 'checked' : ''}>Listas a dos columnas</label>` : ''}`}
+    <div class="row"><label class="check"><input type="checkbox" name="cv" ${e.cv !== false ? 'checked' : ''}>Sale en el CV</label><label class="f">En la web<select name="web"><option value="__inherit" ${webSel === '__inherit' ? 'selected' : ''}>Como la sección (${esc((WEB_T.find(w => w[0] === (s.web || '')) || WEB_T[0])[1])})</option>${WEB_T.map(([k, n]) => `<option value="${k}" ${webSel === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <details class="webx" ${e.webTitle || e.webDesc || e.webSup || e.webSub ? 'open' : ''}><summary>Texto propio para la web <span class="small muted">(si lo dejas vacío, usa el del CV)</span></summary>
+      ${bil('webTitle', 'Título en la web', e.webTitle)}${!pubs ? bil('webSub', 'Lugar en la web', e.webSub, { hint: '(«-» para no mostrarlo)' }) : ''}${bil('webDesc', pubs ? 'Resumen en la web' : 'Texto en la web', e.webDesc, { area: true, rows: 4 })}${!pubs ? bil('webSup', 'Línea final', e.webSup, { hint: '(«Supervised by…»)' }) : ''}
+      <div class="row"><label class="f">Orden en la web <span class="small muted">(opcional, menor = antes)</span><input name="wo" type="number" value="${e.wo == null ? '' : esc(e.wo)}"></label>${!pubs ? `<label class="check" style="align-self:end"><input type="checkbox" name="webNoDesc" ${e.webNoDesc ? 'checked' : ''}>Sin texto en la web</label>` : ''}</div></details>
+    <div class="foot">${id ? '<button type="button" class="btn danger" data-a="cvEntryDel">Eliminar</button>' : ''}${id ? `<label class="f" style="flex:none;margin:0"><select name="moveTo" aria-label="Mover a otra sección">${cvData().sections.map(x => opt(x.id, s.id, 'En: ' + L2(x.title, 'es'))).join('')}</select></label>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'cvEntry', sec: secId, id });
+}
+function editCvSection(id) {
+  const s = id ? cvSec(id) : { title: { es: '', en: '' }, kind: 'entries', entries: [] };
+  openSheet(`<form data-f="cvSec"><h2>${id ? 'Sección' : 'Nueva sección'}</h2>${bil('title', 'Título', s.title)}
+    <div class="row"><label class="f">Tipo<select name="kind">${SEC_KIND.map(([k, n]) => opt(k, s.kind || 'entries', n)).join('')}</select></label><label class="f">En la web<select name="web">${WEB_T.map(([k, n]) => opt(k, s.web || '', n)).join('')}</select></label></div>
+    <div class="row"><label class="check"><input type="checkbox" name="cv" ${s.cv !== false ? 'checked' : ''}>Sale en el CV</label><label class="check"><input type="checkbox" name="sep" ${s.sep ? 'checked' : ''}>Separador «· · ·» entre entradas</label></div>
+    <div class="row"><label class="check"><input type="checkbox" name="italicTitle" ${s.italicTitle ? 'checked' : ''}>Títulos en cursiva</label><label class="check"><input type="checkbox" name="webReverse" ${s.webReverse ? 'checked' : ''}>En la web, en orden inverso</label></div>
+    <div class="foot">${id && !s.entries.length ? '<button type="button" class="btn danger" data-a="cvSecDel">Eliminar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'cvSec', id });
+}
+function editCvHead() {
+  const cv = cvData(); const h = cv.header || {};
+  openSheet(`<form data-f="cvHead"><h2>Datos personales del CV</h2>
+    <div class="row"><label class="f">Nombre<input name="name" value="${esc(h.name || '')}"></label><label class="f">Correo <span class="small muted">(tal como se ve)</span><input name="email" value="${esc(h.email || '')}"></label></div>
+    <div class="row"><label class="f">LinkedIn <span class="small muted">(usuario)</span><input name="linkedin" value="${esc(h.linkedin || '')}"></label><label class="f">Web<input name="web" value="${esc(h.web || '')}"></label></div>
+    <label class="f">ORCID <span class="small muted">(opcional)</span><input name="orcid" value="${esc(h.orcid || '')}" placeholder="0000-0000-0000-0000"></label>
+    ${bil('city', 'Ciudad', h.city)}
+    <div class="sec">En tu web</div>
+    ${bil('pdf', 'Nombre de los PDF', cv.pdf, { hint: '(se sustituyen al publicar)' })}
+    <label class="check"><input type="checkbox" name="syncWeb" ${cv.syncWeb !== false ? 'checked' : ''}>Actualizar también las secciones de la web (investigación, publicaciones, charlas…)</label>
+    <div class="foot"><span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`);
 }
 function anecaText() {
-  const secs = {};
-  for (const m of db.merits.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''))) (secs[ANECA[m.type] || 'Otros méritos'] = secs[ANECA[m.type] || 'Otros méritos'] || []).push(m);
-  return ['Investigación', 'Docencia', 'Transferencia y divulgación', 'Otros méritos'].filter(s => secs[s]).map(s => `${s.toUpperCase()}\n` + secs[s].map(m => `- ${m.date ? m.date.slice(0, 7) : '—'} · ${(MERIT_T.find(t => t[0] === m.type) || [])[1]} · ${m.title}${m.place ? ' · ' + m.place : ''}${m.who ? ' · ' + m.who : ''}${m.url ? ' · ' + m.url : ''}`).join('\n')).join('\n\n');
+  const cv = cvData(); if (!cv) return '';
+  return cv.sections.filter(s => s.cv !== false && s.kind !== 'refs').map(s => `${L2(s.title, 'es').toUpperCase()}\n` + (s.entries || []).filter(e => e.cv !== false).map(e => `- ${cvDateLabel(e, 'es') || '—'} · ${(s.kind === 'pubs' ? L2(e.authors, 'es') + ', ' + L2(e.title, 'es') + ', ' + L2(e.meta, 'es') : [L2(e.title, 'es'), L2(e.sub, 'es')].filter(Boolean).join(' · ') || String(L2(e.desc, 'es')).split('\n')[0]).replace(/\*\*|\*/g, '')}`).join('\n')).join('\n\n');
+}
+function cvAddEntry(secId, entry, sTitle) {
+  const cv = cvData(); if (!cv) return false;
+  let s = cvSec(secId); if (!s) { s = { id: secId, title: sTitle || { es: secId, en: secId }, kind: 'entries', entries: [] }; cv.sections.push(s); }
+  s.entries.push(Object.assign({ id: uid() }, entry)); cvSave(); return true;
+}
+
+/* ---- publicar en tu web (GitHub) ---- */
+const GHK = 'centralita.gh';
+const ghCfg = () => { try { return JSON.parse(localStorage.getItem(GHK) || '{}'); } catch (e) { return {}; } };
+const ghSet = o => localStorage.setItem(GHK, JSON.stringify(Object.assign(ghCfg(), o)));
+const b64utf8 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(o); };
+const utf8b64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function gh(path, opt = {}, token) {
+  const r = await fetch('https://api.github.com' + path, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + (token || ghCfg().token), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt.body ? { 'Content-Type': 'application/json' } : {}) }));
+  if (r.status === 404 && opt.allow404) return null;
+  if (!r.ok) { let m = ''; try { m = (await r.json()).message; } catch (e) { /* nada */ } const err = new Error(m || 'HTTP ' + r.status); err.status = r.status; throw err; }
+  return r.status === 204 ? {} : r.json();
+}
+async function ghPut(repo, path, text, msg) {
+  const cur = await gh(`/repos/${repo}/contents/${encodeURI(path)}`, { allow404: true });
+  if (cur && cur.content && utf8b64(cur.content) === text) return false;
+  await gh(`/repos/${repo}/contents/${encodeURI(path)}`, { method: 'PUT', body: JSON.stringify({ message: msg, content: b64utf8(text), sha: cur ? cur.sha : undefined }) });
+  return true;
+}
+async function ghFiles() {
+  const get = async p => (await fetch(p, { cache: 'no-cache' })).text();
+  return { 'centralita/cvbuild.js': await get('./web/cvbuild.js'), 'centralita/build.mjs': await get('./web/build.mjs'), '.github/workflows/centralita-cv.yml': await get('./web/workflow/centralita-cv.yml') };
+}
+function ghConnectSheet(msg) {
+  const c = ghCfg();
+  openSheet(`<form data-f="ghConnect"><h2>Conectar tu web</h2><p class="small muted" style="margin:0">Se hace una sola vez y tarda unos 3 minutos. Después, publicar será pulsar un botón: no tendrás que volver a entrar en GitHub.</p>
+    <ol class="steps small"><li>Abre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">esta página de GitHub</a> (ya con tu sesión iniciada).</li>
+      <li>Ponle de nombre <b>Centralita</b> y la caducidad más larga que te deje.</li>
+      <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca tu web (<code>usuario.github.io</code>).</li>
+      <li>En <b>Permissions → Repository permissions</b>, pon en <b>Read and write</b>: <b>Contents</b>, <b>Workflows</b> y <b>Pages</b>; y en <b>Read-only</b>: <b>Actions</b>.</li>
+      <li>Pulsa <b>Generate token</b>, cópialo y pégalo aquí.</li></ol>
+    ${msg ? `<p class="small od" style="margin:0">${esc(msg)}</p>` : ''}
+    <label class="f">Token<input name="token" type="password" autocomplete="off" value="${esc(c.token || '')}" placeholder="github_pat_…" required></label>
+    <label class="f">Repositorio de tu web <span class="small muted">(si lo dejas vacío, uso usuario.github.io)</span><input name="repo" value="${esc(c.repo || '')}" placeholder="usuario/usuario.github.io"></label>
+    <p class="small muted" style="margin:0">El token se guarda solo en este dispositivo y solo da acceso al repositorio de tu web.</p>
+    <div class="foot">${c.token ? '<button type="button" class="btn ghost" data-a="ghForget">Desconectar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Conectar e instalar</button></div></form>`);
+}
+async function ghConnect(token, repo) {
+  openSheet('<h2>Conectando con tu web…</h2><div class="spinner" aria-hidden="true"></div><p class="small muted" id="ghst">Comprobando el token</p>');
+  const st = t => { const el = $('#ghst'); if (el) el.textContent = t; };
+  try {
+    const me = await gh('/user', {}, token);
+    repo = repo || `${me.login}/${me.login}.github.io`; if (!repo.includes('/')) repo = me.login + '/' + repo;
+    await gh(`/repos/${repo}`, {}, token);
+    ghSet({ token, repo, login: me.login });
+    st('Instalando el generador del CV en tu web');
+    const files = await ghFiles();
+    for (const [p, txt] of Object.entries(files)) { st('Subiendo ' + p); await ghPut(repo, p, txt, 'Centralita: instalar el generador del CV'); }
+    closeSheet(); toast('Web conectada. Ya puedes publicar tu CV'); render();
+  } catch (e) {
+    ghConnectSheet(e.status === 401 ? 'GitHub no acepta ese token: revisa que lo has copiado entero.' : e.status === 403 ? 'Al token le faltan permisos (Contents, Workflows y Pages en lectura y escritura).' : e.status === 404 ? 'No encuentro ese repositorio o el token no tiene acceso a él.' : 'No se pudo conectar: ' + e.message);
+  }
+}
+let ghPoll = null;
+async function ghPublish() {
+  const c = ghCfg(); const cv = cvData(); if (!c.token || !cv) return;
+  clearInterval(ghPoll);
+  openSheet('<h2>Publicando tu CV…</h2><div class="spinner" aria-hidden="true"></div><p class="small muted" id="ghst">Enviando los datos a tu web</p>');
+  const st = (t, done) => { const el = $('#ghst'); if (el) el.innerHTML = t; if (done) { const sp = $('#panel .spinner'); if (sp) sp.remove(); } };
+  try {
+    const t0 = new Date(Date.now() - 5000).toISOString();
+    const files = await ghFiles();
+    for (const [p, txt] of Object.entries(files)) await ghPut(c.repo, p, txt, 'Centralita: actualizar el generador del CV');
+    const changed = await ghPut(c.repo, 'centralita/cv.json', JSON.stringify(cv, null, 1) + '\n', 'CV actualizado desde la Centralita');
+    ghSet({ published: Date.now() }); render();
+    if (!changed) { st(`Tu web ya tenía esta versión del CV. <a href="https://${esc(c.repo.split('/')[1])}" target="_blank" rel="noopener">Ver tu web</a>`, true); return; }
+    st('Datos enviados. GitHub está generando los PDF y actualizando la web (1–3 minutos)…');
+    let n = 0;
+    ghPoll = setInterval(async () => {
+      if (++n > 60) { clearInterval(ghPoll); st('Está tardando más de lo normal. Puedes cerrar: seguirá en segundo plano.', true); return; }
+      try {
+        const r = await gh(`/repos/${c.repo}/actions/workflows/centralita-cv.yml/runs?per_page=1&created=%3E%3D${encodeURIComponent(t0)}`, { allow404: true });
+        const run = r && r.workflow_runs && r.workflow_runs[0]; if (!run) return;
+        if (run.status !== 'completed') { st(`Generando los PDF y la web… <span class="small">(${run.status === 'queued' ? 'en cola' : 'en marcha'})</span>`); return; }
+        clearInterval(ghPoll);
+        if (run.conclusion === 'success') { st(`Listo: tu CV y tu web están actualizados. <a href="https://${esc(c.repo.split('/')[1])}" target="_blank" rel="noopener">Ver tu web</a> <span class="small muted">(puede tardar un minuto más en verse)</span>`, true); toast('CV publicado'); }
+        else st(`Algo falló al generar el CV. <a href="${esc(run.html_url)}" target="_blank" rel="noopener">Ver el detalle</a>. Si una fórmula tiene un error de LaTeX, corrígela y vuelve a publicar.`, true);
+      } catch (e) { /* sin permiso para ver el estado: no pasa nada */ }
+    }, 6000);
+  } catch (e) { st(e.status === 401 ? 'El token ha caducado o ya no es válido. Vuelve a conectar tu web.' : 'No se pudo publicar: ' + esc(e.message), true); }
 }
 
 /* ---- Radar de convocatorias (becas) ---- */
@@ -2750,10 +2876,16 @@ document.addEventListener('click', e => {
   const A = {
     ctab: () => { ui.ctab = b.dataset.k; render(); },
     ctabGo: () => { ui.ctab = b.dataset.k; },
-    newMerit: () => editMerit(null), editMerit: () => editMerit(id),
-    meritDel: () => { const c = sheetCtx; closeSheet(); remove('merits', c.id); },
-    cvEs: () => { if (!db.merits.length) return toast('Añade primero algún mérito'); dl('cv-es.tex', cvTex('es'), 'application/x-tex'); toast('CV en español descargado (.tex)'); },
-    cvEn: () => { if (!db.merits.length) return toast('Añade primero algún mérito'); dl('cv-en.tex', cvTex('en'), 'application/x-tex'); toast('CV en inglés descargado (.tex)'); },
+    cvStartWeb: () => cvStart(true), cvStartBlank: () => cvStart(false),
+    cvLang: () => { ui.cvl = b.dataset.k; render(); },
+    cvHead: () => editCvHead(), cvTexDl: () => { const l = b.dataset.k || 'es'; dl(`cv-${l}.tex`, CVBuild.tex(cvData(), l), 'application/x-tex'); toast('Descargado: compílalo con pdfLaTeX (por ejemplo en Overleaf)'); },
+    cvEntry: () => editCvEntry(b.dataset.s, id), cvEntryNew: () => editCvEntry(b.dataset.s, null),
+    cvEntryDel: () => { const c = sheetCtx; const sx = cvSec(c.sec); sx.entries = sx.entries.filter(e => e.id !== c.id); cvSave(); closeSheet(); commit(); toast('Entrada eliminada'); },
+    cvEntryUp: () => { const sx = cvSec(b.dataset.s); const i = sx.entries.findIndex(e => e.id === id); if (i > 0) { [sx.entries[i - 1], sx.entries[i]] = [sx.entries[i], sx.entries[i - 1]]; cvSave(); commit(); } },
+    cvSecEdit: () => editCvSection(id), cvSecNew: () => editCvSection(null),
+    cvSecUp: () => { const ss = cvData().sections; const i = ss.findIndex(x => x.id === id); if (i > 0) { [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]]; cvSave(); commit(); } },
+    cvSecDel: () => { const c = sheetCtx; cvData().sections = cvData().sections.filter(x => x.id !== c.id); cvSave(); closeSheet(); commit(); },
+    ghConnect: () => ghConnectSheet(), ghPublish: () => ghPublish(), ghForget: () => { localStorage.removeItem(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
     aneca: () => { const t = anecaText(); openSheet(`<h2>Resumen por apartados</h2><p class="small muted" style="margin:0">Orientativo, con los apartados de la ANECA. Para solicitudes oficiales hará falta el CVN de la FECYT, pero tendrás todo a mano.</p><textarea readonly rows="14" id="anecat">${esc(t || 'Sin méritos todavía.')}</textarea><div class="foot"><button class="btn" data-a="anecaDl">Descargar .txt</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="anecaCopy">Copiar</button></div>`); },
     anecaCopy: () => copyText(anecaText()), anecaDl: () => dl('meritos-aneca.txt', anecaText()),
     callFollow: () => { const c = CALLS.find(x => x[0] === b.dataset.k); if (c) editApp(null, { uni: c[2], program: c[1], kind: 'beca', yearly: true, call: c[0], notes: c[3], docs: [] }); },
@@ -2764,7 +2896,7 @@ document.addEventListener('click', e => {
     pplSkip: () => { db.settings.pplSkip = T(); commit(); },
     newConf: () => editConf(null), editConf: () => editConf(id), confDel: () => { const c = sheetCtx; closeSheet(); remove('confs', c.id); },
     confPeople: () => { const c = byId('confs', sheetCtx.id); let n = 0; for (const line of (c.people || '').split('\n')) { const [name, why] = line.split(/\s+[—–-]\s+/); if (!name || !name.trim() || db.people.some(p => norm(p.name) === norm(name.trim()))) continue; db.people.push({ id: uid(), name: name.trim(), kind: 'academico', org: '', where: c.name, topics: (why || '').trim(), every: 3, last: c.end || c.start || '', ask: [] }); n++; } commit(); toast(n ? `${n} contactos añadidos a tu red` : 'Ya estaban todos en tu red'); },
-    confMerit: () => { const c = byId('confs', sheetCtx.id); closeSheet(); editMerit(null, { type: c.talk ? 'charla' : 'congreso', title: c.talk ? `«${c.talk}», ${c.name}` : c.name, date: c.start || T(), end: c.end || '', place: c.place || '', url: c.url || '' }); },
+    confMerit: () => { const c = byId('confs', sheetCtx.id); if (!cvData()) return toast('Crea antes tu CV en Carrera → CV'); closeSheet(); const st = (c.start || T()).slice(0, 7); if (c.talk) editCvEntry('talks', null, { start: st, title: { es: c.talk, en: c.talk }, desc: { es: [c.name, c.place].filter(Boolean).join(', ') + '.', en: [c.name, c.place].filter(Boolean).join(', ') + '.' } }); else editCvEntry(cvSec('engagement') ? 'engagement' : cvData().sections[0].id, null, { start: st, title: { es: c.name, en: c.name }, sub: { es: c.place || '', en: c.place || '' } }); },
     newGroup: () => editGroup(null), editGroup: () => editGroup(id), groupDel: () => { const c = sheetCtx; closeSheet(); remove('groups', c.id); },
     groupApp: () => { const g = byId('groups', sheetCtx.id); closeSheet(); editApp(null, { uni: g.uni, program: g.name ? 'Doctorado · ' + g.name : 'Doctorado', url: g.url, group: g.id, notes: [g.people, g.topics].filter(Boolean).join('\n') }); },
     qFilter: () => { ui.qf = b.dataset.k; render(); }, editQ: () => editQ(id),
@@ -2785,7 +2917,8 @@ document.addEventListener('click', e => {
     sheetGen: () => genSheet(id),
     portfolio: () => { const t = portfolioText(); openSheet(`<h2>Portafolio docente</h2><p class="small muted" style="margin:0">Borrador hecho con tus clases. Complétalo con ejemplos concretos: lo piden las solicitudes de doctorado y, más adelante, la ANECA.</p><textarea rows="16" id="portt">${esc(t)}</textarea><div class="foot"><button class="btn ghost" data-a="portMerit">Añadir a méritos</button><span class="grow"></span><button class="btn" data-a="portDl">Descargar</button><button class="btn pri" data-a="portCopy">Copiar</button></div>`); },
     portCopy: () => copyText(($('#portt') || {}).value || portfolioText()), portDl: () => dl('portafolio-docente.txt', ($('#portt') || {}).value || portfolioText()),
-    portMerit: () => { const ls = db.lessons; const first = ls.map(l => l.date).sort()[0] || T(); const hrs = Math.round(ls.reduce((a, l) => a + (l.dur || 60), 0) / 60); const nS = db.students.length; const title = `Clases particulares de matemáticas (${nS} ${nS === 1 ? 'alumno' : 'alumnos'}, ${hrs <= 1 ? 'una hora' : 'unas ' + hrs + ' horas'})`; const m = db.merits.find(x => x.type === 'docencia' && x.auto); if (m) Object.assign(m, { title, date: first, end: T() }); else db.merits.push({ id: uid(), type: 'docencia', title, titleEn: `Private mathematics tutoring (${nS} ${nS === 1 ? 'student' : 'students'}, about ${hrs} ${hrs === 1 ? 'hour' : 'hours'})`, date: first, end: T(), place: '', who: '', url: '', notes: '', auto: true }); closeSheet(); commit(); toast('Añadido a tus méritos'); },
+    portMerit: () => { if (!cvData()) return toast('Crea antes tu CV en Carrera → CV'); const ls = db.lessons; const y0 = (ls.map(l => l.date).sort()[0] || T()).slice(0, 4); const sx = cvSec('outreach'); const e0 = sx && sx.entries.find(e => /clases particulares|tutoring/i.test(L2(e.title, 'es') + L2(e.title, 'en'))); if (e0) { if (!e0.start || e0.start > y0) e0.start = y0; e0.end = 'now'; cvSave(); } else cvAddEntry('outreach', { start: y0, end: 'now', title: { es: 'Clases particulares de matemáticas', en: 'Private tutoring in mathematics' }, desc: { es: 'Estudiantes de secundaria y de universidad.', en: 'Secondary school and university students.' }, cv: false }, { es: 'Docencia y divulgación', en: 'Teaching and Outreach' }); closeSheet(); commit(); toast('Actualizado en tu CV (Docencia y divulgación)'); },
+    portMeritOld: () => { const ls = db.lessons; const first = ls.map(l => l.date).sort()[0] || T(); const hrs = Math.round(ls.reduce((a, l) => a + (l.dur || 60), 0) / 60); const nS = db.students.length; const title = `Clases particulares de matemáticas (${nS} ${nS === 1 ? 'alumno' : 'alumnos'}, ${hrs <= 1 ? 'una hora' : 'unas ' + hrs + ' horas'})`; const m = db.merits.find(x => x.type === 'docencia' && x.auto); if (m) Object.assign(m, { title, date: first, end: T() }); else db.merits.push({ id: uid(), type: 'docencia', title, titleEn: `Private mathematics tutoring (${nS} ${nS === 1 ? 'student' : 'students'}, about ${hrs} ${hrs === 1 ? 'hour' : 'hours'})`, date: first, end: T(), place: '', who: '', url: '', notes: '', auto: true }); closeSheet(); commit(); toast('Añadido a tus méritos'); },
     clipPaste: () => clipCheck(true), clipX: () => { ui.clip = null; render(); },
     clipPaper: () => { const c = ui.clip; let l = db.lists.find(x => x.kind === 'lectura'); if (!l) { l = { id: uid(), name: 'Papers por leer', kind: 'lectura', items: [] }; db.lists.push(l); } l.items = (l.items || []).concat([{ id: uid(), t: c.label, url: c.url, st: 'pendiente', d: false }]); ui.clip = null; commit(); toast('Añadido a ' + l.name); },
     clipLink: () => { const c = ui.clip; db.links.push({ id: uid(), name: c.label.slice(0, 40), url: c.url }); ui.clip = null; commit(); toast('Acceso añadido'); },
@@ -2815,7 +2948,33 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const fd = new FormData(f); const g = n => String(fd.get(n) ?? '').trim(); const c = sheetCtx || {};
   const upsert = (col, data, extra = {}) => { if (c.id) Object.assign(byId(col, c.id), data); else db[col].push(Object.assign({ id: uid(), created: Date.now() }, extra, data)); };
-  if (k === 'merit') { upsert('merits', { type: g('type'), title: g('title'), titleEn: g('titleEn'), date: g('date'), end: g('end'), place: g('place'), who: g('who'), url: g('url'), notes: g('notes') }); closeSheet(); commit(); toast('Mérito guardado'); }
+  if (k === 'cvEntry') {
+    const sx = cvSec(c.sec); if (!sx) return; const two = n => ({ es: g(n + '_es'), en: g(n + '_en') }); const any = o => o.es || o.en ? o : undefined;
+    const e = c.id ? sx.entries.find(x => x.id === c.id) : { id: uid() };
+    const isP = sx.kind === 'pubs';
+    if (isP) Object.assign(e, { authors: two('authors'), title: two('title'), meta: two('meta'), arxiv: g('arxiv') });
+    else Object.assign(e, { start: g('start'), end: fd.get('now') ? 'now' : g('end'), expected: !!fd.get('expected'), title: two('title'), sub: two('sub'), desc: two('desc'), cols2: !!fd.get('cols2') });
+    for (const k2 of ['webTitle', 'webSub', 'webDesc', 'webSup']) { if (fd.has(k2 + '_es')) { const v = any(two(k2)); if (v) e[k2] = v; else delete e[k2]; } }
+    e.cv = !!fd.get('cv'); if (e.cv) delete e.cv;
+    const w = g('web'); if (w === '__inherit') delete e.web; else e.web = w;
+    if (g('wo') !== '') e.wo = +g('wo'); else delete e.wo;
+    if (fd.get('webNoDesc')) e.webNoDesc = true; else delete e.webNoDesc;
+    if (!c.id) sx.entries.push(e);
+    const mv = g('moveTo'); if (c.id && mv && mv !== sx.id && cvSec(mv)) { sx.entries = sx.entries.filter(x => x.id !== e.id); cvSec(mv).entries.push(e); }
+    cvSave(); closeSheet(); commit(); toast('Guardado' + (ghCfg().token ? ' · recuerda publicar' : ''));
+  }
+  else if (k === 'cvSec') {
+    const cv = cvData(); const cvOn = !!fd.get('cv');
+    const data = { title: { es: g('title_es'), en: g('title_en') }, kind: g('kind'), web: g('web'), sep: !!fd.get('sep'), italicTitle: !!fd.get('italicTitle'), webReverse: !!fd.get('webReverse') };
+    const sx = c.id ? cvSec(c.id) : Object.assign({ id: uid(), entries: [] }); Object.assign(sx, data); if (cvOn) delete sx.cv; else sx.cv = false;
+    if (!c.id) cv.sections.push(sx);
+    cvSave(); closeSheet(); commit();
+  }
+  else if (k === 'cvHead') {
+    const cv = cvData(); cv.header = { name: g('name'), email: g('email'), linkedin: g('linkedin'), web: g('web'), orcid: g('orcid'), city: { es: g('city_es'), en: g('city_en') } };
+    cv.pdf = { es: g('pdf_es') || 'CV ES.pdf', en: g('pdf_en') || 'CV.pdf' }; cv.syncWeb = !!fd.get('syncWeb'); cvSave(); closeSheet(); commit(); toast('Guardado');
+  }
+  else if (k === 'ghConnect') { ghConnect(g('token'), g('repo')); }
   else if (k === 'person') { upsert('people', { name: g('name'), kind: g('kind'), org: g('org'), where: g('where'), topics: g('topics'), email: g('email'), phone: g('phone'), url: g('url'), every: +g('every') || 0, last: g('last'), notes: g('notes') }, { ask: [] }); closeSheet(); commit(); }
   else if (k === 'pAsk') { const p = byId('people', f.dataset.id); if (p && g('t')) { p.ask = (p.ask || []).concat([{ id: uid(), t: g('t'), d: false }]); save(); openPerson(p.id); setTimeout(() => { const i = $('[data-f=pAsk] input'); if (i) i.focus(); }, 0); } }
   else if (k === 'conf') {
