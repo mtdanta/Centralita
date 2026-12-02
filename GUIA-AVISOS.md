@@ -44,5 +44,5 @@ En el Worker, entra en **Settings** → **Trigger Events** (o **Triggers**) → 
 
 ## Límites y dudas
 - **Coste:** el plan gratuito de Cloudflare sobra para una persona. El Worker lee los avisos una vez por minuto y solo escribe cuando cambian.
-- **Qué se programa:** las próximas dos semanas (cada evento con su aviso). La app lo actualiza sola cada vez que la abres o la cierras; si cambias algo, abre la app para que el Worker se entere.
+- **Qué se programa:** el próximo mes (cada evento con su aviso). La app lo actualiza sola cada vez que la abres o la cierras; si cambias algo, abre la app para que el Worker se entere.
 - **Para desactivarlo:** Ajustes → **Desactivar**. Para cortarlo del todo, borra el Worker en Cloudflare.

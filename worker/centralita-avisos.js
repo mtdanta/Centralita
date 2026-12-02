@@ -49,7 +49,7 @@ export default {
     if (req.method === 'POST' && url.pathname === '/schedule') {
       const b = await req.json(); if (!b.device || !b.endpoint) return json({ error: 'Faltan datos' }, 400);
       const all = JSON.parse(await env.KV.get('all') || '{}');
-      if (!b.items || !b.items.length) delete all[b.device]; else all[b.device] = { endpoint: b.endpoint, items: b.items.slice(0, 200) };
+      if (!b.items || !b.items.length) delete all[b.device]; else all[b.device] = { endpoint: b.endpoint, items: b.items.slice(0, 400) };
       await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n: (b.items || []).length });
     }
     if (req.method === 'POST' && url.pathname === '/test') { const b = await req.json(); const r = await sendPush(env, b.endpoint, b.body); return json({ ok: r.ok, status: r.status }, r.ok ? 200 : 502); }
