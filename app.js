@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -454,7 +454,7 @@ function vAgenda() {
     <button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">Horario fijo</button>${pj().sharedCal || pj().email ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</div>`;
   const body = ui.agMode === 'semana' ? weekGrid(ws) : monthGrid(ws);
   const queue = db.tasks.filter(t => !t.done && !t.plan).sort(taskSort);
-  return topbar('Agenda') + tb + `<div class="agwrap"><div>${body}</div>
+  return topbar('Agenda') + tb + `<div class="agwrap"><div class="swipe ${ui.slide || ''}" id="agswipe">${body}</div>
     <aside class="card queue"><div class="card-h"><h2>Por planificar</h2><span class="small muted">${queue.length}</span></div>
     <p class="small muted" style="margin:0">Arrastra una tarea a un día, o pulsa «Hoy».</p>
     ${queue.length ? `<ul class="tasks">${queue.slice(0, 30).map(t => taskRow(t, { drag: true, quick: true })).join('')}</ul>` : '<p class="empty">Todo planificado.</p>'}</aside></div>`;
@@ -673,7 +673,7 @@ function vAjustes() {
   <section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
     ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>
   <section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
-    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section>
+    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section>
   <section class="card"><h2>Copia de seguridad</h2>
     <div class="foot"><button class="btn" data-a="export">Descargar copia</button><label class="btn" for="imp">Restaurar copia</label><input id="imp" type="file" accept="application/json,.json" data-ch="import" class="sr"></div>
     <div class="foot"><button class="btn danger" data-a="wipe">Borrar todo</button></div></section>
@@ -738,6 +738,8 @@ function editEvent(id, preset = {}, ext) {
     ${ext && ext.recurring ? '<p class="small muted" style="margin:0">Este evento se repite: los cambios afectan solo a este día.</p>' : `<div class="seg" role="radiogroup"><label class="chip" style="border:0"><input type="radio" name="repeat" value="none" ${!weekly ? 'checked' : ''}>Una vez</label><label class="chip" style="border:0"><input type="radio" name="repeat" value="weekly" ${weekly ? 'checked' : ''}>Cada semana</label></div>`}
     <label class="f" data-show="none" ${weekly ? 'hidden' : ''}>Fecha<input type="date" name="date" value="${esc(e.date || T())}"></label>
     <div class="f" data-show="weekly" ${weekly ? '' : 'hidden'}>Días<div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip"><input type="checkbox" name="days" value="${d}" ${(e.days || []).includes(d) ? 'checked' : ''}>${DOW[d]}</label>`).join('')}</div></div>
+    <div class="row" data-show="weekly" ${weekly ? '' : 'hidden'}><label class="f">Desde<input type="date" name="from" value="${esc(e.date || T())}"></label><label class="f">Hasta <span class="small muted">(opcional)</span><input type="date" name="until" value="${esc(e.until || '')}"></label></div>
+    <p class="small muted" data-show="weekly" ${weekly ? '' : 'hidden'} style="margin:0">Por ejemplo, hasta el final del cuatrimestre. Si lo dejas vacío, se repite siempre.</p>
     <div class="row"><label class="f">Empieza<input type="time" name="start" value="${esc(e.start || '')}"></label><label class="f">Termina<input type="time" name="end" value="${esc(e.end || '')}"></label></div>
     <label class="check"><input type="checkbox" name="allDay" ${e.allDay ? 'checked' : ''}>Todo el día</label>
     ${calSelect(curCal)}
@@ -824,7 +826,7 @@ function moreMenu() {
 function fixedList() {
   const fixed = db.events.filter(e => e.repeat === 'weekly');
   openSheet(`<h2>Horario fijo</h2><p class="small muted" style="margin:0">Clases, clases particulares, rutinas… Se pintan solas cada semana.</p>
-    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Aún no tienes horario fijo.</p>'}
+    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Aún no tienes horario fijo.</p>'}
     <div class="foot"><button class="btn" data-a="newFixed">+ Añadir</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 
@@ -890,10 +892,11 @@ async function saveForm(f) {
     else db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false }, data));
   } else if (c.kind === 'event' || c.kind === 'ext') {
     const repeat = g('repeat') === 'weekly' ? 'weekly' : 'none';
-    const data = { title: g('title') || 'Sin título', repeat, date: repeat === 'none' ? (g('date') || T()) : (c.id && byId('events', c.id) && byId('events', c.id).date) || T(), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
+    const data = { title: g('title') || 'Sin título', repeat, until: repeat === 'weekly' ? (g('until') || null) : null, date: repeat === 'none' ? (g('date') || T()) : (g('from') || (c.id && byId('events', c.id) && byId('events', c.id).date) || T()), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
     if (data.start && !data.end) data.end = addMinutes(data.start, 60);
     if (!data.start) data.allDay = true;
     if (repeat === 'weekly' && !data.days.length) { toast('Elige al menos un día'); return; }
+    if (data.until && data.until < data.date) { toast('La fecha «Hasta» es anterior a «Desde»'); return; }
     const target = f.elements.cal ? f.elements.cal.value : (c.kind === 'ext' ? c.ext.src + '|' + c.ext.cal : 'local');
     const ext = c.ext;
     const dropExt = async () => { await calApi(ext.src).remove(ext.cal, ext.gid); GC.events.delete(evKey(ext)); };
@@ -903,7 +906,7 @@ async function saveForm(f) {
     } else {
       const { src, cal } = splitTarget(target);
       const ev = Object.assign({}, data, { weekly: repeat === 'weekly' });
-      if (repeat === 'weekly') ev.date = nextWeekday(T(), data.days);
+      if (repeat === 'weekly') ev.date = nextWeekday(data.date > T() ? data.date : T(), data.days);
       closeSheet();
       await gTry(async () => {
         if (ext && ext.src === src && ext.cal === cal) { const r = await calApi(src).update(cal, ext.gid, ev); putItem(r, src, cal); }
@@ -1652,6 +1655,44 @@ document.addEventListener('drop', e => { const d = e.target.closest && e.target.
 if (FS) { renderFocus(); tickFocus(); }
 
 
+
+/* ---------- deslizar la agenda ---------- */
+function agShift(dir) {
+  ui.slide = dir > 0 ? 'from-right' : 'from-left';
+  if (ui.agMode === 'semana') ui.week = addDays(ui.week, 7 * dir);
+  else { const d = fromDs(ui.week); ui.week = ds(new Date(d.getFullYear(), d.getMonth() + dir, 1)); }
+  render(); ui.slide = '';
+}
+let swX = null, swY = null, swT = 0;
+document.addEventListener('touchstart', e => {
+  if (ui.view !== 'agenda' || !e.target.closest('#agswipe') || e.touches.length !== 1) { swX = null; return; }
+  swX = e.touches[0].clientX; swY = e.touches[0].clientY; swT = Date.now();
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (swX == null) return;
+  const dx = e.touches[0].clientX - swX, dy = e.touches[0].clientY - swY;
+  const el = $('#agswipe'); if (el && Math.abs(dx) > Math.abs(dy) * 1.3) el.style.transform = `translateX(${dx * 0.35}px)`;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (swX == null) return;
+  const t = e.changedTouches[0]; const dx = t.clientX - swX, dy = t.clientY - swY;
+  const el = $('#agswipe'); if (el) el.style.transform = '';
+  swX = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - swT < 800) agShift(dx < 0 ? 1 : -1);
+});
+let wheelAcc = 0, wheelT = null, wheelLock = 0;
+document.addEventListener('wheel', e => {
+  if (ui.view !== 'agenda' || !e.target.closest('#agswipe') || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  if (Date.now() < wheelLock) return;
+  wheelAcc += e.deltaX; clearTimeout(wheelT); wheelT = setTimeout(() => { wheelAcc = 0; }, 200);
+  if (Math.abs(wheelAcc) > 120) { agShift(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; wheelLock = Date.now() + 600; }
+}, { passive: false });
+document.addEventListener('keydown', e => {
+  if (ui.view !== 'agenda' || !sheet.hidden || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+  if (e.key === 'ArrowRight') agShift(1); else if (e.key === 'ArrowLeft') agShift(-1);
+});
+
 /* ---------- eventos ---------- */
 let wipeArmed = false;
 document.addEventListener('click', e => {
@@ -1691,8 +1732,8 @@ document.addEventListener('click', e => {
       remove({ task: 'tasks', event: 'events', date: 'dates', link: 'links', project: 'projects', note: 'notes', tpl: 'templates' }[c.kind], c.id);
     },
     toastAct: () => { const f = toastFn; hideToast(); if (f) f(); },
-    prev: () => { ui.week = ui.agMode === 'semana' ? addDays(ui.week, -7) : (() => { const d = fromDs(ui.week); return ds(new Date(d.getFullYear(), d.getMonth() - 1, 1)); })(); render(); },
-    next: () => { ui.week = ui.agMode === 'semana' ? addDays(ui.week, 7) : (() => { const d = fromDs(ui.week); return ds(new Date(d.getFullYear(), d.getMonth() + 1, 1)); })(); render(); },
+    prev: () => agShift(-1),
+    next: () => agShift(1),
     thisWeek: () => { ui.week = ui.agMode === 'semana' ? mondayOf(T()) : T().slice(0, 8) + '01'; render(); },
     agMode: () => { ui.agMode = b.dataset.m; ui.week = ui.agMode === 'semana' ? mondayOf(ui.week) : ui.week.slice(0, 8) + '01'; render(); },
     gotoWeek: () => { ui.agMode = 'semana'; ui.week = mondayOf(b.dataset.d); if (ui.view !== 'agenda') location.hash = '#agenda'; else render(); },

@@ -84,7 +84,7 @@
       const b = { subject: ev.title, body: { contentType: 'text', content: ev.notes || '' }, location: { displayName: ev.place || '' }, isAllDay: !!(ev.allDay || !ev.start) };
       if (b.isAllDay) { b.start = { dateTime: ev.date + 'T00:00:00', timeZone: tz() }; b.end = { dateTime: nextDay(ev.date) + 'T00:00:00', timeZone: tz() }; }
       else { b.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz() }; b.end = { dateTime: `${ev.date}T${ev.end || ev.start}:00`, timeZone: tz() }; }
-      if (ev.weekly && ev.days && ev.days.length) b.recurrence = { pattern: { type: 'weekly', interval: 1, daysOfWeek: ev.days.map(d => DAYS[d]) }, range: { type: 'noEnd', startDate: ev.date } };
+      if (ev.weekly && ev.days && ev.days.length) b.recurrence = { pattern: { type: 'weekly', interval: 1, daysOfWeek: ev.days.map(d => DAYS[d]) }, range: ev.until ? { type: 'endDate', startDate: ev.date, endDate: ev.until } : { type: 'noEnd', startDate: ev.date } };
       return b;
     }
     function toItem(e, cal) {

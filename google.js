@@ -105,7 +105,7 @@
       b.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz() };
       b.end = { dateTime: `${ev.date}T${ev.end || ev.start}:00`, timeZone: tz() };
     }
-    if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',')];
+    if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',') + (ev.until ? ';UNTIL=' + ev.until.replace(/-/g, '') + 'T235959Z' : '')];
     if (ev.yearly) b.recurrence = ['RRULE:FREQ=YEARLY'];
     if (ev.taskId) b.extendedProperties = { private: { centralitaTask: ev.taskId } };
     return b;
