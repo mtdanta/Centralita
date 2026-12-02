@@ -130,6 +130,17 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - Las notificaciones usan el servicio en segundo plano de la app, así que también funcionan en Android con la app instalada.
 - La app pide a los buscadores que no la indexen.
 
+## Etapa 6.6 · Revisión de los críticos (v6.6)
+
+Un comité de «competidores» (Todoist, Linear, Google Calendar/Outlook y un equipo de QA y seguridad) buscó fallos a propósito. Lo arreglado:
+
+- **Datos a salvo:** si los datos de un dispositivo no se pueden leer, ya no arranca vacío encima; se guarda el original y se ofrece recuperar desde Drive o la máquina del tiempo. Con el bloqueo, avisa si el dispositivo se queda sin espacio y dos pestañas abiertas ya no se pisan. Un reloj mal puesto en un dispositivo ya no revierte lo que editas.
+- **Sincronización:** cada ajuste lleva su propia marca, así que vincular un dispositivo nuevo no borra los ajustes de los demás; antes de escribir en Drive se vuelve a mezclar si otro dispositivo escribió entretanto.
+- **Calendario:** eventos de varios días («Termina el») y que cruzan la medianoche, que salen en cada día y cuentan como ocupado en los huecos; crear un evento sin red lo guarda y lo sube después; editar en Outlook ya no machaca la descripción; errores en español.
+- **Sesiones:** Google (1 h) y Outlook (24 h) se renuevan solas al volver a la app; un fallo puntual de Microsoft ya no te desconecta; aviso si no se concedieron todos los permisos.
+- **Seguridad:** los enlaces externos (`?c=`, `?vincular=`) ya no escriben nada sin tu confirmación; arreglada una inyección de HTML en enlaces Markdown; la captura por correo solo acepta tus propias cuentas; el portapapeles ya no se guarda en claro; el CV siempre compila (emoji, Unicode, fórmulas peligrosas bloqueadas).
+- **Detalles:** recurrentes (Todoist), mañana/tarde con un toque, atajo Q, fechas imposibles avisadas («31 de febrero»), «de 9 a 1» = 9:00–13:00, el 29 de febrero, archivar correo con deshacer, Esc ya no tira lo escrito, importar una copia pregunta si fusionar o reemplazar.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

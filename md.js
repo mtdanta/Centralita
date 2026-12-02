@@ -11,13 +11,16 @@
     return { src, math };
   }
   function inline(s) {
+    // los enlaces se apartan con marcadores para que el autoenlazado no vuelva a tocar el HTML ya generado
+    const links = []; const keep = h => { links.push(h); return '\u0001' + (links.length - 1) + '\u0001'; };
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, t, u) => keep(`<a href="${u}" target="_blank" rel="noopener">${t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/~~([^~]+)~~/g, '<del>$1</del>')}</a>`))
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)\u0001]+)/g, (m, a, u) => a + keep(`<a href="${u}" target="_blank" rel="noopener">${u}</a>`));
     return s
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
       .replace(/~~([^~]+)~~/g, '<del>$1</del>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+      .replace(/\u0001(\d+)\u0001/g, (m, i) => links[+i]);
   }
   /** Devuelve HTML seguro. lineAttr(i) permite hacer clicables las casillas. */
   function render(text, opts = {}) {

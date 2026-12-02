@@ -45,7 +45,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
-    if ((req.headers.get('Authorization') || '') !== 'Bearer ' + env.TOKEN) return json({ error: 'No autorizado' }, 401);
+    if (!env.TOKEN || env.TOKEN.length < 16 || (req.headers.get('Authorization') || '') !== 'Bearer ' + env.TOKEN) return json({ error: 'No autorizado' }, 401);
     if (req.method === 'POST' && url.pathname === '/schedule') {
       const b = await req.json(); if (!b.device || !b.endpoint) return json({ error: 'Faltan datos' }, 400);
       const all = JSON.parse(await env.KV.get('all') || '{}');

@@ -44,7 +44,7 @@ Esta guía se sigue **una sola vez** y lleva unos 15 minutos. Sirve para que tu 
 
 Listo. En **Ajustes → Google** puedes elegir qué calendarios ver, en cuál se guardan los eventos nuevos y si quieres copiar los bloques de trabajo y las tareas a Google (para los widgets).
 
-En cada dispositivo (móvil, tablet, ordenador) solo tienes que pulsar **Conectar con Google**: el ID de cliente y tus datos se sincronizan solos.
+En los demás dispositivos (móvil, tablet, ordenador) lo más fácil es **Ajustes → Vincular otro dispositivo** y escanear el QR: le pasa el ID de cliente y te deja listo para pulsar **Conectar con Google**. Si prefieres hacerlo a mano, pega el mismo ID de cliente y conecta; a partir de ahí tus datos se sincronizan solos.
 
 ## 6. Calendario de los dos
 
@@ -75,5 +75,6 @@ A partir de ahí, en la Agenda pulsa **Hueco juntos**: te propone ratos en los q
 
 - **«Error 400: redirect_uri_mismatch»**: la URI del paso 4.4 no coincide exactamente con la que muestra la app. Cópiala con el botón y revisa la mayúscula y la barra final.
 - **«Acceso bloqueado»**: no te has añadido como usuario de prueba (paso 3.5).
-- **Error 403 al sincronizar**: falta habilitar alguna API (paso 2).
+- **Error 403 al sincronizar**: falta habilitar alguna API (paso 2), o en la pantalla de Google desmarcaste alguna casilla de permisos. La app te avisa de cuál falta: vuelve a conectar y márcalas todas.
+- **«La sesión ha caducado»**: es normal, Google da accesos de una hora. La app los renueva sola, sin pantallas, cuando vuelves a ella; solo si eso falla verás el aviso y basta con pulsar **Reconectar**.
 - **Te pide aceptar de nuevo cada cierto tiempo**: con la app en modo «Prueba», Google puede pedirte que vuelvas a aceptar los permisos cada semana. Si te molesta, en **Público** puedes pulsar **Publicar aplicación**: seguirá apareciendo el aviso de app no verificada, pero sin caducar.

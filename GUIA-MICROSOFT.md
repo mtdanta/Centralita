@@ -27,6 +27,8 @@ No hace falta «conceder consentimiento de administrador» para tu cuenta person
 2. **Añadir cuenta de Microsoft** → inicia sesión con tu cuenta personal → acepta los permisos.
 3. Para la cuenta de la Universidad, pulsa otra vez **Añadir cuenta de Microsoft** e inicia sesión con la de la US.
 
+> Microsoft deja a las apps web como esta mantener la sesión unas 24 horas seguidas. Cuando caduca, la Centralita la renueva sola (sin pantallas) al volver a abrirla; si tu cuenta necesita volver a escribir la contraseña o el doble factor, verás «Reconectar» junto a la cuenta.
+
 Cada cuenta aparece en Ajustes con sus calendarios (elige cuáles ver), la opción de mostrar su correo y el botón **Importar tareas de To Do**. En **Ajustes → Eventos nuevos** eliges dónde se guardan por defecto los eventos que crees.
 
 > En el móvil, la tablet y el ordenador tendrás que pulsar **Conectar en este dispositivo** una vez en cada uno. Si pasas más de un día sin abrir la app, Microsoft pide volver a entrar: aparecerá un botón **Reconectar Outlook**.

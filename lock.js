@@ -12,9 +12,9 @@
   const b64 = u => { let s = ''; const a = new Uint8Array(u); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
-  const isSecret = k => k === 'centralita.v1' || k === 'centralita.gcache' || k === 'centralita.gh' || k.startsWith('centralita.gtoken') || k.startsWith('centralita.mstok.');
+  const isSecret = k => k === 'centralita.v1' || k === 'centralita.gcache' || k === 'centralita.gh' || k.startsWith('centralita.gtoken') || k.startsWith('centralita.mstok.') || k === 'centralita.pushsub';
   const cfg = () => { try { return JSON.parse(localStorage.getItem(CFG) || 'null'); } catch (e) { return null; } };
-  let dek = null, rawDek = null; const mem = new Map(); const pending = new Map(); let flushT = null;
+  let dek = null, rawDek = null; const mem = new Map(); const pending = new Map(); const bad = new Set(); let flushT = null;
 
   async function aesKey(raw, usages) { return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages || ['encrypt', 'decrypt']); }
   async function seal(key, bytes) { const iv = rnd(12); return { iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)) }; }
@@ -36,20 +36,34 @@
     remove(k) { if (dek && isSecret(k)) { mem.delete(k); pending.delete(k); localStorage.removeItem(ENC + k); } localStorage.removeItem(k); },
     keys() { const out = new Set(); for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); out.add(k.startsWith(ENC) ? k.slice(ENC.length) : k); } for (const k of mem.keys()) out.add(k); return [...out]; },
     /** cifra/descifra textos sueltos (copias de la máquina del tiempo) */
+    unreadable: k => bad.has(k),
     async sealText(t) { return dek ? Object.assign({ e: 1 }, await seal(dek, te.encode(t))) : null; },
     async openText(o) { if (!dek) throw new Error('bloqueado'); return td.decode(await open(dek, o)); }
   };
   async function flush() {
     const batch = [...pending.entries()]; pending.clear();
-    for (const [k, v] of batch) { try { localStorage.setItem(ENC + k, JSON.stringify(await seal(dek, te.encode(v)))); localStorage.removeItem(k); } catch (e) { console.error('No se pudo cifrar', k, e); } }
+    for (const [k, v] of batch) {
+      try { localStorage.setItem(ENC + k, JSON.stringify(await seal(dek, te.encode(v)))); localStorage.removeItem(k); }
+      catch (e) {
+        // sin sitio (o fallo al cifrar): se avisa a la app para que lo diga en pantalla, en vez de perderlo en silencio
+        if (!pending.has(k)) pending.set(k, v);
+        window.dispatchEvent(new CustomEvent('cstore-error', { detail: { key: k, quota: e && e.name === 'QuotaExceededError' } }));
+      }
+    }
   }
+  // otra pestaña guardó algo cifrado: se descifra aquí también para no pisarlo con una copia vieja
+  window.addEventListener('storage', async e => {
+    if (!dek || !e.key || !e.key.startsWith(ENC) || e.newValue == null) return;
+    const k = e.key.slice(ENC.length);
+    try { mem.set(k, td.decode(await open(dek, JSON.parse(e.newValue)))); window.dispatchEvent(new CustomEvent('cstore-change', { detail: { key: k } })); } catch (er) { /* nada */ }
+  });
   window.addEventListener('pagehide', () => { if (pending.size) flush(); });
 
   async function unlockWith(rawDek) {
     dek = await aesKey(rawDek);
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i); if (!k || !k.startsWith(ENC)) continue;
-      try { mem.set(k.slice(ENC.length), td.decode(await open(dek, JSON.parse(localStorage.getItem(k))))); } catch (e) { console.error('Dato ilegible', k); }
+      try { mem.set(k.slice(ENC.length), td.decode(await open(dek, JSON.parse(localStorage.getItem(k))))); } catch (e) { bad.add(k.slice(ENC.length)); }
     }
     // lo que quede sin cifrar (de antes de activar el bloqueo) se cifra ahora
     for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && isSecret(k)) store.set(k, localStorage.getItem(k)); }

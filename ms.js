@@ -16,7 +16,8 @@
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const state = 'ms' + rand();
     sessionStorage.setItem(ST, JSON.stringify({ state, verifier, back: location.hash || '#hoy', silent: !!silent }));
-    const p = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query', scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: silent ? 'none' : 'select_account' });
+    const p = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query', scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: silent ? 'none' : hint ? 'login' : 'select_account' });
+    if (hint && !silent) p.delete('prompt');
     if (hint) p.set('login_hint', hint);
     location.href = AUTH + '/authorize?' + p.toString();
   }
@@ -58,7 +59,11 @@
       r = await fetch(AUTH + '/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: clientId, grant_type: 'refresh_token', refresh_token: t.refresh, scope: SCOPES }) });
       j = await r.json();
     } catch (e) { throw { code: 'offline' }; }
-    if (!r.ok) { LS.remove(TK(id)); throw { code: 'auth' }; }
+    if (!r.ok) {
+      // solo se olvida el permiso si Microsoft dice que ya no vale; un fallo puntual no te echa
+      if (j && /invalid_grant|interaction_required|consent_required/.test(j.error || '')) { LS.remove(TK(id)); throw { code: 'auth' }; }
+      throw { code: r.status >= 500 ? 'offline' : 'auth', msg: j && j.error_description };
+    }
     store(id, j); return j.access_token;
   }
   const hasToken = id => !!LS.get(TK(id));
@@ -83,8 +88,10 @@
     const nextDay = d => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
     function body(ev) {
       const b = { subject: ev.title, body: { contentType: 'text', content: ev.notes || '' }, location: { displayName: ev.place || '' }, isAllDay: !!(ev.allDay || !ev.start) };
-      if (b.isAllDay) { b.start = { dateTime: ev.date + 'T00:00:00', timeZone: tz() }; b.end = { dateTime: nextDay(ev.date) + 'T00:00:00', timeZone: tz() }; }
-      else { b.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz() }; b.end = { dateTime: `${ev.date}T${ev.end || ev.start}:00`, timeZone: tz() }; }
+      const endDay = ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date;
+      if (b.isAllDay) { b.start = { dateTime: ev.date + 'T00:00:00', timeZone: tz() }; b.end = { dateTime: nextDay(endDay) + 'T00:00:00', timeZone: tz() }; }
+      else { const endD = endDay === ev.date && ev.end && ev.end <= ev.start ? nextDay(ev.date) : endDay; b.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz() }; b.end = { dateTime: `${endD}T${ev.end || ev.start}:00`, timeZone: tz() }; }
+      if (ev.keepNotes) delete b.body; // no machacar la descripción completa (enlaces de Teams, formato…)
       if (ev.weekly && ev.days && ev.days.length) b.recurrence = { pattern: { type: 'weekly', interval: 1, daysOfWeek: ev.days.map(d => DAYS[d]) }, range: ev.until ? { type: 'endDate', startDate: ev.date, endDate: ev.until } : { type: 'noEnd', startDate: ev.date } };
       return b;
     }
@@ -93,7 +100,7 @@
       return {
         src: 'ms:' + acc, gid: e.id, cal: cal.id, calName: cal.name, title: e.subject || '(sin título)', allDay: !!e.isAllDay,
         date: sd.slice(0, 10), endDate: ed.slice(0, 10), start: e.isAllDay ? '' : sd.slice(11, 16), end: e.isAllDay ? '' : ed.slice(11, 16),
-        place: (e.location && e.location.displayName) || '', notes: e.bodyPreview || '', color: cal.color, recurring: !!e.seriesMasterId, link: e.webLink || ''
+        place: (e.location && e.location.displayName) || '', notes: e.bodyPreview || '', color: cal.color, recurring: !!e.seriesMasterId, link: e.webLink || '', free: e.showAs === 'free'
       };
     }
     return {
@@ -104,7 +111,7 @@
           return (r.value || []).map(c => ({ id: c.id, name: c.name, color: (c.hexColor && c.hexColor !== '' ? c.hexColor : NAMED[c.color] || '#0f6cbd'), writable: !!c.canEdit, primary: !!c.isDefaultCalendar }));
         },
         async events(c, from, to) {
-          let url = `me/calendars/${enc(c.id)}/calendarView?startDateTime=${from}T00:00:00&endDateTime=${to}T23:59:59&$top=200&$select=id,subject,start,end,isAllDay,location,bodyPreview,webLink,seriesMasterId,isCancelled`;
+          let url = `me/calendars/${enc(c.id)}/calendarView?startDateTime=${from}T00:00:00&endDateTime=${to}T23:59:59&$top=200&$select=id,subject,start,end,isAllDay,location,bodyPreview,webLink,seriesMasterId,isCancelled,showAs`;
           let out = [];
           while (url && out.length < 1000) { const r = await api(url); out = out.concat((r.value || []).filter(e => !e.isCancelled).map(e => toItem(e, c))); url = r['@odata.nextLink'] || ''; }
           return out;

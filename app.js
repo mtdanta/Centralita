@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.5.1';
+const VERSION = '6.6.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -64,7 +64,7 @@ const I = {
   diana: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   pegar: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h4"/>',
   camara: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-  carrera: '<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/>',
+  carrera: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14l-1.5 7 5-3 5 3-1.5-7"/>',
   personas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c2.8.1 4.8 1.8 5.5 4.9"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
@@ -83,7 +83,7 @@ const KEY = 'centralita.v1';
 const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc'];
 const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días', paseo: 'Pregunta para el paseo' };
 const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja', 'habitos', 'paseo'];
-const freshGoogle = () => ({ clientId: '', email: '', extra: [], cals: [], blocks: true, tasksMirror: true, mail: true, tasksList: '' });
+const freshGoogle = () => ({ clientId: '', email: '', extra: [], cals: [], blocks: false, tasksMirror: false, mail: true, tasksList: '' });
 const fresh = () => ({
   v: 4, tasks: [], events: [], dates: [], notes: [], tomb: {}, habits: [], focus: [],
   students: [], lessons: [], apps: [], merits: [], people: [], confs: [], groups: [], questions: [], iq: [], cvdoc: [],
@@ -103,11 +103,19 @@ const fresh = () => ({
   settings: {
     name: '', theme: 'auto', accent: '#2747d0', density: 'normal', target: '', mailKind: 'unread',
     work: { start: '09:00', end: '21:00', gap: 10 }, focusLen: { work: 25, brk: 5 }, notify: false, lastPlan: '', lastReview: '', reviewSkip: '', lastClose: '', hiddenViews: [],
-    panels: Object.keys(PANELS).map(id => ({ id, on: id !== 'semana' })),
+    panels: Object.keys(PANELS).map(id => ({ id, on: !['semana', 'proyectos', 'notas', 'accesos', 'enfoque'].includes(id) })),
     google: freshGoogle(), ms: { clientId: '', accounts: [] }, pareja: { name: '', email: '', sharedCal: '' }
   }
 });
 function upgrade(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('formato');
+  d = Object.assign({}, d);
+  // defensivo: cualquier colección rara (null, objetos sin id…) se limpia en vez de romper la app
+  for (const c of COLS) if (c in d) d[c] = Array.isArray(d[c]) ? d[c].filter(x => x && typeof x === 'object' && x.id != null) : undefined;
+  for (const c of COLS) if (d[c] === undefined) delete d[c];
+  if (d.settings && (typeof d.settings !== 'object' || Array.isArray(d.settings))) delete d.settings;
+  if (d.settings && !Array.isArray(d.settings.panels)) { d.settings = Object.assign({}, d.settings); delete d.settings.panels; }
+  if (d.tomb && typeof d.tomb !== 'object') delete d.tomb;
   const out = Object.assign(fresh(), d);
   const ds0 = d.settings || {};
   out.settings = Object.assign(fresh().settings, ds0);
@@ -129,11 +137,26 @@ function upgrade(d) {
   for (const c of ['merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc']) out[c] = d[c] || [];
   out.settings.hiddenViews = ds0.hiddenViews || [];
   out.lists.forEach(l => { if (!l.kind && /paper|lectura|leer/i.test(l.name)) l.kind = 'lectura'; });
+  out.settingsU = d.settingsU || {};
+  if (d.isNew) out.isNew = true;
   out.v = 4;
   return out;
 }
+var loadBroken = '';
 let db = load();
-function load() { try { const raw = LS.get(KEY); return raw ? upgrade(JSON.parse(raw)) : fresh(); } catch (e) { return fresh(); } }
+// «nuevo»: dispositivo recién instalado; sus ajustes por defecto pierden ante los de cualquier otro dispositivo al sincronizar
+// Si los datos no se pueden leer NO se arranca vacío encima: se guarda el original aparte y se bloquea el guardado
+function load() {
+  let raw = null;
+  try {
+    raw = LS.get(KEY);
+    if (!raw && window.CStore && CStore.unreadable && CStore.unreadable(KEY)) { loadBroken = 'cifrado'; return fresh(); }
+    return raw ? upgrade(JSON.parse(raw)) : Object.assign(fresh(), { isNew: true });
+  } catch (e) {
+    try { if (raw && !localStorage.getItem(KEY + '.corrupt')) localStorage.setItem(KEY + '.corrupt', raw); } catch (e2) { /* sin sitio */ }
+    loadBroken = 'formato'; return fresh();
+  }
+}
 const gs = () => db.settings.google;
 const ms = () => db.settings.ms;
 const pj = () => db.settings.pareja;
@@ -141,19 +164,37 @@ const pj = () => db.settings.pareja;
 /* Marcas de cambio para sincronizar entre dispositivos */
 let snap = new Map();
 const strip = x => { const { u, ...r } = x; return JSON.stringify(r); };
-function rebuildSnap() { snap = new Map(); for (const c of COLS) for (const x of db[c]) snap.set(c + ':' + x.id, strip(x)); snap.set('settings', strip(db.settings)); }
+/* Ajustes: cada ajuste lleva su propia marca de tiempo, para que al sincronizar gane el que se cambió más tarde y no el dispositivo más reciente */
+const SET_SPLIT = ['google', 'ms', 'pareja', 'work', 'focusLen', 'push', 'arxiv'];
+const SET_LOCAL = ['u', 'lastOpen'];
+function setPaths(st) {
+  const out = {};
+  for (const [k, v] of Object.entries(st || {})) {
+    if (SET_LOCAL.includes(k)) continue;
+    if (SET_SPLIT.includes(k) && v && typeof v === 'object' && !Array.isArray(v)) for (const [k2, v2] of Object.entries(v)) out[k + '.' + k2] = JSON.stringify(v2);
+    else out[k] = JSON.stringify(v);
+  }
+  return out;
+}
+function setGet(st, path) { const [a, b2] = path.split('.'); return b2 === undefined ? st[a] : (st[a] || {})[b2]; }
+function setPut(st, path, v) { const [a, b2] = path.split('.'); if (b2 === undefined) st[a] = v; else { st[a] = st[a] && typeof st[a] === 'object' ? st[a] : {}; st[a][b2] = v; } }
+// reloj «lógico»: nunca marca un cambio con una hora anterior a la última vista, aunque otro dispositivo tenga el reloj adelantado
+let hlcMax = 0;
+function seeClock() { let m = 0; for (const c of COLS) for (const x of db[c]) if (x.u > m) m = x.u; for (const v of Object.values(db.settingsU || {})) if (v > m) m = v; for (const v of Object.values(db.tomb || {})) if (v > m) m = v; hlcMax = Math.max(hlcMax, Math.min(m, Date.now() + 366 * 864e5)); }
+function rebuildSnap() { seeClock(); snap = new Map(); for (const c of COLS) for (const x of db[c]) snap.set(c + ':' + x.id, strip(x)); for (const [k, v] of Object.entries(setPaths(db.settings))) snap.set('S:' + k, v); }
 function stamp() {
-  const now = Date.now(); const seen = new Set(); let changed = false;
+  const now = Math.max(Date.now(), hlcMax + 1); const seen = new Set(); let changed = false;
   for (const c of COLS) for (const x of db[c]) {
     const k = c + ':' + x.id; seen.add(k); const s = strip(x);
     if (snap.get(k) !== s) { x.u = now; snap.set(k, s); delete db.tomb[x.id]; changed = true; }
   }
-  for (const k of [...snap.keys()]) if (k !== 'settings' && !seen.has(k)) { db.tomb[k.slice(k.indexOf(':') + 1)] = now; snap.delete(k); changed = true; }
-  const ss = strip(db.settings);
-  if (snap.get('settings') !== ss) { db.settings.u = now; snap.set('settings', ss); changed = true; }
+  for (const k of [...snap.keys()]) if (!k.startsWith('S:') && !seen.has(k)) { db.tomb[k.slice(k.indexOf(':') + 1)] = now; snap.delete(k); changed = true; }
+  db.settingsU = db.settingsU || {};
+  for (const [k, v] of Object.entries(setPaths(db.settings))) if (snap.get('S:' + k) !== v) { db.settingsU[k] = now; snap.set('S:' + k, v); changed = true; }
+  if (changed) hlcMax = now;
   return changed;
 }
-function persist() { try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
+function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
 function commit() { save(); render(); }
@@ -213,23 +254,31 @@ function putItem(raw, src, calId) {
 function eventsOn(d) {
   return db.events.filter(e => e.repeat === 'weekly'
     ? (e.days || []).includes(wd(d)) && (!e.date || e.date <= d) && (!e.until || d <= e.until) && !(e.skip || []).includes(d)
-    : e.date === d);
+    : (e.date === d || (e.endDate && e.date < d && (d < e.endDate || (d === e.endDate && e.end > '00:00')))));
 }
 function extEventsOn(d) {
   const out = [];
   for (const e of GC.events.values()) {
     if (e.taskId || !calOn(e)) continue;
     if (e.src === 'g' && !gConnected()) continue;
-    if (e.allDay ? (e.date <= d && d < e.endDate) : e.date === d) out.push(e);
+    if (e.allDay ? (e.date <= d && d < e.endDate) : (e.date === d || (e.endDate && e.date < d && (d < e.endDate || (d === e.endDate && e.end > '00:00'))))) out.push(e);
   }
   return out;
 }
 function agendaOn(d) {
-  const items = eventsOn(d).map(e => ({ k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
-  for (const e of extEventsOn(d)) items.push({ k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal });
+  const span = (e, base) => {
+    const multi = !e.allDay && e.endDate && e.endDate > e.date && e.repeat !== 'weekly';
+    if (e.allDay) { const many = e.endDate && daysBetween(e.date, e.endDate) > 1; return Object.assign(base, { start: '', end: '', bs: e.free && !many ? null : 0, be: e.free && !many ? null : 1440 }); }
+    if (!multi) return Object.assign(base, { bs: base.start ? toMin(base.start) : null, be: base.end ? toMin(base.end) : null });
+    if (d === e.date) return Object.assign(base, { end: '', sub: ['hasta el ' + fmt(e.endDate, { weekday: 'short', day: 'numeric' }) + ' ' + e.end, base.sub].filter(Boolean).join(' · '), bs: toMin(e.start), be: 1440 });
+    if (d === e.endDate) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
+    return Object.assign(base, { start: '', end: '', sub: ['continúa · todo el día', base.sub].filter(Boolean).join(' · '), bs: 0, be: 1440 });
+  };
+  const items = eventsOn(d).map(e => span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
+  for (const e of extEventsOn(d)) items.push(span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal }));
   for (const t of db.tasks) if (t.plan === d && t.time) {
     const p = proj(t.project);
-    items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: addMinutes(t.time, t.est || 60), color: p ? p.color : COLORS[1], sub: 'bloque de trabajo' + (p ? ' · ' + p.name : ''), done: t.done });
+    items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: addMinutes(t.time, t.est || 60), bs: toMin(t.time), be: toMin(addMinutes(t.time, t.est || 60)), color: p ? p.color : COLORS[1], sub: (t.repeat ? 'tarea que se repite' : 'tarea') + (p ? ' · ' + p.name : ''), done: t.done });
   }
   return items.sort((a, b) => (a.start || '00').localeCompare(b.start || '00'));
 }
@@ -239,7 +288,9 @@ const taskSort = (a, b) => (a.plan || a.due || '9999').localeCompare(b.plan || b
 function nextOcc(x) {
   if (!x.yearly) return x.date;
   const t = T(); const [, m, d] = x.date.split('-'); const y = +t.slice(0, 4);
-  let n = `${y}-${m}-${d}`; if (n < t) n = `${y + 1}-${m}-${d}`; return n;
+  // el 29 de febrero se celebra el 28 en los años no bisiestos
+  const at = yy => { const last = new Date(yy, +m, 0).getDate(); return `${yy}-${m}-${String(Math.min(+d, last)).padStart(2, '0')}`; };
+  let n = at(y); if (n < t) n = at(y + 1); return n;
 }
 function upcomingDates(days, filter) {
   const t = T();
@@ -289,18 +340,22 @@ function topbar(title, sub) {
 }
 function capture(ph) {
   return `<form class="capture" data-f="capture" autocomplete="off"><label class="sr" for="cap">Captura rápida</label>
-  <input id="cap" name="q" placeholder="${esc(ph || 'Escribe lo que sea: «reunión con Ramón el jueves a las 5»')}" enterkeyhint="done">${micBtn('cap')}${navigator.clipboard && navigator.clipboard.readText ? `<button type="button" class="iconbtn mic" data-a="clipPaste" aria-label="Pegar lo que has copiado" title="Pegar lo que has copiado">${ic('pegar', 18)}</button>` : ''}
+  <input id="cap" name="q" placeholder="${esc(ph || (matchMedia('(max-width:640px)').matches ? 'Añade algo: «cena el viernes a las 9»' : 'Escribe lo que sea: «reunión con Ramón el jueves a las 5»'))}" enterkeyhint="done">${micBtn('cap')}${navigator.clipboard && navigator.clipboard.readText ? `<button type="button" class="iconbtn mic" data-a="clipPaste" aria-label="Pegar lo que has copiado" title="Pegar lo que has copiado">${ic('pegar', 18)}</button>` : ''}
   <button class="btn pri" type="submit">Añadir</button></form><div class="ghost" id="ghost"></div><div class="preview" id="preview" aria-live="polite"></div>`;
 }
 
 /* ---------- render ---------- */
+function brokenBanner() {
+  return `<div class="banner bad" role="alert"><b>No he podido leer tus datos de este dispositivo${loadBroken === 'cifrado' ? ' (no se han podido descifrar)' : ''}.</b> Para no estropear nada, no se guarda ningún cambio hasta que elijas qué hacer. Tus datos originales siguen guardados.
+    <div class="chips" style="margin-top:8px">${gOnline() ? '<button class="btn sm pri" data-a="brokenDrive">Recuperar desde Google Drive</button>' : ''}${loadBroken === 'formato' ? '<button class="btn sm" data-a="brokenSave">Descargar los datos dañados</button>' : ''}<button class="btn sm" data-a="tmOpen">Máquina del tiempo</button><button class="btn sm ghost" data-a="brokenFresh">Empezar de cero aquí</button></div></div>`;
+}
 function render() {
   renderNav();
   const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, correo: vCorreo, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes, proyecto: vProyecto, habitos: vHabitos, listas: vListas, clases: vClases, candidaturas: vCandidaturas, resumen: vResumen, escritorio: vEscritorio, carrera: vCarrera, personas: vPersonas }[ui.view];
   document.body.classList.toggle('deskmode', ui.view === 'escritorio'); if (ui.view === 'escritorio') wakeOn(); else if (!FS) wakeOff();
   const ae = document.activeElement; const focusId = ae && ae.id;
   const val = focusId && ae.value !== undefined ? ae.value : null;
-  $('#main').innerHTML = v();
+  $('#main').innerHTML = (loadBroken ? brokenBanner() : '') + v();
   if (['cap', 'nt'].includes(focusId) && $('#' + focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
   MD.typeset($('#main'));
   ensureVisibleRange(); badge();
@@ -313,7 +368,7 @@ function taskRow(t, opts = {}) {
   if (t.plan && t.plan !== t.due && !opts.hidePlan) meta.push(`<span class="${od && !t.due ? 'od' : ''}">${t.plan === T() ? 'para hoy' : 'hacer ' + esc(dueLabel(t.plan))}</span>`);
   if (t.time) meta.push(`<span>${esc(t.time)}</span>`);
   if (t.est) meta.push(`<span>${esc(minLabel(t.est))}</span>`);
-  if (t.repeat) meta.push(`<span title="Se repite">${ic('repe', 13)}</span>`);
+  if (t.repeat) meta.push(`<span title="${esc(t.repeat === 'days' ? 'Los ' + (t.rdays || []).map(d => DOW[d]).join(', ') : REPEAT_L[t.repeat] || 'Se repite')}">${ic('repe', 13)}</span>`);
   if (t.notes) meta.push(`<span title="Tiene notas">${ic('notas', 13)}</span>`);
   if (t.prio === 2) meta.push('<span class="od">urgente</span>'); else if (t.prio === 1) meta.push('<span>importante</span>');
   if (t.status === 'doing' && !t.done) meta.push('<span class="doing">en curso</span>');
@@ -352,7 +407,7 @@ function vHoy() {
   const F = { paseo: pPaseo, habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${hoyBanners()}${barometer()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div>`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${hoyBanners()}${barometer()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes">Elegir qué sale en Hoy</a>`;
 }
 const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask' }[k]);
 function agendaList(d, withNow) {
@@ -398,7 +453,7 @@ function mailRow(m, compact) {
     ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir</a></div></div>`;
 }
 function pCorreo() {
-  if (!mailSources().length) return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2></div><p class="empty">Conecta Google u Outlook en <a href="#ajustes">Ajustes</a> para ver aquí tu correo.</p></section>`;
+  if (!mailSources().length) return '';
   const un = GC.mail.filter(m => m.unread); const ms4 = un.slice(0, 4);
   return `<section class="card"><div class="card-h"><h2>Correo sin atender</h2><a href="#correo">${un.length ? un.length + (un.length === 1 ? ' sin leer' : ' sin leer') : 'Abrir'}</a></div>
     ${ms4.length ? ms4.map(m => mailRow(m, true)).join('') : `<p class="empty">${GC.mailAt ? 'Nada sin leer. Bandeja al día.' : 'Cargando correo…'}</p>`}</section>`;
@@ -409,6 +464,7 @@ function sharedEvents(days) {
   return [...GC.events.values()].filter(e => e.src === 'g' && e.cal === p.sharedCal && e.date >= T() && e.date <= end).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
 }
 function pPareja() {
+  if (!pj().sharedCal && !pj().email && !db.dates.some(x => x.pareja)) return '';
   const p = pj();
   if (!p.name && !p.sharedCal) return `<section class="card"><div class="card-h"><h2>${ic('corazon', 18)} Los dos</h2></div><p class="empty">Configura vuestro calendario compartido en <a href="#ajustes">Ajustes → Los dos</a>.</p></section>`;
   const evs = sharedEvents(21).slice(0, 3); const dts = upcomingDates(120, x => x.pareja).slice(0, 3);
@@ -428,7 +484,7 @@ function dateRow(x) {
   const age = x.yearly && x.year ? ` · ${+x.next.slice(0, 4) - x.year} años` : '';
   const hot = n <= (x.remind ?? 7);
   const wa = x.phone && n <= 0 ? `<button class="btn sm wa" data-a="wa" data-id="${esc(x.id)}">${ic('chat', 15)}Felicitar</button>` : '';
-  return `<div class="drw"><button class="drow" data-a="editDate" data-id="${esc(x.id)}"><span class="dnum">${esc(fmt(x.next, { day: 'numeric', month: 'short' }))}</span><span class="grow">${x.pareja ? `<span class="heart">${ic('corazon', 13)}</span>` : ''}${md1(x.title)}<span class="small muted">${esc(age)}</span></span><span class="small ${hot ? '' : 'muted'}" style="${hot ? 'color:var(--accent);font-weight:600' : ''}">${esc(inDays(n))}</span></button>${wa}</div>`;
+  return `<div class="drw"><button class="drow" data-a="editDate" data-id="${esc(x.id)}"><span class="dnum">${esc(fmt(x.next, { day: 'numeric', month: 'short' }))}</span><span class="grow">${x.pareja ? `<span class="heart">${ic('corazon', 13)}</span>` : ''}${md1(x.title)}<span class="small muted">${esc(age)}</span></span><span class="small ${hot ? '' : 'muted'}" style="${hot ? 'color:var(--accent-ink);font-weight:600' : ''}">${esc(inDays(n))}</span></button>${wa}</div>`;
 }
 function bar(done, total, color) { const p = total ? Math.round(done / total * 100) : 0; return `<div class="bar" role="img" aria-label="${p}% hecho"><i style="width:${p}%;background:${esc(color)}"></i></div>`; }
 function pProyectos() {
@@ -609,7 +665,7 @@ function vFechas() {
 /* Notas */
 function vNotas() {
   const ns = db.notes.slice().reverse();
-  return topbar('Bandeja de ideas') + `<form class="card" data-f="noteBig"><label class="sr" for="nt">Nueva nota</label><textarea id="nt" name="t" placeholder="Apunta lo que sea. Admite formato: **negrita**, - listas, - [ ] casillas, # títulos y fórmulas $\\int_X \\omega$."></textarea>
+  return topbar('Notas', 'Bandeja de ideas') + `<form class="card" data-f="noteBig"><label class="sr" for="nt">Nueva nota</label><textarea id="nt" name="t" placeholder="Apunta lo que sea. Admite formato: **negrita**, - listas, - [ ] casillas, # títulos y fórmulas $\\int_X \\omega$."></textarea>
     <div class="foot"><select name="project" aria-label="Proyecto" style="height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px"><option value="">Sin proyecto</option>${db.projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
     <span class="small muted grow">Ctrl + Intro para guardar</span><button class="btn pri" type="submit">Guardar</button></div></form>
     <div class="notes">${ns.map(n => noteCard(n)).join('') || '<p class="empty">La bandeja está vacía.</p>'}</div>`;
@@ -722,14 +778,16 @@ function vAjustes() {
 /* ---------- editores ---------- */
 const sheet = $('#sheet'), panel = $('#panel');
 let sheetCtx = null, lastFocus = null, sheetCtxPreset = null;
+function sheetDirty(f) { return [...f.elements].some(el => (el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : ('defaultValue' in el && el.value !== el.defaultValue)); }
 function openSheet(html, ctx) {
   lastFocus = document.activeElement; sheetCtx = ctx || {};
-  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false;
+  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true); // el fondo no recibe foco mientras hay una hoja abierta
   const f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,button');
   if (f) setTimeout(() => f.focus(), 30);
   MD.typeset(panel);
 }
-function closeSheet() { sheet.classList.remove('search'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
+const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
+function closeSheet() { bgInert(false); sheet.classList.remove('search'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
 const sheetFoot = (del, extra) => `<div class="foot">${del ? '<button type="button" class="btn danger" data-a="sheetDel">Eliminar</button>' : ''}${extra || ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div>`;
 const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
 
@@ -741,13 +799,15 @@ function editTask(id, preset = {}) {
     <div class="md tprev" id="tprev" ${MD.hasMath(t.title) ? '' : 'hidden'}>${md1(t.title)}</div>
     <div class="row"><label class="f">Proyecto<select name="project">${opt('', t.project, 'Sin proyecto')}${db.projects.map(p => opt(p.id, t.project, p.name)).join('')}</select></label>
       <label class="f">Prioridad<select name="prio">${opt(0, t.prio, 'Normal')}${opt(1, t.prio, 'Importante')}${opt(2, t.prio, 'Urgente')}</select></label></div>
-    <div class="row"><label class="f">Fecha límite<input type="date" name="due" value="${esc(t.due || '')}"></label>
-      <label class="f">¿Qué día la haces?<input type="date" name="plan" value="${esc(t.plan || '')}"></label></div>
-    <div class="row"><label class="f">Bloque a las<input type="time" name="time" value="${esc(t.time || '')}"></label>
+    <div class="row"><label class="f">Vence el <span class="small muted">(fecha límite)</span><input type="date" name="due" value="${esc(t.due || '')}"></label>
+      <label class="f">La haces el<input type="date" name="plan" value="${esc(t.plan || '')}"></label></div>
+    <details class="more" ${t.time || t.est || t.repeat || (t.tags || []).length || t.status === 'doing' ? 'open' : ''}><summary>Hora, duración, repetición y etiquetas</summary>
+    <div class="row"><label class="f">Hora<input type="time" name="time" value="${esc(t.time || '')}"></label>
       <label class="f">Duración estimada<select name="est">${opt('', t.est, '—')}${[15, 30, 45, 60, 90, 120, 180, 240].map(m => opt(m, t.est, minLabel(m))).join('')}</select></label>
-      <label class="f">Repetir<select name="repeat">${opt('', t.repeat, 'No')}${opt('daily', t.repeat, 'Cada día')}${opt('weekly', t.repeat, 'Cada semana')}${opt('monthly', t.repeat, 'Cada mes')}</select></label></div>
+      <label class="f">Repetir<select name="repeat">${opt('', t.repeat, 'No')}${opt('daily', t.repeat, 'Cada día')}${opt('weekdays', t.repeat, 'Días laborables (lun–vie)')}${opt('weekly', t.repeat, 'Cada semana')}${t.repeat === 'days' ? opt('days', t.repeat, 'Los ' + (t.rdays || []).map(d => DOW[d]).join(', ')) : ''}${opt('monthly', t.repeat, 'Cada mes')}${opt('yearly', t.repeat, 'Cada año')}</select></label></div>
     <div class="row"><label class="f">Etiquetas<input name="tags" value="${esc((t.tags || []).map(g => '@' + g).join(' '))}" placeholder="@lectura @reunión" autocomplete="off"></label>
       <label class="check" style="align-self:end;min-height:44px"><input type="checkbox" name="doing" ${t.status === 'doing' ? 'checked' : ''}>En curso</label></div>
+    </details>
     <fieldset class="subset"><legend>Subtareas</legend>
       <p class="small muted" style="margin:0">Divide la tarea en pasos pequeños. Luego puedes marcarlos desde la lista, sin abrir la tarea. Intro añade otro paso.</p>
       <div class="subs" id="subs">${(t.subtasks || []).map(subRow).join('')}</div>
@@ -771,7 +831,7 @@ function editEvent(id, preset = {}, ext) {
   openSheet(`<form data-f="event"><h2>${ext ? 'Evento de ' + esc(ext.src === 'g' ? 'Google' : 'Outlook') : id ? 'Evento' : weekly ? 'Nuevo horario fijo' : 'Nuevo evento'}</h2>
     <label class="f">Título<input class="big" name="title" value="${esc(e.title)}" required autofocus></label>
     ${ext && ext.recurring ? '<p class="small muted" style="margin:0">Este evento se repite: los cambios afectan solo a este día.</p>' : `<div class="seg" role="radiogroup"><label class="chip" style="border:0"><input type="radio" name="repeat" value="none" ${!weekly ? 'checked' : ''}>Una vez</label><label class="chip" style="border:0"><input type="radio" name="repeat" value="weekly" ${weekly ? 'checked' : ''}>Cada semana</label></div>`}
-    <label class="f" data-show="none" ${weekly ? 'hidden' : ''}>Fecha<input type="date" name="date" value="${esc(e.date || T())}"></label>
+    <div class="row" data-show="none" ${weekly ? 'hidden' : ''}><label class="f">Fecha<input type="date" name="date" value="${esc(e.date || T())}"></label><label class="f">Termina el <span class="small muted">(si dura varios días)</span><input type="date" name="endDate" value="${esc((() => { const en = e.allDay && ext ? addDays(e.endDate || e.date, -1) : (e.endDate || ''); return en && en > (e.date || T()) ? en : ''; })())}"></label></div>
     <div class="f" data-show="weekly" ${weekly ? '' : 'hidden'}>Días<div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label class="chip"><input type="checkbox" name="days" value="${d}" ${(e.days || []).includes(d) ? 'checked' : ''}>${DOW[d]}</label>`).join('')}</div></div>
     <div class="row" data-show="weekly" ${weekly ? '' : 'hidden'}><label class="f">Desde<input type="date" name="from" value="${esc(e.date || T())}"></label><label class="f">Hasta <span class="small muted">(opcional)</span><input type="date" name="until" value="${esc(e.until || '')}"></label></div>
     <p class="small muted" data-show="weekly" ${weekly ? '' : 'hidden'} style="margin:0">Por ejemplo, hasta el final del cuatrimestre. Si lo dejas vacío, se repite siempre.</p>
@@ -885,7 +945,7 @@ async function findHuecos(f) {
   const from = T(), to = addDays(T(), days - 1);
   if (anyOnline()) { try { await fetchRange(from, to, true); } catch (e) { /* sigue con lo que haya */ } }
   const busy = {}; const add = (d, s, e) => { (busy[d] = busy[d] || []).push([s, e]); };
-  for (let i = 0; i < days; i++) { const d = addDays(from, i); for (const it of agendaOn(d)) if (it.start && it.end && !it.done) add(d, toMin(it.start), toMin(it.end)); }
+  for (let i = 0; i < days; i++) { const d = addDays(from, i); for (const it of agendaOn(d)) if (it.bs != null && it.be != null && !it.done) add(d, it.bs, it.be); }
   let note = '';
   const p = pj();
   if (p.email && gOnline()) {
@@ -933,6 +993,9 @@ async function saveForm(f) {
     const data = { title: g('title') || 'Sin título', repeat, until: repeat === 'weekly' ? (g('until') || null) : null, date: repeat === 'none' ? (g('date') || T()) : (g('from') || (c.id && byId('events', c.id) && byId('events', c.id).date) || T()), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
     if (data.start && !data.end) data.end = addMinutes(data.start, 60);
     if (!data.start) data.allDay = true;
+    data.endDate = repeat === 'none' && g('endDate') && g('endDate') > data.date ? g('endDate') : null;
+    if (repeat === 'none' && g('endDate') && g('endDate') < data.date) { toast('«Termina el» es anterior a la fecha de inicio'); return; }
+    if (c.ext && data.notes === (c.ext.notes || '')) data.keepNotes = true;
     if (repeat === 'weekly' && !data.days.length) { toast('Elige al menos un día'); return; }
     if (data.until && data.until < data.date) { toast('La fecha «Hasta» es anterior a «Desde»'); return; }
     const target = f.elements.cal ? f.elements.cal.value : (c.kind === 'ext' ? c.ext.src + '|' + c.ext.cal : 'local');
@@ -945,8 +1008,10 @@ async function saveForm(f) {
       const { src, cal } = splitTarget(target);
       const ev = Object.assign({}, data, { weekly: repeat === 'weekly' });
       if (repeat === 'weekly') ev.date = nextWeekday(data.date > T() ? data.date : T(), data.days);
-      closeSheet();
-      await gTry(async () => {
+      const isUpdate = ext && ext.src === src && ext.cal === cal;
+      const btn = f.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+      // si falla: un evento nuevo se guarda aquí y se reintenta al sincronizar; una edición deja el formulario abierto para no perder lo escrito
+      const ok = await gTry(async () => {
         if (ext && ext.src === src && ext.cal === cal) { const r = await calApi(src).update(cal, ext.gid, ev); putItem(r, src, cal); }
         else {
           const r = await calApi(src).create(cal, ev); putItem(r, src, cal);
@@ -955,7 +1020,9 @@ async function saveForm(f) {
           if (repeat === 'weekly') GC.ranges = {};
         }
         saveGC();
-      }, 'Guardado en ' + (src === 'g' ? 'Google Calendar' : 'Outlook'));
+      }, 'Guardado en ' + (src.startsWith('ms:') ? 'Outlook' : 'Google Calendar'), isUpdate ? null : () => { if (!(c.kind === 'event' && c.id)) db.events.push(Object.assign({ id: uid(), created: Date.now(), pendingCal: target }, data)); else Object.assign(byId('events', c.id), data, { pendingCal: target }); });
+      if (!ok && isUpdate) { if (btn) { btn.disabled = false; btn.textContent = 'Reintentar'; } return; }
+      closeSheet();
       if (c.fromNote) db.notes = db.notes.filter(n => n.id !== c.fromNote);
       commit(); return;
     }
@@ -1033,14 +1100,34 @@ function toast(msg, action, fn) {
 function hideToast() { $('#toast').hidden = true; toastFn = null; }
 
 /* ---------- acciones de tareas ---------- */
+const REPEAT_L = { daily: 'Cada día', weekdays: 'Días laborables', weekly: 'Cada semana', days: 'Ciertos días', monthly: 'Cada mes', yearly: 'Cada año' };
+function nextRepeat(t, d) {
+  const x = fromDs(d);
+  switch (t.repeat) {
+    case 'daily': return addDays(d, 1);
+    case 'weekdays': { let y = addDays(d, 1); while ([0, 6].includes(wd(y))) y = addDays(y, 1); return y; }
+    case 'days': { const ds0 = (t.rdays && t.rdays.length) ? t.rdays : [wd(d)]; let y = addDays(d, 1); for (let i = 0; i < 7 && !ds0.includes(wd(y)); i++) y = addDays(y, 1); return y; }
+    case 'monthly': { const day = t.rday || x.getDate(); const last = new Date(x.getFullYear(), x.getMonth() + 2, 0).getDate(); return ds(new Date(x.getFullYear(), x.getMonth() + 1, Math.min(day, last))); }
+    case 'yearly': { if (!t.rday) t.rday = x.getDate(); const last = new Date(x.getFullYear() + 1, x.getMonth() + 1, 0).getDate(); return ds(new Date(x.getFullYear() + 1, x.getMonth(), Math.min(t.rday, last))); } // el 29-feb cae el 28 en años no bisiestos
+    default: return addDays(d, 7);
+  }
+}
 function completeTask(t, quiet) {
   t.done = !t.done; t.doneAt = t.done ? T() : null;
   if (t.done && t.repeat) {
-    const step = d => t.repeat === 'daily' ? addDays(d, 1) : t.repeat === 'weekly' ? addDays(d, 7) : (() => { const x = fromDs(d); return ds(new Date(x.getFullYear(), x.getMonth() + 1, x.getDate())); })();
-    const n = Object.assign({}, t, { id: uid(), created: Date.now(), done: false, doneAt: null, gEvent: null, gTask: null, subtasks: (t.subtasks || []).map(s => ({ t: s.t, d: false })) });
-    if (t.due) n.due = step(t.due); if (t.plan) n.plan = step(t.plan); if (!t.due && !t.plan) n.plan = step(T());
-    db.tasks.push(n); t.repeat = null;
+    // la siguiente cae siempre en el futuro, aunque esta llevara días atrasada
+    const adv = d => { if (!d) return d; let y = nextRepeat(t, d); for (let i = 0; i < 1000 && y <= T(); i++) y = nextRepeat(t, y); return y; };
+    if (t.repeat === 'monthly' && !t.rday) t.rday = fromDs(t.plan || t.due || T()).getDate();
+    const n = Object.assign({}, t, { id: uid(), created: Date.now(), done: false, doneAt: null, gEvent: null, gTask: null, prev: t.id, next: null, post: 0, subtasks: (t.subtasks || []).map(s => ({ t: s.t, d: false })) });
+    if (t.due) n.due = adv(t.due); if (t.plan) n.plan = adv(t.plan); if (!t.due && !t.plan) n.plan = adv(T());
+    if (n.due && n.plan && n.plan > n.due) n.plan = n.due;
+    db.tasks.push(n); t.repeatWas = { repeat: t.repeat, rdays: t.rdays || null }; t.repeat = null; t.next = n.id;
     if (!quiet) toast('Hecha. La siguiente: ' + dueLabel(n.plan || n.due));
+  } else if (!t.done && t.repeatWas) {
+    // desmarcar: se quita la siguiente que se había creado y vuelve la repetición
+    const n = t.next && byId('tasks', t.next);
+    if (n && !n.done) { db.tasks = db.tasks.filter(x => x.id !== n.id); db.tomb[n.id] = Date.now(); if (n.gEvent && n.gEvent.id) addPending({ t: 'event', cal: n.gEvent.cal, id: n.gEvent.id }); if (n.gTask && n.gTask.id) addPending({ t: 'task', id: n.gTask.id }); }
+    t.repeat = t.repeatWas.repeat; t.rdays = t.repeatWas.rdays; delete t.repeatWas; t.next = null;
   } else if (t.done && !quiet) toast('¡Hecha!');
 }
 function toggleTask(id) { const t = byId('tasks', id); if (!t) return; completeTask(t); commit(); }
@@ -1050,10 +1137,13 @@ function describe(p) {
   const bits = [];
   const k = { task: 'Tarea', event: 'Evento', note: 'Nota', date: 'Fecha importante' }[p.kind];
   bits.push(`<span class="pill k">${k}</span>`);
+  if (p.badDate) bits.push(`<span class="pill" style="color:var(--bad)">«${esc(p.badDate)}» no existe</span>`);
   if (p.kind !== 'note') {
     if (p.date) bits.push(`<span class="pill">${p.kind === 'task' ? 'vence ' : ''}${esc(fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>`);
-    if (p.time) bits.push(`<span class="pill">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''}</span>`);
+    if (p.time) bits.push(p.alt ? `<button type="button" class="pill flip" data-a="capFlip" title="Cambiar entre mañana y tarde">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''} <span class="muted">· ¿o ${esc(p.alt)}?</span></button>` : `<span class="pill">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''}</span>`);
+    if (p.repeat) bits.push(`<span class="pill">${ic('repe', 12)} ${esc(p.repeat === 'days' ? 'los ' + (p.rdays || []).map(d => DOW[d]).join(', ') : (REPEAT_L[p.repeat] || '').toLowerCase())}</span>`);
     if (p.kind === 'event' && targetCal()) { const c = writableTargets().find(x => x.v === targetCal()); if (c) bits.push(`<span class="pill">en ${esc(c.name)}</span>`); }
+    if (p.kind === 'task' && p.time && !p.repeat) bits.push('<span class="pill">se puede marcar como hecha</span>');
     if (p.minutes && p.kind === 'task') bits.push(`<span class="pill">${esc(minLabel(p.minutes))}</span>`);
     if (p.prio === 2) bits.push('<span class="pill" style="color:var(--danger)">urgente</span>'); else if (p.prio === 1) bits.push('<span class="pill">importante</span>');
     if (p.projectName) bits.push(`<span class="pill">${p.project ? '' : 'nuevo proyecto: '}${esc(p.projectName)}</span>`);
@@ -1066,23 +1156,34 @@ function describe(p) {
 function preview() {
   const el = $('#preview'), c = $('#cap'); if (!el || !c) return;
   const v = c.value.trim();
-  el.innerHTML = v ? describe(parse(v, new Date(), db.projects)) : '';
+  if (!v) ui.capAlt = false;
+  el.innerHTML = v ? describe(capParse(v)) : '';
   MD.typeset(el);
 }
-async function addFromText(text) {
+function capParse(text) {
   const p = parse(text, new Date(), db.projects);
-  if (!p.title) return;
-  if (p.projectName && !p.project) { const np = { id: uid(), name: p.projectName, color: COLORS[db.projects.length % COLORS.length], desc: '', links: [] }; db.projects.push(np); p.project = np.id; }
+  if (ui.capAlt && p.alt) { const dur = p.end && p.time ? toMin(p.end) - toMin(p.time) : 60; p.time = p.alt; p.end = p.end ? addMinutes(p.alt, dur > 0 ? dur : 60) : null; }
+  return p;
+}
+async function addFromText(text) {
+  const p = capParse(text); ui.capAlt = false;
+  if (!p.title) return false;
+  let newProj = null;
+  if (p.projectName && !p.project) { newProj = { id: uid(), name: p.projectName, color: COLORS[db.projects.length % COLORS.length], desc: '', links: [] }; db.projects.push(newProj); p.project = newProj.id; }
+  if (newProj) setTimeout(() => toast(`Proyecto nuevo: «${newProj.name}»`, 'Deshacer', () => { db.tasks.forEach(t => { if (t.project === newProj.id) t.project = null; }); db.notes.forEach(n => { if (n.project === newProj.id) n.project = null; }); remove('projects', newProj.id); }), 1600);
+  if (p.kind === 'event' && p.repeat && !['weekly', 'days', 'daily', 'weekdays'].includes(p.repeat)) p.kind = 'task';
   if (p.kind === 'note') { db.notes.push({ id: uid(), text: cap(p.title), created: Date.now(), project: p.project || null }); commit(); toast('Añadido a la bandeja'); return; }
   if (p.kind === 'event') {
     const ev = { title: p.title, date: p.date, start: p.time, end: p.end, allDay: !p.time, repeat: 'none', days: [], color: p.project ? proj(p.project).color : COLORS[0], place: '', notes: '' };
-    const t = targetCal();
+    if (p.repeat) { ev.repeat = 'weekly'; ev.days = p.repeat === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : p.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : (p.rdays && p.rdays.length ? p.rdays : [wd(p.date)]); ev.allDay = false; ev.color = '#64748b'; }
+    const t = p.repeat ? null : targetCal();
     if (t && srcOnline(splitTarget(t).src)) { const { src, cal } = splitTarget(t); await gTry(async () => { const r = await calApi(src).create(cal, ev); putItem(r, src, cal); saveGC(); }, 'Añadido a ' + (src === 'g' ? 'Google Calendar' : 'Outlook'), () => { db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); }); commit(); return; }
     db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); commit(); toast(t ? 'Añadido (sin conexión: se guarda solo aquí)' : 'Añadido a la agenda'); return;
   }
   if (p.kind === 'date') db.dates.push({ id: uid(), title: p.title, date: p.date, yearly: p.yearly, remind: 7, year: p._year || null });
-  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] });
-  commit(); toast('Añadido a ' + (p.kind === 'date' ? 'fechas importantes' : 'tareas'));
+  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.time || p.repeat ? null : p.date, plan: p.time || p.repeat ? (p.date || T()) : null, time: p.time || null, est: p.minutes || (p.time && p.end ? toMin(p.end) - toMin(p.time) : null), prio: p.prio, project: p.project, repeat: p.repeat || null, rdays: p.rdays || null, rday: p.repeat === 'monthly' && p.date ? fromDs(p.date).getDate() : null, subtasks: [], notes: '', tags: p.tags || [] });
+  commit(); toast('Añadido a ' + (p.kind === 'date' ? 'fechas importantes' : 'tareas') + (p.repeat ? ' · se repite' : ''));
+  return true;
 }
 
 /* ---------- búsqueda y comandos ---------- */
@@ -1112,7 +1213,8 @@ function runSearch(q) {
   cmdList.forEach((c, i) => out.push(['Acción', c[0], 'cmd', String(i)]));
   if (nq) {
     const m = s => norm(s).includes(nq);
-    db.tasks.filter(t => m(t.title) || m(t.notes) || (t.subtasks || []).some(s => m(s.t)) || (t.tags || []).some(g => m('@' + g))).slice(0, 8).forEach(t => out.push([t.done ? 'Hecha' : 'Tarea', t.title, 'editTask', t.id]));
+    db.projects.filter(p0 => m(p0.name)).slice(0, 3).forEach(p0 => out.push(['Proyecto', p0.name + ` · ${db.tasks.filter(t => t.project === p0.id && !t.done).length} pendientes`, 'openProject', p0.id]));
+    db.tasks.filter(t => m(t.title) || m(t.notes) || (t.subtasks || []).some(s => m(s.t)) || (t.tags || []).some(g => m('@' + g)) || (proj(t.project) && m(proj(t.project).name))).slice(0, 8).forEach(t => out.push([t.done ? 'Hecha' : 'Tarea', t.title, 'editTask', t.id]));
     db.events.filter(e => m(e.title) || m(e.place)).slice(0, 6).forEach(e => out.push(['Evento', e.title + (e.date && e.repeat !== 'weekly' ? ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }) : ''), 'editEvent', e.id]));
     [...GC.events.values()].filter(e => !e.taskId && (m(e.title) || m(e.place))).slice(0, 6).forEach(e => out.push([e.src === 'g' ? 'Google' : 'Outlook', e.title + ' · ' + fmt(e.date, { day: 'numeric', month: 'short' }), 'editExt', evKey(e)]));
     db.dates.filter(x => m(x.title)).slice(0, 5).forEach(x => out.push(['Fecha', x.title, 'editDate', x.id]));
@@ -1120,6 +1222,7 @@ function runSearch(q) {
     GC.mail.filter(x => m(x.subject) || m(x.from)).slice(0, 5).forEach(x => out.push(['Correo', x.from + ': ' + x.subject, 'mailOpen', mailKey(x)]));
     db.links.filter(l => m(l.name) || m(l.url)).slice(0, 5).forEach(l => out.push(['Web', l.name, 'openLink', l.id]));
   }
+  if (q.trim().length > 2 && out.filter(x => x[2] !== 'cmd').length < 3) { const p0 = parse(q.trim(), new Date(), db.projects); if (p0.title) out.push(['Crear', `${{ task: 'Tarea', event: 'Evento', note: 'Nota', date: 'Fecha' }[p0.kind]}: ${p0.title}${p0.date ? ' · ' + fmt(p0.date, { weekday: 'short', day: 'numeric', month: 'short' }) : ''}${p0.time ? ' ' + p0.time : ''}`, 'createFromSearch', q.trim()]); }
   $('#results').innerHTML = out.map(([k, t, a, id]) => `<button class="res" data-a="${a}" data-id="${esc(id)}"><em>${k}</em><span>${esc(t)}</span></button>`).join('') || (q ? '<p class="empty">Sin resultados.</p>' : '');
 }
 
@@ -1132,15 +1235,29 @@ function exportData() {
 function importData(file) {
   const r = new FileReader();
   r.onload = () => {
-    try {
-      const d = JSON.parse(r.result);
-      if (!d || !Array.isArray(d.tasks) || !d.settings) throw 0;
-      const keep = { google: gs(), ms: ms() }; db = upgrade(d);
-      if (keep.google.clientId && !gs().clientId) db.settings.google = keep.google;
-      if (keep.ms.clientId && !ms().clientId) db.settings.ms = keep.ms;
-      applySettings(); commit(); toast('Copia restaurada');
-    } catch (e) { toast('Ese archivo no es una copia válida'); }
+    let d;
+    try { d = JSON.parse(r.result); if (!d || !Array.isArray(d.tasks) || !d.settings) throw 0; d = upgrade(d); } catch (e) { toast('Ese archivo no es una copia válida'); return; }
+    ui.importD = d;
+    const cnt = x => COLS.reduce((a, c) => a + (x[c] || []).length, 0);
+    const when = Math.max(0, ...COLS.flatMap(c => (d[c] || []).map(x => x.u || 0)));
+    openSheet(`<h2>Restaurar copia</h2>
+      <p class="small" style="margin:0">La copia tiene <b>${d.tasks.length} tareas</b>, ${d.events.length} eventos y ${d.notes.length} notas (${cnt(d)} cosas en total)${when ? ', con cambios hasta el ' + esc(fmt(ds(new Date(when)), { day: 'numeric', month: 'long', year: 'numeric' })) : ''}. Ahora tienes ${cnt(db)}.</p>
+      <p class="small muted" style="margin:0"><b>Fusionar</b> añade lo que falte sin borrar nada. <b>Reemplazar</b> deja todo exactamente como en la copia (lo demás se borra también en tus otros dispositivos). Antes de nada se guarda una foto en la máquina del tiempo.</p>
+      <div class="foot"><button class="btn" data-a="close">Cancelar</button><span class="grow"></span><button class="btn" data-a="importGo" data-k="replace">Reemplazar</button><button class="btn pri" data-a="importGo" data-k="merge">Fusionar</button></div>`);
   };
+  r.readAsText(file);
+}
+async function importGo(mode) {
+  const d = ui.importD; if (!d) return; ui.importD = null; closeSheet();
+  try { const p = await tmPack(db); await tmTx('readwrite', s => s.put(Object.assign({ d: T() + ' antes de restaurar ' + new Date().toTimeString().slice(0, 5), at: Date.now(), n: COLS.reduce((a, c) => a + (db[c] || []).length, 0) }, p))); } catch (e) { /* sin IndexedDB */ }
+  if (mode === 'merge') {
+    for (const c of COLS) { const have = new Set((db[c] || []).map(x => x.id)); for (const x of d[c] || []) if (!have.has(x.id) && !db.tomb[x.id]) db[c].push(x); }
+    commit(); toast('Copia fusionada'); return;
+  }
+  const keep = { google: gs(), ms: ms() }; const tomb = db.tomb; db = d; db.tomb = Object.assign({}, tomb, d.tomb || {});
+  if (keep.google.clientId && !gs().clientId) db.settings.google = keep.google;
+  if (keep.ms.clientId && !ms().clientId) db.settings.ms = keep.ms;
+  applySettings(); commit(); toast('Copia restaurada');
   r.readAsText(file);
 }
 
@@ -1150,8 +1267,15 @@ function schedulePush() { if (!gOnline()) return; clearTimeout(pushT); pushT = s
 function gErr(e) {
   if (e && e.code === 'auth') return 'La sesión ha caducado';
   if (e && e.code === 'offline') return 'Sin conexión';
-  if (e && e.code === 403) return 'Permiso denegado. Revisa que las APIs estén activadas (mira la guía).';
-  return (e && (e.msg || e.code)) ? String(e.msg || e.code) : 'Error';
+  const m = String((e && e.msg) || '');
+  if (/insufficient authentication scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(m)) return 'Falta un permiso: vuelve a conectar la cuenta y marca todas las casillas';
+  if (/time range is empty|end time.*before/i.test(m)) return 'La hora de fin es anterior a la de inicio';
+  if (/has not been used|is disabled|accessNotConfigured/i.test(m)) return 'Esa API no está activada en Google Cloud (mira la guía)';
+  if (e && e.code === 403) return 'Permiso denegado (' + (m || 'revisa los permisos de la cuenta') + ')';
+  if (e && e.code === 404) return 'No se encuentra (puede que se haya borrado en otro sitio)';
+  if (e && e.code === 429) return 'Demasiadas peticiones seguidas: prueba en un momento';
+  if (e && e.code >= 500) return 'El servicio no responde ahora mismo: prueba en un momento';
+  return m || (e && e.code ? 'Error ' + e.code : 'Error');
 }
 async function gTry(fn, okMsg, fallback) {
   try { await fn(); if (okMsg) toast(okMsg); return true; }
@@ -1161,6 +1285,17 @@ function merge(a, b) {
   const out = upgrade(a);
   const tomb = Object.assign({}, b.tomb || {});
   for (const [k, v] of Object.entries(a.tomb || {})) tomb[k] = Math.max(tomb[k] || 0, v);
+  // ajustes, uno a uno (si una copia antigua no tiene marcas por ajuste, cuenta su marca general)
+  if (b.settings) {
+    const ua = a.settingsU || {}, ub = b.settingsU || {}; const ga = (a.settings && a.settings.u) || (a.isNew ? -1 : 0), gb = b.settings.u || (b.isNew ? -1 : 0);
+    const pa = setPaths(a.settings), pb = setPaths(b.settings); const outU = Object.assign({}, ua);
+    for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) {
+      const ta = ua[k] != null ? ua[k] : (k in pa ? ga : 0), tb = ub[k] != null ? ub[k] : (k in pb ? gb : 0);
+      if (k in pb && tb > ta) { setPut(out.settings, k, JSON.parse(pb[k])); outU[k] = tb; } else if (ta) outU[k] = ta;
+    }
+    out.settingsU = outU;
+    delete out.isNew;
+  }
   for (const col of COLS) {
     const m = new Map();
     (b[col] || []).forEach(x => m.set(x.id, x));
@@ -1169,7 +1304,6 @@ function merge(a, b) {
     out[col] = [...m.values()].filter(x => !(tomb[x.id] && tomb[x.id] >= (x.u || 0)))
       .sort((x, y) => (x.ord ?? order.get(x.id) ?? 1e9) - (y.ord ?? order.get(y.id) ?? 1e9));
   }
-  if (b.settings && (b.settings.u || 0) > (a.settings.u || 0)) out.settings = upgrade({ settings: b.settings }).settings;
   const cut = Date.now() - 90 * 864e5;
   for (const k of Object.keys(tomb)) if (tomb[k] < cut) delete tomb[k];
   out.tomb = tomb;
@@ -1275,6 +1409,7 @@ async function fetchRange(from, to, force) {
 function ensureVisibleRange() { if (!anyOnline()) return; const [a, b] = visibleRange(); fetchRange(a, b); }
 
 async function syncAll(manual, light) {
+  if (loadBroken) return;
   if (syncing) { syncQueued = true; return; }
   const gOk = gOnline(); const accs = msLive();
   if (!gOk && !accs.length && !gxLive().length) {
@@ -1291,10 +1426,19 @@ async function syncAll(manual, light) {
       await pushBlocks();
       await mirrorTasks();
       save(true); persist();
-      if (f) await G.drive.write(f.id, db); else await G.drive.create(db);
+      if (f) {
+        // otro dispositivo pudo escribir mientras tanto: si la copia cambió, se vuelve a mezclar antes de escribir
+        const f2 = await G.drive.find();
+        if (f2 && f2.modifiedTime !== f.modifiedTime) { const r2 = await G.drive.read(f2.id); if (r2 && r2.settings) { db = merge(db, r2); rebuildSnap(); save(true); persist(); applySettings(); } }
+        await G.drive.write((f2 || f).id, db);
+      } else await G.drive.create(db);
     }
     for (const a of accs) { try { if (!light) await refreshMsCalendars(a); delete GC.msErr[a.id]; } catch (e) { GC.msErr[a.id] = gErr(e); } }
     for (const a of gxLive()) { try { if (!light) await refreshGxCalendars(a); } catch (e) { /* sin conexión */ } }
+    for (const e of db.events.filter(x => x.pendingCal)) {
+      const { src, cal } = splitTarget(e.pendingCal); if (!srcOnline(src)) continue;
+      try { const { id, created, pendingCal, u, ...ev } = e; const r = await calApi(src).create(cal, Object.assign(ev, { weekly: e.repeat === 'weekly' })); putItem(r, src, cal); db.events = db.events.filter(x => x.id !== e.id); save(true); } catch (er) { /* se reintenta en la próxima */ }
+    }
     if (!gOk) save(true);
     if (!light) GC.ranges = {};
     await refreshMail(!light);
@@ -1310,6 +1454,8 @@ async function syncAll(manual, light) {
   }
 }
 async function afterConnect() {
+  const miss = G.missing ? G.missing() : [];
+  if (miss.length) setTimeout(() => toast('Google no ha dado permiso para: ' + miss.join(', ') + '. Vuelve a conectar y marca todas las casillas.', 'Reconectar', () => G.signIn({ clientId: gs().clientId, hint: gs().email })), 2600);
   try {
     const p = await G.gmail.profile().catch(() => null);
     if (p && p.emailAddress) gs().email = p.emailAddress;
@@ -1369,7 +1515,7 @@ const allTags = () => { const m = new Map(); db.tasks.filter(t => !t.done).forEa
 function freeSlots(d) {
   let ws = toMin(W().start), we = toMin(W().end);
   if (d === T()) ws = Math.max(ws, Math.ceil((nowMin() + 5) / 15) * 15);
-  const busy = agendaOn(d).filter(i => i.start && i.end && !i.done).map(i => [toMin(i.start), toMin(i.end)]).sort((a, b) => a[0] - b[0]);
+  const busy = agendaOn(d).filter(i => i.bs != null && i.be != null && !i.done).map(i => [i.bs, i.be]).sort((a, b) => a[0] - b[0]);
   const out = []; let cur = ws;
   for (const [s, e] of busy) { if (s > cur) out.push([cur, Math.min(s, we)]); cur = Math.max(cur, e); if (cur >= we) break; }
   if (we > cur) out.push([cur, we]);
@@ -1791,10 +1937,13 @@ function handleLink(q) {
   let p = null; try { p = JSON.parse(decodeURIComponent(escape(atob(q.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { p = null; }
   history.replaceState(null, '', location.pathname + (location.hash || '#hoy'));
   if (!p || !/\.apps\.googleusercontent\.com$/.test(p.g || '')) { toast('El enlace de vinculación no es válido'); return; }
-  gs().clientId = p.g; if (p.m && !ms().clientId) ms().clientId = p.m; save(true); persist();
-  if (gOnline() && gs().email) { toast('Este dispositivo ya está vinculado'); syncAll(true); return; }
+  if (gOnline() && gs().email && gs().clientId === p.g) { toast('Este dispositivo ya está vinculado'); syncAll(true); return; }
+  // nada se cambia hasta que confirmas; y si ya había otra configuración, se avisa
+  ui.linkP = p;
+  const other = gs().clientId && gs().clientId !== p.g;
   openSheet(`<h2>Vincular este dispositivo</h2><p class="small muted" style="margin:0">Entra con tu cuenta de Google y este dispositivo tendrá lo mismo que los demás: tareas, agenda, notas, hábitos, CV…</p>
     <p style="margin:0"><b>${esc(p.e || 'Tu cuenta de Google')}</b></p>
+    ${other ? '<p class="small" style="margin:0;color:var(--bad)">Ojo: este dispositivo ya estaba conectado con otra configuración de Google. Si no has generado tú este enlace desde tu otro dispositivo, pulsa «Ahora no».</p>' : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Ahora no</button><button class="btn pri" data-a="linkGo" data-id="${esc(p.e || '')}">Conectar con Google</button></div>`);
 }
 function handleIncoming() {
@@ -1804,7 +1953,8 @@ function handleIncoming() {
   const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
   if (!cap && !shared) return;
   history.replaceState(null, '', location.pathname + (location.hash || '#hoy'));
-  if (cap) { addFromText(cap); return; }
+  // un enlace externo no escribe nada por sí solo: deja el texto en la captura para que lo confirmes con Intro
+  if (cap) { location.hash = '#hoy'; setTimeout(() => { const c = $('#cap'); if (c) { c.value = cap.slice(0, 500); c.focus(); preview(); toast('Revisa y pulsa Intro para añadirlo'); } }, 200); return; }
   const url = (shared.match(/https?:\/\/\S+/) || [])[0];
   const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i);
   openSheet(`<h2>Compartido con la Centralita</h2><div class="md preview-md">${MD.render(shared)}</div>
@@ -1847,7 +1997,7 @@ function vClases() {
   const hours = month.reduce((a, l) => a + (l.dur || 60), 0);
   const unpaid = db.lessons.filter(l => !l.paid);
   const owed = unpaid.reduce((a, l) => { const s = byId('students', l.student); return a + (s && s.rate ? s.rate * (l.dur || 60) / 60 : 0); }, 0);
-  return topbar('Clases particulares') + `<div class="toolbar"><span class="grow"></span>${db.lessons.length ? `<button class="btn sm" data-a="portfolio">Portafolio docente</button>` : ''}</div><div class="statrow"><div class="stat"><b>${month.length}</b><span>clases este mes</span></div><div class="stat"><b>${esc(minLabel(hours))}</b><span>horas este mes</span></div><div class="stat"><b>${esc(EUR(owed))}</b><span>pendiente de cobro</span></div><div class="stat"><b>${db.students.filter(s => !s.archived).length}</b><span>alumnos</span></div></div>
+  return topbar('Clases', 'Clases particulares') + `<div class="toolbar"><span class="grow"></span>${db.lessons.length ? `<button class="btn sm" data-a="portfolio">Portafolio docente</button>` : ''}</div><div class="statrow"><div class="stat"><b>${month.length}</b><span>clases este mes</span></div><div class="stat"><b>${esc(minLabel(hours))}</b><span>horas este mes</span></div><div class="stat"><b>${esc(EUR(owed))}</b><span>pendiente de cobro</span></div><div class="stat"><b>${db.students.filter(s => !s.archived).length}</b><span>alumnos</span></div></div>
     <div class="notes">${db.students.filter(s => !s.archived).map(s => {
       const ls = studentLessons(s.id); const last = ls[0]; const debt = ls.filter(l => !l.paid);
       const topics = s.topics || [];
@@ -1892,7 +2042,7 @@ function stuHistory(id) {
 const appDeadlines = () => db.apps.filter(a => a.deadline && !['admitido', 'rechazado'].includes(a.status)).map(a => ({ id: 'app-' + a.id, title: 'Plazo: ' + a.uni + (a.program ? ' · ' + a.program : ''), date: a.deadline, next: a.deadline, remind: 21, app: a.id }));
 function vCandidaturas() {
   const cols = ST_APP.map(([k, n]) => [k, n, db.apps.filter(a => (a.status || 'idea') === k).sort((x, y) => (x.deadline || '9999').localeCompare(y.deadline || '9999'))]).filter(([k, , xs]) => xs.length || ['idea', 'preparando', 'enviada'].includes(k));
-  return topbar('Candidaturas', 'Máster y doctorado') + `<div class="toolbar"><span class="small muted grow">Cada programa con su plazo, documentos y cartas de recomendación. Los plazos salen solos en Fechas importantes.</span><button class="btn sm pri" data-a="newApp">${ic('mas1', 16)}Nueva candidatura</button></div>
+  return topbar('Máster', 'Candidaturas de máster, doctorado y becas') + `<div class="toolbar"><span class="small muted grow">Cada programa con su plazo, documentos y cartas de recomendación. Los plazos salen solos en Fechas importantes.</span><button class="btn sm pri" data-a="newApp">${ic('mas1', 16)}Nueva candidatura</button></div>
     <div class="kanban apps">${cols.map(([k, n, xs]) => `<div class="kcol"><div class="khead"><b>${n}</b><span class="small muted">${xs.length}</span></div>${xs.map(a => {
       const docs = a.docs || [], lets = a.letters || []; const dd = docs.filter(d => d.d).length; const ll = lets.filter(l => l.st === 'enviada').length;
       const left = a.deadline ? daysBetween(T(), a.deadline) : null;
@@ -2145,10 +2295,10 @@ function cCV() {
       <button class="btn sm" data-a="cvHead">${ic('ajustes', 15)}Datos personales</button><button class="btn sm" data-a="cvTexDl" data-k="${l}">Descargar .tex</button><button class="btn sm" data-a="aneca">Resumen ANECA</button>
       ${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
     ${gh.token && cvDoc().edited > (gh.published || 0) ? `<p class="small next" style="margin:0 0 8px">Tienes cambios sin publicar en tu web.</p>` : gh.published ? `<p class="small muted" style="margin:0 0 8px">Publicado en tu web ${esc(ago(gh.published))}.</p>` : ''}
-    ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo web' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
+    ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo en la web, no sale en el CV' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
       <button class="mini" data-a="cvSecUp" data-id="${esc(s.id)}" aria-label="Subir sección" ${si ? '' : 'disabled'}>${ic('up', 14)}</button><button class="mini" data-a="cvSecEdit" data-id="${esc(s.id)}" aria-label="Editar sección">${ic('lapiz', 14)}</button></div>
-      ${es.map((e, ei) => { const lx = ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], l)).trim()) ? l : (l === 'es' ? 'en' : 'es'); const t = s.kind === 'pubs' ? `${CVBuild.mdHtml(L2(e.authors, lx), true)}, <i>${CVBuild.mdHtml(L2(e.title, lx))}</i>` : CVBuild.mdHtml(L2(e.title, lx) || L2(e.webTitle, lx) || String(L2(e.desc, lx)).split('\n')[0].slice(0, 90)); const hasL = x => ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], x)).trim()); const tags = [e.cv === false ? 'solo web' : '', hasL('es') && !hasL('en') ? 'solo en español' : '', hasL('en') && !hasL('es') ? 'solo en inglés' : '', (e.web === undefined ? s.web : e.web) && s.cv !== false && e.cv !== false ? 'también en la web' : ''].filter(Boolean);
-        return `<div class="cvrow"><button class="mrow" data-a="cvEntry" data-s="${esc(s.id)}" data-id="${esc(e.id)}"><em>${esc(cvDateLabel(e, l))}</em><span><span class="md">${t || '<span class="muted">(sin título)</span>'}</span>${tags.length ? `<span class="small muted"> · ${tags.join(' · ')}</span>` : ''}</span></button><button class="mini" data-a="cvEntryUp" data-s="${esc(s.id)}" data-id="${esc(e.id)}" aria-label="Subir" ${ei ? '' : 'disabled'}>${ic('up', 13)}</button></div>`; }).join('')}
+      ${es.map((e, ei) => { const lx = ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], l)).trim()) ? l : (l === 'es' ? 'en' : 'es'); const t = s.kind === 'pubs' ? `${CVBuild.mdHtml(L2(e.authors, lx), true)}, <i>${CVBuild.mdHtml(L2(e.title, lx))}</i>` : CVBuild.mdHtml(L2(e.title, lx) || L2(e.webTitle, lx) || String(L2(e.desc, lx)).split('\n')[0].replace(/^[-•]\s+/, '').slice(0, 90)); const hasL = x => ['title', 'sub', 'desc', 'authors'].some(f => String(L2(e[f], x)).trim()); const tags = [e.cv === false ? 'solo web' : '', hasL('es') && !hasL('en') ? 'solo en español' : '', hasL('en') && !hasL('es') ? 'solo en inglés' : '', (e.web === undefined ? s.web : e.web) && s.cv !== false && e.cv !== false ? 'también en la web' : ''].filter(Boolean);
+        return `<div class="cvrow"><button class="mrow" data-a="cvEntry" data-s="${esc(s.id)}" data-id="${esc(e.id)}"><em>${esc(cvDateLabel(e, l))}</em><span><span class="md">${t || '<span class="muted">(sin título)</span>'}</span>${tags.length ? `<span class="small muted"> · ${tags.join(' · ')}</span>` : ''}</span></button><button class="mini" data-a="cvEntryUp" data-s="${esc(s.id)}" data-id="${esc(e.id)}" aria-label="Subir" ${ei ? '' : 'disabled'}>${ic('up', 13)}</button><button class="mini" data-a="cvEntryDown" data-s="${esc(s.id)}" data-id="${esc(e.id)}" aria-label="Bajar" ${ei < es.length - 1 ? '' : 'disabled'}>${ic('down', 13)}</button></div>`; }).join('')}
       <button class="btn sm ghost" data-a="cvEntryNew" data-s="${esc(s.id)}">${ic('mas1', 14)}Añadir</button></section>`; }).join('')}
     <div class="foot"><button class="btn" data-a="cvSecNew">${ic('mas1', 15)}Nueva sección</button></div>`;
 }
@@ -2414,7 +2564,7 @@ function editConf(id) {
 function cGrupos() {
   const xs = db.groups.slice().sort((a, b) => (b.fit || 0) - (a.fit || 0));
   return `<div class="toolbar"><span class="small muted grow">En el doctorado pesa más el director que la universidad. Apunta grupos, quién está, cómo se financian y cuánto encajan contigo.</span><button class="btn sm pri" data-a="newGroup">${ic('mas1', 15)}Nuevo grupo</button></div>
-    <div class="notes">${xs.map(g => `<button class="kcard appcard" data-a="editGroup" data-id="${esc(g.id)}"><b>${esc(g.uni)}${g.name ? ' · ' + esc(g.name) : ''}</b><span class="small" style="color:var(--accent)">${stars(g.fit)}</span>${g.people ? `<span class="small muted">${esc(g.people)}</span>` : ''}${g.topics ? `<span class="small">${md1(g.topics)}</span>` : ''}${db.apps.some(a => a.group === g.id) ? '<span class="small next">Con candidatura</span>' : ''}</button>`).join('') || '<section class="card"><p class="empty">Ningún grupo todavía.</p></section>'}</div>`;
+    <div class="notes">${xs.map(g => `<button class="kcard appcard" data-a="editGroup" data-id="${esc(g.id)}"><b>${esc(g.uni)}${g.name ? ' · ' + esc(g.name) : ''}</b><span class="small" style="color:var(--accent-ink)">${stars(g.fit)}</span>${g.people ? `<span class="small muted">${esc(g.people)}</span>` : ''}${g.topics ? `<span class="small">${md1(g.topics)}</span>` : ''}${db.apps.some(a => a.group === g.id) ? '<span class="small next">Con candidatura</span>' : ''}</button>`).join('') || '<section class="card"><p class="empty">Ningún grupo todavía.</p></section>'}</div>`;
 }
 function editGroup(id) {
   const g = id ? byId('groups', id) : { uni: '', name: '', city: '', people: '', topics: '', funding: '', fit: 3, url: '', notes: '' };
@@ -2451,7 +2601,7 @@ function editQ(id) {
 }
 function walkQ() { const open = db.questions.filter(q => (q.st || 'abierta') === 'abierta'); if (!open.length) return null; const day = Math.floor(fromDs(T()) / 864e5); return open[(day + (ui.qOff || 0)) % open.length]; }
 function pPaseo() {
-  const q = walkQ();
+  const q = walkQ(); if (!q) return '';
   return `<section class="card"><div class="card-h"><h2>Pregunta para el paseo</h2>${q ? '<button class="link" data-a="qNext">Otra</button>' : ''}</div>
     ${q ? `<p class="md walkq">${md1(q.t)}</p><p class="small muted" style="margin:0">Léela antes de un trayecto, la comida o la ducha y déjala reposar. Plantar el problema antes del descanso es lo que hace que aparezcan ideas.</p><div class="foot"><button class="btn sm pri" data-a="qIdea" data-id="${esc(q.id)}">${ic('mic', 15)}Se me ha ocurrido algo</button></div>`
       : '<p class="empty">Apunta preguntas abiertas en <a href="#carrera" data-a="ctabGo" data-k="preguntas">Carrera → Preguntas</a> y cada día te propondré una para pensar mientras caminas.</p>'}</section>`;
@@ -2701,7 +2851,8 @@ async function clipCheck(gesture) {
   if (!gesture) { if (db.settings.clip === false || document.hidden) return; try { const st = await navigator.permissions.query({ name: 'clipboard-read' }); if (st.state !== 'granted') return; } catch (e) { return; } }
   let txt = ''; try { txt = (await navigator.clipboard.readText() || '').trim(); } catch (e) { if (gesture) toast('No se pudo leer el portapapeles'); return; }
   if (!txt) { if (gesture) toast('El portapapeles está vacío'); return; }
-  const h = txt.slice(0, 300); if (!gesture && localStorage.getItem(CLIPK) === h) return; localStorage.setItem(CLIPK, h);
+  let hh = 0; for (const ch of txt.slice(0, 300)) hh = (hh * 31 + ch.charCodeAt(0)) | 0; const h = 'h' + hh; // solo una huella, nunca el texto del portapapeles
+  if (!gesture && localStorage.getItem(CLIPK) === h) return; localStorage.setItem(CLIPK, h);
   ui.clip = clipAnalyze(txt); if (ui.view === 'hoy' || gesture) { if (ui.view !== 'hoy') location.hash = '#hoy'; else render(); }
 }
 function clipChip() {
@@ -2721,7 +2872,7 @@ function barometer() {
   const m0 = mondayOf(T());
   const ws = [...Array(8)].map((_, i) => addDays(m0, i * 7)).map(w => Object.assign({ w }, weekLoad(w)));
   if (!ws.some(x => x.need)) return '';
-  return `<div class="baro" role="group" aria-label="Carga de las próximas 8 semanas">${ws.map(x => { const r = x.free ? x.need / x.free : (x.need ? 2 : 0); const lv = r < 0.6 ? 0 : r < 0.9 ? 1 : 2;
+  return `<div class="barolab"><span>Carga de las próximas semanas <span class="small">(horas comprometidas frente a libres; toca una semana)</span></span><span><i style="background:color-mix(in srgb,var(--ok) 45%,transparent)"></i>holgada<i style="background:color-mix(in srgb,#d97706 55%,transparent)"></i>justa<i style="background:color-mix(in srgb,var(--danger) 60%,transparent)"></i>pasada</span></div><div class="baro" role="group" aria-label="Carga de las próximas 8 semanas">${ws.map(x => { const r = x.free ? x.need / x.free : (x.need ? 2 : 0); const lv = r < 0.6 ? 0 : r < 0.9 ? 1 : 2;
     return `<button class="bw l${lv}" data-a="baroWeek" data-d="${x.w}" style="--h:${Math.min(1, r)}" title="${esc(minLabel(x.need))} comprometidas · ${esc(minLabel(x.free))} libres"><i></i><span>${fromDs(x.w).getDate()} ${esc(fmt(x.w, { month: 'short' }).replace('.', ''))}</span></button>`; }).join('')}</div>`;
 }
 function baroWeek(ws) {
@@ -2803,7 +2954,7 @@ async function pullInbox() {
   if (inboxBusy || !gOnline() || gs().inbox === false || !gs().email || Date.now() - inboxAt < 60000) return;
   inboxBusy = true; inboxAt = Date.now(); let n = 0;
   try {
-    const list = await G.gmail.inbox(`to:${inboxAlias()} is:unread`, 10);
+    const list = await G.gmail.inbox(`to:${inboxAlias()} ${(() => { const me = [gs().email, ...(gs().extra || []).map(x => x.email || x), ...ms().accounts.map(a => a.email)].filter(x => x && String(x).includes('@')); return me.length > 1 ? '{' + me.map(x => 'from:' + x).join(' ') + '}' : 'from:' + me[0]; })()} is:unread`, 10);
     for (const m of list) {
       const txt = (m.subject && m.subject !== '(sin asunto)' ? m.subject : m.snippet || '').trim();
       if (txt) { await addFromText(txt); n++; }
@@ -2821,7 +2972,7 @@ const tmAll = () => tmTx('readonly', s => s.getAll());
 async function tmPack(obj) { const s = JSON.stringify(obj); if (window.CStore && CStore.enabled) return { z: false, x: await CStore.sealText(s) }; if (window.CompressionStream) return { z: true, b: await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).blob() }; return { z: false, s }; }
 async function tmUnpack(r) { if (r.x) return JSON.parse(await CStore.openText(r.x)); return JSON.parse(r.z ? await new Response(r.b.stream().pipeThrough(new DecompressionStream('gzip'))).text() : r.s); }
 async function tmDaily() {
-  if (!window.indexedDB) return;
+  if (!window.indexedDB || loadBroken) return;
   try {
     let all = await tmAll();
     if (!all.some(r => r.d === T())) { const p = await tmPack(db); await tmTx('readwrite', s => s.put(Object.assign({ d: T(), at: Date.now(), n: COLS.reduce((a, c) => a + (db[c] || []).length, 0) }, p))); all = await tmAll(); }
@@ -2835,7 +2986,7 @@ async function openTM() {
   openSheet('<h2>Máquina del tiempo</h2><p class="small muted">Cargando copias…</p>');
   let all = []; try { all = (await tmAll()).sort((a, b) => b.d.localeCompare(a.d)); } catch (e) { /* nada */ }
   openSheet(`<h2>Máquina del tiempo</h2><p class="small muted" style="margin:0">Cada día se guarda una copia en este dispositivo (los últimos 30 días y una por mes durante un año). Puedes recuperar cosas borradas o volver a un día entero.</p>
-    <div class="results">${all.map(r => `<button class="res" data-a="tmView" data-d="${r.d}"><em>${esc(r.d === T() ? 'hoy' : fmt(r.d, { day: 'numeric', month: 'short', year: 'numeric' }))}</em><span>${r.n} elementos</span></button>`).join('') || '<p class="empty">Aún no hay copias: la primera se hace hoy.</p>'}</div>
+    <div class="results">${all.map(r => `<button class="res" data-a="tmView" data-d="${r.d}"><em>${esc(r.d.length > 10 ? fmt(r.d.slice(0, 10), { day: 'numeric', month: 'short' }) + ' · ' + r.d.slice(11) : r.d === T() ? 'hoy' : fmt(r.d, { day: 'numeric', month: 'short', year: 'numeric' }))}</em><span>${r.n} elementos</span></button>`).join('') || '<p class="empty">Aún no hay copias: la primera se hace hoy.</p>'}</div>
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 async function tmView(d) {
@@ -2876,7 +3027,7 @@ function photoSheet() {
 /* ---------- Avisos con la app cerrada (Web Push vía Worker) ---------- */
 const PUSHK = 'centralita.pushsub', PUSHSIG = 'centralita.pushsig';
 const pushCfg = () => Object.assign({ url: '', token: '' }, db.settings.push || {});
-const pushSub = () => { try { return JSON.parse(localStorage.getItem(PUSHK) || 'null'); } catch (e) { return null; } };
+const pushSub = () => { try { return JSON.parse(LS.get(PUSHK) || 'null'); } catch (e) { return null; } };
 const pushBase = () => pushCfg().url.replace(/\/+$/, '');
 async function pushOn() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast('Este navegador no admite avisos push. En iPhone: añade la app a la pantalla de inicio (iOS 16.4 o posterior)'); return; }
@@ -2887,14 +3038,14 @@ async function pushOn() {
     const reg = await navigator.serviceWorker.ready;
     const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe();
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: CentralitaPush.b64u.dec(publicKey) });
-    localStorage.setItem(PUSHK, JSON.stringify(Object.assign(sub.toJSON(), { device: (pushSub() || {}).device || uid() })));
+    LS.set(PUSHK, JSON.stringify(Object.assign(sub.toJSON(), { device: (pushSub() || {}).device || uid() })));
     localStorage.removeItem(PUSHSIG); await pushSchedule(true); render(); toast('Avisos activados en este dispositivo');
   } catch (e) { toast('No se pudo activar: ' + (e.message || e)); }
 }
 async function pushOff() {
   const s = pushSub(); if (s && pushBase()) await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, items: [] }).catch(() => null);
   try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* nada */ }
-  localStorage.removeItem(PUSHK); localStorage.removeItem(PUSHSIG); render(); toast('Avisos desactivados en este dispositivo');
+  LS.remove(PUSHK); localStorage.removeItem(PUSHSIG); render(); toast('Avisos desactivados en este dispositivo');
 }
 const pushPost = (path, body) => fetch(pushBase() + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pushCfg().token }, body: JSON.stringify(body) }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
 function pushItems() {
@@ -2955,10 +3106,16 @@ function stage6Settings() {
     <label class="f">Tu cumpleaños <span class="small muted">(para el «nuevo comienzo»)</span><input type="date" data-ch="set6" data-k="birthday" value="${esc(db.settings.birthday || '')}"></label>
     <div class="foot"><button class="btn sm" data-a="tmOpen">${ic('reloj', 15)}Máquina del tiempo</button><button class="btn sm" data-a="fresh">Nuevo comienzo</button></div></section>
     ${gConnected() ? `<section class="card"><h2>Captura por correo</h2><p class="small muted" style="margin:0">Lo que envíes a esta dirección entra solo como tarea o evento (el asunto se interpreta igual que la captura rápida). Ideal para compartir desde el iPhone o desde Siri: «envía un correo a Centralita…».</p>
-      <div class="srow"><code class="grow">${esc(inboxAlias())}</code><button class="btn sm" data-a="copyAlias">Copiar</button></div>
+      <p class="small muted" style="margin:0">Solo se aceptan correos enviados desde tus propias cuentas conectadas.</p><div class="srow"><code class="grow">${esc(inboxAlias())}</code><button class="btn sm" data-a="copyAlias">Copiar</button></div>
       <label class="check"><input type="checkbox" data-ch="set6g" data-k="inbox" ${gs().inbox !== false ? 'checked' : ''}>Recoger estos correos al sincronizar (se archivan después)</label></section>` : ''}
     ${pushCard()}`;
 }
+
+/* atajos: Q o N para apuntar algo, desde cualquier sección */
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !sheet.hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+  if (e.key === 'q' || e.key === 'n') { e.preventDefault(); if (ui.view !== 'hoy') location.hash = '#hoy'; setTimeout(() => { const c = $('#cap'); if (c) c.focus(); }, ui.view === 'hoy' ? 0 : 250); }
+});
 
 /* iconos de los accesos web: sin atributos en línea (los prohíbe la política de seguridad) */
 document.addEventListener('load', e => { const t = e.target; if (t && t.classList && t.classList.contains('wfav') && t.previousElementSibling) t.previousElementSibling.style.visibility = 'hidden'; }, true);
@@ -2977,6 +3134,7 @@ document.addEventListener('click', e => {
     cvEntry: () => editCvEntry(b.dataset.s, id), cvEntryNew: () => editCvEntry(b.dataset.s, null),
     cvEntryDel: () => { const c = sheetCtx; const sx = cvSec(c.sec); sx.entries = sx.entries.filter(e => e.id !== c.id); cvSave(); closeSheet(); commit(); toast('Entrada eliminada'); },
     cvEntryUp: () => { const sx = cvSec(b.dataset.s); const i = sx.entries.findIndex(e => e.id === id); if (i > 0) { [sx.entries[i - 1], sx.entries[i]] = [sx.entries[i], sx.entries[i - 1]]; cvSave(); commit(); } },
+    cvEntryDown: () => { const sx = cvSec(b.dataset.s); const i = sx.entries.findIndex(e => e.id === id); if (i >= 0 && i < sx.entries.length - 1) { [sx.entries[i + 1], sx.entries[i]] = [sx.entries[i], sx.entries[i + 1]]; cvSave(); commit(); } },
     cvSecEdit: () => editCvSection(id), cvSecNew: () => editCvSection(null),
     cvSecUp: () => { const ss = cvData().sections; const i = ss.findIndex(x => x.id === id); if (i > 0) { [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]]; cvSave(); commit(); } },
     cvSecDel: () => { const c = sheetCtx; cvData().sections = cvData().sections.filter(x => x.id !== c.id); cvSave(); closeSheet(); commit(); },
@@ -3026,7 +3184,7 @@ document.addEventListener('click', e => {
     copyAlias: () => copyText(inboxAlias()),
     tmOpen: () => openTM(), tmView: () => tmView(b.dataset.d), tmBack: () => openTM(),
     tmRestore: () => { const x = (ui.tmSnap.snap[b.dataset.c] || []).find(y => y.id === id); if (!x) return; const c = JSON.parse(JSON.stringify(x)); c.u = Date.now(); delete db.tomb[c.id]; db[b.dataset.c].push(c); commit(); tmRender(); toast('Recuperado'); },
-    tmAllBack: () => { if (!ui.tmConfirm) { ui.tmConfirm = true; tmRender(); return; } const s = ui.tmSnap.snap; const now = Date.now(); for (const c of COLS) { const keep = new Set((s[c] || []).map(x => x.id)); for (const x of db[c] || []) if (!keep.has(x.id)) db.tomb[x.id] = now; db[c] = JSON.parse(JSON.stringify(s[c] || [])).map(x => { delete db.tomb[x.id]; x.u = now; return x; }); } closeSheet(); commit(); toast('Has vuelto al ' + fmt(ui.tmSnap.d, { day: 'numeric', month: 'long' })); },
+    tmAllBack: () => { if (!ui.tmConfirm) { ui.tmConfirm = true; tmRender(); return; } if (loadBroken) { loadBroken = ''; db.isNew = true; } const s = ui.tmSnap.snap; const now = Date.now(); for (const c of COLS) { const keep = new Set((s[c] || []).map(x => x.id)); for (const x of db[c] || []) if (!keep.has(x.id)) db.tomb[x.id] = now; db[c] = JSON.parse(JSON.stringify(s[c] || [])).map(x => { delete db.tomb[x.id]; x.u = now; return x; }); } closeSheet(); commit(); toast('Has vuelto al ' + fmt(ui.tmSnap.d, { day: 'numeric', month: 'long' })); },
     photo: () => { closeSheet(); photoPick(); },
     photoAdd: () => { const l = ui.photo.lines[+b.dataset.i]; closeSheet(); addFromText(l); },
     photoFirst: () => { const t = ($('#phtxt') || {}).value || ''; const l = t.split('\n').map(s => s.trim()).find(Boolean); closeSheet(); if (l) addFromText(l); },
@@ -3252,12 +3410,24 @@ document.addEventListener('click', e => {
     msTodo: () => importTodo(id),
     syncNow: () => syncAll(true),
     mailKind: () => { db.settings.mailKind = b.dataset.k; save(); GC.mail = []; GC.mailAt = 0; render(); refreshMail(true).then(render, er => toast(gErr(er))); },
+    brokenDrive: async () => {
+      try { const f = await G.drive.find(); const r = f && await G.drive.read(f.id); if (!r || !r.settings) { toast('No hay copia en Drive'); return; } db = upgrade(r); loadBroken = ''; rebuildSnap(); persist(); applySettings(); render(); toast('Datos recuperados desde Drive'); syncAll(false); } catch (e) { toast(gErr(e)); }
+    },
+    brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
+    brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
+    importGo: () => importGo(b.dataset.k),
     mailSrc: () => { ui.mailSrc = b.dataset.k; render(); },
     mailRefresh: () => { refreshMail(true).then(n => { render(); if (!n) toast('Correo actualizado'); }, er => toast(gErr(er))); },
     mailArchive: () => {
-      const m = mail(); if (!m) return; GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
-      const p = m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.archive(m.id) : gmailFor(m.src).modify(m.id, [], ['INBOX']);
-      p.then(() => toast('Archivado'), er => { toast(gErr(er)); GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); render(); });
+      const m = mail(); if (!m) return; if (!sheet.hidden) closeSheet();
+      const back = () => { if (!GC.mail.includes(m)) { GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); } saveGC(); render(); };
+      GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
+      // se archiva de verdad a los 6 s, para poder deshacer
+      const t = setTimeout(() => {
+        const p = m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.archive(m.id) : gmailFor(m.src).modify(m.id, [], ['INBOX']);
+        p.catch(er => { toast('No se pudo archivar: ' + gErr(er)); back(); });
+      }, 6000);
+      toast('Archivado', 'Deshacer', () => { clearTimeout(t); back(); });
     },
     mailRead: () => {
       const m = mail(); if (!m) return; m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
@@ -3268,9 +3438,12 @@ document.addEventListener('click', e => {
     mailView: () => { const m = mail(); if (m) mailView(m); },
     mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
     mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
+    openProject: () => { closeSheet(); location.hash = '#p-' + id; },
+    createFromSearch: () => { closeSheet(); addFromText(id); },
+    capFlip: () => { ui.capAlt = !ui.capAlt; preview(); const c = $('#cap'); if (c) c.focus(); },
     linkDevice: () => linkSheet(), linkCopy: () => copyText(linkUrl()),
     linkShare: () => navigator.share({ title: 'Centralita', text: 'Abre este enlace para vincular este dispositivo a tu Centralita', url: linkUrl() }).catch(() => null),
-    linkGo: () => G.signIn({ clientId: gs().clientId, hint: id && id.includes('@') ? id : undefined }),
+    linkGo: () => { const p = ui.linkP; if (!p) return; gs().clientId = p.g; if (p.m && !ms().clientId) ms().clientId = p.m; save(true); persist(); G.signIn({ clientId: p.g, hint: id && id.includes('@') ? id : undefined }); },
     gxAdd: () => { if (!gs().clientId) return; G.signIn({ clientId: gs().clientId, extra: true }); },
     gxConnect: () => G.signIn({ clientId: gs().clientId, extra: true, hint: id }),
     gxRemove: () => { G.signOut(id); gs().extra = gxs().filter(a => a.email !== id); for (const [k2, ev] of GC.events) if (ev.src === 'gx:' + id) GC.events.delete(k2); GC.mail = GC.mail.filter(m => m.src !== 'gx:' + id); if ((db.settings.target || '').startsWith('gx:' + id + '|')) db.settings.target = ''; saveGC(); commit(); toast('Cuenta quitada'); }
@@ -3283,7 +3456,7 @@ document.addEventListener('submit', e => {
   const v = ((f.elements.t || f.elements.q || {}).value || '').trim();
   const refocus = sel => setTimeout(() => { const i = $(sel); if (i) i.focus(); }, 0);
   const quickTask = extra => { const p = parse(v, new Date(), db.projects); db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: null, time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] }, extra(p))); };
-  if (k === 'capture') { if (v) { f.reset(); addFromText(v); preview(); } }
+  if (k === 'capture') { if (v) { if (!capParse(v).title) { toast('No he entendido qué apuntar. Añade un título, por ejemplo «cena con Laura el viernes a las 9».'); return; } f.reset(); addFromText(v); preview(); } }
   else if (k === 'addToday') { if (v) { quickTask(p => ({ due: p.date && p.date !== T() ? p.date : null, plan: T() })); commit(); refocus('[data-f=addToday] input'); } }
   else if (k === 'addTask') { if (v) { quickTask(p => ({ plan: ui.tf === 'hoy' && !ui.tp ? T() : null, project: p.project || ui.tp || null })); commit(); refocus('[data-f=addTask] input'); } }
   else if (k === 'addTaskProj') { if (v) { quickTask(p => ({ project: p.project || ui.pid })); commit(); refocus('[data-f=addTaskProj] input'); } }
@@ -3328,7 +3501,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!sheet.hidden) closeSheet(); openSearch(); }
-  else if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+  else if (e.key === 'Escape' && !sheet.hidden) { const f = panel.querySelector('form'); if (f && sheetDirty(f) && !ui.escTwice) { ui.escTwice = true; setTimeout(() => { ui.escTwice = false; }, 2500); toast('Tienes cambios sin guardar: pulsa Esc otra vez para descartarlos'); } else { ui.escTwice = false; closeSheet(); } }
   else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'nt') e.target.form.requestSubmit();
   else if (e.key === 'Enter' && e.target.id === 'q') { e.preventDefault(); const r = $('#results .res'); if (r) r.click(); }
   else if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('subtxt')) { e.preventDefault(); if (e.target.value.trim()) addSubRow(); }
@@ -3345,11 +3518,29 @@ document.addEventListener('drop', e => {
 });
 
 window.addEventListener('hashchange', route);
-window.addEventListener('storage', e => { if (e.key === KEY) { db = load(); rebuildSnap(); applySettings(); render(); } });
+const otherTab = k => { if (k !== KEY || loadBroken) return; let d; try { d = upgrade(JSON.parse(LS.get(KEY))); } catch (e) { return; } stamp(); const m = merge(db, d); db = m; rebuildSnap(); if (JSON.stringify(upgrade(d)) !== JSON.stringify(m)) { clearTimeout(saveT); saveT = setTimeout(persist, 120); } applySettings(); if (sheet.hidden) render(); };
+window.addEventListener('storage', e => otherTab(e.key));
+window.addEventListener('cstore-change', e => otherTab(e.detail.key));
+window.addEventListener('cstore-error', e => { if (e.detail.key === KEY) toast(e.detail.quota ? 'Este dispositivo se ha quedado sin espacio: lo último NO se ha guardado. Libera espacio o desactiva el bloqueo.' : 'No se ha podido guardar en este dispositivo', 'Vale', () => {}); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (db.settings.theme === 'auto') applySettings(); });
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (ui.view === 'ajustes') render(); });
+/* Las sesiones de Google caducan cada hora y las de Outlook al día: se renuevan solas
+   (sin pantallas) al volver a la app si no estás escribiendo nada. Máx. un intento cada 10 min por cuenta. */
+function renewQuiet() {
+  if (!navigator.onLine || !sheet.hidden || typing()) return false;
+  const due = k => Date.now() - (+sessionStorage.getItem(k) || 0) > 600000;
+  if (gConnected() && !G.valid() && due('centralita.silent')) {
+    sessionStorage.setItem('centralita.silent', String(Date.now()));
+    G.signIn({ clientId: gs().clientId, silent: true, hint: gs().email.includes('@') ? gs().email : undefined });
+    return true;
+  }
+  const dead = ms().clientId && ms().accounts.find(a => !MS.hasToken(a.id) && a.email && due('centralita.mssilent.' + a.id));
+  if (dead) { sessionStorage.setItem('centralita.mssilent.' + dead.id, String(Date.now())); MS.signIn({ clientId: ms().clientId, hint: dead.email, silent: true }); return true; }
+  return false;
+}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
+  if (renewQuiet()) return;
   if (sheet.hidden) render();
   if (anyOnline() && Date.now() - GC.lastSync > 20000) syncAll(false, true);
 });
@@ -3427,24 +3618,23 @@ async function markAllRead() {
   applySettings();
   const back = G.handleRedirect();
   const msBack = ms().clientId ? await MS.handleRedirect(ms().clientId) : null;
-  ui.prevOpen = db.settings.lastOpen || ''; db.settings.lastOpen = T(); save(true);
+  ui.prevOpen = localStorage.getItem('centralita.lastopen') || db.settings.lastOpen || ''; localStorage.setItem('centralita.lastopen', T());
   route();
   handleIncoming();
   setTimeout(() => { tmDaily(); clipCheck(false); pullInbox(); pushSchedule(); }, 2500);
   if (msBack) {
-    if (msBack.ok) afterMsConnect(msBack.account);
+    if (msBack.ok && msBack.silent) { sessionStorage.removeItem('centralita.mssilent.' + msBack.account.id); syncAll(false); }
+    else if (msBack.ok) afterMsConnect(msBack.account);
     else if (!msBack.silent) toast(/AADSTS65001|AADSTS90094|admin/i.test(msBack.error || '') ? 'Esa cuenta necesita aprobación del administrador (la Universidad no deja conectar apps externas)' : 'No se pudo conectar con Microsoft: ' + msBack.error);
     return;
   }
   if (back) {
     if (back.ok && back.extra === true) { await gxAdded(back.token); return; }
     if (back.extra) { if (!back.ok && !back.silent) toast(back.error === 'access_denied' ? 'Has cancelado la conexión' : 'No se pudo conectar esa cuenta (' + back.error + ')'); if (gxRefreshNext()) return; if (anyOnline()) syncAll(false); return; }
-    if (back.ok && back.silent && gs().email) { if (gxRefreshNext()) return; syncAll(false); }
+    if (back.ok && back.silent && gs().email) { sessionStorage.removeItem('centralita.silent'); if (gxRefreshNext()) return; syncAll(false); }
     else if (back.ok) { toast('Conectado con Google'); afterConnect(); }
     else if (!back.silent) toast(back.error === 'access_denied' ? 'Has cancelado la conexión con Google' : 'No se pudo conectar con Google (' + back.error + ')');
-  } else if (gConnected() && !G.valid() && navigator.onLine && !sessionStorage.getItem('centralita.silent')) {
-    sessionStorage.setItem('centralita.silent', '1');
-    G.signIn({ clientId: gs().clientId, silent: true, hint: gs().email.includes('@') ? gs().email : undefined });
+  } else if (renewQuiet()) {
     return;
   } else { if (gxRefreshNext()) return; if (anyOnline()) syncAll(false); }
   const params = new URLSearchParams(location.search);

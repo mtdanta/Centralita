@@ -18,13 +18,20 @@
   }
 
   /* ---------- LaTeX (con la plantilla de tu CV) ---------- */
-  const texEsc = s => String(s).replace(/\\/g, '\u0000').replace(/([&%#_{}])/g, '\\$1').replace(/\$/g, '\\$').replace(/~/g, '\\~{}').replace(/\^/g, '\\textasciicircum{}').replace(/\u0000/g, '\\textbackslash{}');
-  const urlEsc = u => u.replace(/([%#])/g, '\\$1');
+  const urlEsc = u => u.replace(/[\\{}\s]/g, c => encodeURIComponent(c)).replace(/([%#])/g, '\\$1');
+  // caracteres que pdflatex no conoce con la plantilla: se traducen o se quitan para que el CV compile siempre
+  const UNI = { '…': '\\ldots{}', '≤': '$\\leq$', '≥': '$\\geq$', '→': '$\\to$', '←': '$\\leftarrow$', '↔': '$\\leftrightarrow$', '×': '$\\times$', '·': '$\\cdot$', '±': '$\\pm$', '∞': '$\\infty$', '≈': '$\\approx$', '≠': '$\\neq$', '∈': '$\\in$', '–': '--', '—': '---', '“': '``', '”': "''", '‘': '`', '’': "'", '€': 'EUR', '\u00a0': '~' };
+  const greek = 'αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ'; const gname = ['alpha','beta','gamma','delta','epsilon','zeta','eta','theta','iota','kappa','lambda','mu','nu','xi','pi','rho','sigma','tau','upsilon','phi','chi','psi','omega','Gamma','Delta','Theta','Lambda','Xi','Pi','Sigma','Phi','Psi','Omega'];
+  const uniFix = t => t.replace(/[\r\n]+/g, ' ').replace(/[^\x00-\x7F\u00A1-\u017F]/g, c => UNI[c] || (greek.includes(c) ? '$\\' + gname[greek.indexOf(c)] + '$' : ''));
+  const texEsc0 = s => String(s).replace(/\\/g, '\u0000').replace(/([&%#_{}])/g, '\\$1').replace(/\$/g, '\\$').replace(/~/g, '\\~{}').replace(/\^/g, '\\textasciicircum{}').replace(/\u0000/g, '\\textbackslash{}');
+  const texEsc = s => uniFix(texEsc0(s));
+  // en las fórmulas, nada que lea/escriba ficheros o cambie el comportamiento de TeX
+  const mathSafe = m => /\\(input|include|openin|openout|read|write|catcode|immediate|def|let|csname|usepackage|special|newcommand|renewcommand|loop|jobname)/i.test(m) || (m.match(/\{/g) || []).length !== (m.match(/\}/g) || []).length ? texEsc(m) : m;
   /** Markdown ligero → LaTeX: **negrita**, *cursiva*, $matemáticas$, [texto](url) y correos enlazados */
   function mdTex(s, inLink) {
     if (!s) return '';
     return String(s).split(/(\$[^$]+\$)/).map((part, i) => {
-      if (i % 2) return part;
+      if (i % 2) return mathSafe(part.replace(/[\r\n]+/g, ' '));
       const links = [];
       const keep = (t, u) => { links.push([t, u]); return '\u0002' + (links.length - 1) + '\u0003'; };
       part = part.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => keep(t, u));

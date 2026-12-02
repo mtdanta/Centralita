@@ -28,9 +28,10 @@
     sessionStorage.setItem(ST, JSON.stringify({ state, back: location.hash || '#hoy', silent: !!silent, extra: !!extra, hint: hint || '' }));
     const p = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri(), response_type: 'token', scope: extra ? SCOPES_X : SCOPES,
-      include_granted_scopes: 'true', state, prompt: silent ? 'none' : extra && !hint ? 'select_account consent' : 'consent'
+      include_granted_scopes: 'true', state, prompt: silent ? 'none' : extra && !hint ? 'select_account consent' : hint ? '' : 'select_account'
     });
     if (hint) p.set('login_hint', hint);
+    if (!p.get('prompt')) p.delete('prompt');
     location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
   }
   /** Lee la respuesta de Google al volver. Devuelve {ok, error, back} o null si no había respuesta */
@@ -111,21 +112,24 @@
       gid: e.id, cal: cal.id, calName: cal.name, title: e.summary || '(sin título)', allDay,
       date: allDay ? sd : localDate(e.start.dateTime), endDate: allDay ? ed : localDate(e.end.dateTime || e.start.dateTime),
       start: allDay ? '' : hm(e.start.dateTime), end: allDay ? '' : hm(e.end.dateTime), place: e.location || '', notes: e.description || '',
-      color: cal.color, recurring: !!e.recurringEventId, link: e.htmlLink || '',
+      color: cal.color, recurring: !!e.recurringEventId, link: e.htmlLink || '', free: e.transparency === 'transparent',
       src: 'g', taskId: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.centralitaTask) || null
     };
   }
   const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
   function body(ev) {
     const b = { summary: ev.title, location: ev.place || '', description: ev.notes || '' };
+    const plus1 = x => { const d = new Date(x + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const endDay = ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date;
     if (ev.allDay || !ev.start) {
-      const d = new Date(ev.date + 'T00:00:00'); d.setDate(d.getDate() + 1);
-      const nx = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-      b.start = { date: ev.date }; b.end = { date: nx };
+      b.start = { date: ev.date }; b.end = { date: plus1(endDay) };
     } else {
+      // si termina antes de empezar el mismo día, es que cruza la medianoche
+      const endD = endDay === ev.date && ev.end && ev.end <= ev.start ? plus1(ev.date) : endDay;
       b.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz() };
-      b.end = { dateTime: `${ev.date}T${ev.end || ev.start}:00`, timeZone: tz() };
+      b.end = { dateTime: `${endD}T${ev.end || ev.start}:00`, timeZone: tz() };
     }
+    if (ev.keepNotes) delete b.description;
     if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',') + (ev.until ? ';UNTIL=' + ev.until.replace(/-/g, '') + 'T235959Z' : '')];
     if (ev.yearly) b.recurrence = ['RRULE:FREQ=YEARLY'];
     if (ev.taskId) b.extendedProperties = { private: { centralitaTask: ev.taskId } };
@@ -224,5 +228,7 @@
   const main = make(null);
   const clients = {};
   const client = acct => clients[acct] || (clients[acct] = Object.assign({ email: acct, valid: () => valid(acct) }, make(acct)));
-  g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra };
+  g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra,
+    /** permisos que Google NO concedió (si en la pantalla de Google se desmarcó alguna casilla) */
+    missing: () => { const t = tokFor(null); if (!t || !t.scope) return []; return SCOPES.split(' ').filter(x => !t.scope.split(' ').includes(x)).map(x => ({ calendar: 'Calendar', 'gmail.modify': 'Gmail', tasks: 'Tasks', 'drive.appdata': 'sincronización (Drive)' })[x.split('/').pop()] || x); } };
 })(window);

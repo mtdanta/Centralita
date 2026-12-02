@@ -4,6 +4,8 @@
   const pad = n => String(n).padStart(2, '0');
   const ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const mk = (y, m, d) => new Date(y, m, d);
+  // fecha solo si existe (el 31 de febrero no existe: se ignora en vez de saltar a marzo)
+  const real = (y, m, d) => { const x = new Date(y, m, d); return x.getMonth() === ((m % 12) + 12) % 12 && x.getDate() === d ? x : null; };
   const plus = (d, n) => mk(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
   const DAYS = { domingo: 0, lunes: 1, martes: 2, 'miércoles': 3, miercoles: 3, jueves: 4, viernes: 5, 'sábado': 6, sabado: 6 };
@@ -17,6 +19,10 @@
   const MINP = '(?:[:.](\\d{2})|\\s+y\\s+(' + MINW + ')|\\s+menos\\s+(' + MINW + '))?';
   const PERIOD = '(?:\\s*h)?(?:\\s+(?:de\\s+la|por\\s+la)\\s+(mañana|tarde|noche|madrugada)|\\s*(am|pm|a\\.\\s?m\\.|p\\.\\s?m\\.))?';
   const MORNING = /\b(desayun\w*|gimnasio|gym|correr|despertar\w*|madrug\w*|amanecer)\b/i;
+  const EVENING = /\b(cena\w*|cenar|copas?|peli\w*|cine|fiesta|concierto|teatro|bar|discoteca|botell\w*)\b/i;
+  // Acciones: con hora siguen siendo tareas (se pueden marcar como hechas); las citas son eventos
+  const ACTION = /^\s*(llamar|mandar|enviar|entregar|escribir|pagar|comprar|recoger|terminar|revisar|preparar|imprimir|devolver|contestar|responder|pedir|reservar|sacar|tomar|apuntar|subir|descargar|renovar|confirmar|avisar|recordar|hacer|limpiar|lavar|tender|regar)\b/i;
+  const DAYN = { domingo: 0, lunes: 1, martes: 2, 'miércoles': 3, miercoles: 3, jueves: 4, viernes: 5, 'sábado': 6, sabado: 6 };
   const numOf = t => { t = String(t).toLowerCase(); return NUM[t] != null ? NUM[t] : +t; };
   const minOf = t => t === 'cuarto' ? 15 : t === 'media' ? 30 : numOf(t);
 
@@ -66,7 +72,7 @@
     m = cut(/\s#([\wáéíóúñü-]+)(?=\s)/i);
     if (m) {
       const t = m[1].toLowerCase();
-      const p = projects.find(p => p.name.toLowerCase() === t) || projects.find(p => p.name.toLowerCase().startsWith(t));
+      const p = projects.find(p => p.name.toLowerCase() === t) || (t.length >= 3 ? projects.find(p => p.name.toLowerCase().startsWith(t)) : null);
       out.project = p ? p.id : null;
       out.projectName = p ? p.name : m[1];
     }
@@ -76,15 +82,21 @@
     const rangeRe = new RegExp('\\s(?:de|desde)\\s+(?:la\\s+|las\\s+)?' + HOUR + MINP + '\\s*(?:a|hasta)\\s+(?:la\\s+|las\\s+)?' + HOUR + MINP + PERIOD + '(?=\\s)', 'i');
     m = s.match(rangeRe);
     // «de dos a tres capítulos» no es una hora: con palabras hace falta «las», minutos o «de la tarde»
-    if (m && !/\d/.test(m[1] + m[5]) && !/\blas?\b/i.test(m[0]) && !m[9] && !m[10] && !(m[2] || m[3] || m[4] || m[6] || m[7] || m[8])) m = null;
+    if (m && !/\blas?\b/i.test(m[0]) && !m[9] && !m[10] && !(m[2] || m[3] || m[4] || m[6] || m[7] || m[8])) {
+      const next = (s.slice(m.index + m[0].length).match(/^\s*([a-záéíóúñü]+)/i) || [])[1] || '';
+      if (!/\d/.test(m[1] + m[5]) || (next && !/^(en|el|la|los|las|con|para|y|hoy|mañana|pasado|del|de|por|este|esta|al|a|que|cada|todos|sobre|junto)$/i.test(next))) m = null;
+    }
     if (m) cut(rangeRe);
     if (m) { hp = hourParts(m[1], m[2], m[3], m[4], m[9], m[10]); hpEnd = hourParts(m[5], m[6], m[7], m[8], m[9], m[10]); if (!hp || !hpEnd) { hp = hpEnd = null; } }
     if (!hp) {
-      m = cut(new RegExp('\\s(?:a|sobre|hacia)\\s+(?:la|las)\\s+' + HOUR + MINP + PERIOD + '(?=\\s)', 'i'))
-        || cut(new RegExp('\\s(\\d{1,2}):(\\d{2})()()' + PERIOD + '(?=\\s)', 'i'));
-      if (m) hp = hourParts(m[1], m[2], m[3], m[4], m[5], m[6]);
+      for (const re of [new RegExp('\\s(?:a|sobre|hacia)\\s+(?:la|las)\\s+' + HOUR + MINP + PERIOD + '(?=\\s)', 'i'), new RegExp('\\s(\\d{1,2}):(\\d{2})()()' + PERIOD + '(?=\\s)', 'i')]) {
+        m = s.match(re); if (!m) continue;
+        const r = hourParts(m[1], m[2], m[3], m[4], m[5], m[6]); if (r) { cut(re); hp = r; break; }
+      }
     }
     if (!hp && cut(/\s(?:a\s+|al\s+)?(?:mediodía|mediodia)(?=\s)/i)) hp = { h: 12, mi: 0, sure: true };
+    // «18h», «9h»: en España es una hora (las duraciones cortas como «2h» siguen siendo duración)
+    if (!hp) { m = s.match(/\s(\d{1,2})\s?h(?=\s)/i); if (m && +m[1] >= 7 && +m[1] <= 23 && !/durante\s*$/i.test(s.slice(0, m.index))) { cut(/\s(\d{1,2})\s?h(?=\s)/i); hp = { h: +m[1], mi: 0, sure: true }; } }
     // «en 2 horas», «dentro de 30 minutos»: a esa hora de hoy
     if (!hp) {
       m = cut(/\s(?:en|dentro\s+de)\s+(\d+|un|una|media|dos|tres|cuatro|cinco|diez|quince|veinte|treinta)\s+(horas?|h|minutos?|min)(?=\s)/i);
@@ -102,6 +114,24 @@
       if (m) { const v = parseFloat(m[1].replace(',', '.')); out.minutes = Math.round(/^m/i.test(m[2]) ? v : v * 60); }
     }
 
+    // Repetición: «cada día», «todos los lunes», «el lunes, miércoles y viernes», «cada mes el día 1»
+    out.repeat = null; out.rdays = null;
+    const DL = '(?:' + DAY_RE + ')';
+    if (cut(/\s(?:cada\s+d[ií]a|todos\s+los\s+d[ií]as|a\s+diario|diariamente)(?=\s)/i)) out.repeat = 'daily';
+    else if (cut(/\s(?:entre\s+semana|cada\s+d[ií]a\s+laborable|de\s+lunes\s+a\s+viernes|los\s+d[ií]as\s+laborables)(?=\s)/i)) out.repeat = 'weekdays';
+    else if (cut(/\s(?:cada\s+semana|semanalmente|todas\s+las\s+semanas)(?=\s)/i)) out.repeat = 'weekly';
+    else if ((m = cut(/\s(?:cada\s+mes|mensualmente|todos\s+los\s+meses)(?:\s+el\s+(?:d[ií]a\s+)?(\d{1,2}))?(?=\s)/i))) { out.repeat = 'monthly'; if (m[1]) out._mday = +m[1]; }
+    else if (cut(/\s(?:cada\s+año|anualmente|todos\s+los\s+años)(?=\s)/i)) out.repeat = 'yearly';
+    else {
+      m = cut(new RegExp('\\s(?:cada|todos\\s+los|los|el|los\\s+d[ií]as)\\s+(' + DL + '(?:\\s*(?:,|y|e)\\s*(?:el\\s+)?' + DL + ')*)(?=\\s)', 'i'));
+      if (m) {
+        const days = [...new Set(m[1].toLowerCase().split(/\s*(?:,|\by\b|\be\b)\s*/).map(x => x.replace(/^el\s+/, '').trim()).filter(Boolean).map(x => DAYN[x]).filter(x => x != null))];
+        const recurrent = /^\s(cada|todos|los)/i.test(m[0]) || days.length > 1;
+        if (recurrent) { out.repeat = days.length > 1 ? 'days' : 'weekly'; out.rdays = days; }
+        else s = s.slice(0, m.index) + m[0] + s.slice(m.index + 1); // «el lunes» suelto: lo resuelven las fechas
+      }
+    }
+
     // Fechas
     let date = null;
     if (cut(/\spasado\s+mañana(?=\s)/i)) date = plus(base, 2);
@@ -116,8 +146,8 @@
       m = cut(new RegExp('\\s(?:el\\s+)?(?:' + DAY_RE + ')\\s+(?:día\\s+|dia\\s+)?(\\d{1,2})(?:\\s+(?:de\\s+)?(' + MONTH_RE + '))?(?=\\s)', 'i'));
       if (m && +m[1] >= 1 && +m[1] <= 31) {
         const mo = m[2] ? MONTHS[m[2].toLowerCase()] : base.getMonth();
-        date = mk(base.getFullYear(), mo, +m[1]);
-        if (date < base) date = m[2] ? mk(base.getFullYear() + 1, mo, +m[1]) : mk(base.getFullYear(), base.getMonth() + 1, +m[1]);
+        date = real(base.getFullYear(), mo, +m[1]);
+        if (!date || date < base) date = m[2] ? real(base.getFullYear() + 1, mo, +m[1]) : real(base.getFullYear(), base.getMonth() + 1, +m[1]);
       }
     }
     if (!date) {
@@ -129,7 +159,11 @@
       if (m) date = mk(base.getFullYear(), base.getMonth() + 1, 1);
     }
     if (!date) {
-      m = cut(new RegExp('\\s(?:el\\s+|este\\s+)?(?:(?:próximo|proximo)\\s+)?(' + DAY_RE + ')(?:\\s+que\\s+viene|\\s+(?:próximo|proximo))?(?=\\s)', 'i'));
+      const reD = new RegExp('\\s(el\\s+|este\\s+)?(?:(?:próximo|proximo)\\s+)?(' + DAY_RE + ')(?:\\s+que\\s+viene|\\s+(?:próximo|proximo))?(?=\\s)', 'i');
+      m = s.match(reD);
+      // «Llamar a Domingo»: un día con mayúscula tras «a»/«con» es un nombre, no una fecha
+      if (m && !m[1] && /^\s[A-ZÁÉÍÓÚ]/.test(m[0]) && /\s(a|con|de|para)\s*$/i.test(s.slice(0, m.index + 1))) m = null;
+      if (m) { cut(reD); m = [m[0], m[2]]; }
       if (m) { const t = DAYS[m[1].toLowerCase()]; let diff = (t - base.getDay() + 7) % 7; if (diff === 0) diff = 7; date = plus(base, diff); }
     }
     if (!date) {
@@ -141,56 +175,78 @@
       if (m) {
         const n = NUM[m[1].toLowerCase()] || +m[1];
         const u = m[2].toLowerCase();
-        date = u.startsWith('sem') ? plus(base, 7 * n) : u.startsWith('mes') ? mk(base.getFullYear(), base.getMonth() + n, base.getDate()) : plus(base, n);
+        if (n > (u.startsWith('sem') ? 520 : u.startsWith('mes') ? 120 : 3650)) date = null; else date = u.startsWith('sem') ? plus(base, 7 * n) : u.startsWith('mes') ? mk(base.getFullYear(), base.getMonth() + n, base.getDate()) : plus(base, n);
       }
     }
     if (!date) {
-      m = cut(new RegExp('\\s(?:el\\s+)?(?:día\\s+|dia\\s+)?(\\d{1,2})\\s+(?:de\\s+)?(' + MONTH_RE + ')\\.?(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?(?=\\s)', 'i'));
+      const reM = new RegExp('\\s(?:el\\s+)?(?:día\\s+|dia\\s+)?(\\d{1,2})\\s+(?:de\\s+)?(' + MONTH_RE + ')\\.?(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?(?=\\s)', 'i');
+      m = s.match(reM);
       if (m) {
-        const y = m[3] ? +m[3] : base.getFullYear();
-        date = mk(y, MONTHS[m[2].toLowerCase()], +m[1]);
-        if (!m[3] && date < base) date = mk(y + 1, date.getMonth(), date.getDate());
+        const y = m[3] ? +m[3] : base.getFullYear(); const mo = MONTHS[m[2].toLowerCase()];
+        date = real(y, mo, +m[1]);
+        if (!m[3] && (!date || date < base)) date = real(y + 1, mo, +m[1]) || (+m[1] === 29 && mo === 1 ? real(y + (4 - y % 4), 1, 29) : null);
         if (m[3]) out._year = +m[3];
+        if (date) cut(reM); else out.badDate = m[0].trim(); // una fecha que no existe se queda en el título y se avisa
       }
     }
-    if (!date) {
-      m = cut(/\s(?:el\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/);
-      if (m) {
-        let y = m[3] ? +m[3] : base.getFullYear();
+    if (!date && !out.badDate) {
+      // «3/4» suelto puede ser «tema 3/4»: hace falta «el» delante o el año
+      const reS = /\s(el\s+|para\s+el\s+|hasta\s+el\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/i;
+      m = s.match(reS);
+      if (m && (m[1] || m[4])) {
+        let y = m[4] ? +m[4] : base.getFullYear();
         if (y < 100) y += 2000;
-        date = mk(y, +m[2] - 1, +m[1]);
-        if (!m[3] && date < base) date = mk(y + 1, date.getMonth(), date.getDate());
+        date = real(y, +m[3] - 1, +m[2]);
+        if (!m[4] && (!date || date < base)) date = real(y + 1, +m[3] - 1, +m[2]);
+        if (date) cut(reS);
       }
     }
-    if (!date) {
+    if (!date && !out.badDate) {
       m = cut(/\sel\s+(?:día\s+|dia\s+)?(\d{1,2})(?=\s)/i);
       if (m && +m[1] >= 1 && +m[1] <= 31) {
-        date = mk(base.getFullYear(), base.getMonth(), +m[1]);
-        if (date < base) date = mk(base.getFullYear(), base.getMonth() + 1, +m[1]);
+        date = real(base.getFullYear(), base.getMonth(), +m[1]);
+        if (!date || date < base) date = real(base.getFullYear(), base.getMonth() + 1, +m[1]) || real(base.getFullYear(), base.getMonth() + 2, +m[1]);
       }
     }
     if (date) out.date = ds(date);
     if (hp && hp.day && !out.date) out.date = hp.day;
 
     // Hora definitiva: «a las 9» a las 10:30 de hoy es por la noche; «a las 5» casi siempre es de tarde
+    const noPast = !!hpEnd; // en «de 9 a 1» manda el rango, no la hora actual
     const fix = (r, ref) => {
       let h = r.h;
       if (!r.sure) {
         if (h >= 1 && h <= 7 && !MORNING.test(s)) h += 12;
-        else if (h >= 8 && h <= 11 && (!out.date || out.date === ds(base)) && h * 60 + r.mi <= now.getHours() * 60 + now.getMinutes() && !MORNING.test(s)) h += 12;
+        else if (h >= 8 && h <= 11 && EVENING.test(s)) h += 12;
+        else if (h >= 8 && h <= 11 && !noPast && !out.repeat && (!out.date || out.date === ds(base)) && h * 60 + r.mi <= now.getHours() * 60 + now.getMinutes() && !MORNING.test(s)) h += 12;
       }
       if (ref != null && h * 60 + r.mi <= ref && h < 12) h += 12;
       return h * 60 + r.mi;
     };
     if (hp) {
       const st = fix(hp); out.time = pad(Math.floor(st / 60)) + ':' + pad(st % 60);
-      if (hpEnd) { let en = hpEnd.sure ? hpEnd.h * 60 + hpEnd.mi : fix(hpEnd, st); if (en <= st && en + 720 < 1440) en += 720; out.end = pad(Math.floor(en / 60)) + ':' + pad(en % 60); }
+      if (!out.date && !hp.day && !out.repeat && st <= now.getHours() * 60 + now.getMinutes()) out.date = ds(plus(base, 1)); // ya pasó: mañana
+      if (!hp.sure && hp.h >= 1 && hp.h <= 11 && !hpEnd) { const alt = st >= 720 ? st - 720 : st + 720; out.alt = pad(Math.floor(alt / 60)) + ':' + pad(alt % 60); }
+      if (hpEnd) {
+        let st2 = st, en = hpEnd.sure ? hpEnd.h * 60 + hpEnd.mi : fix(hpEnd, st);
+        if (en <= st2 && en + 720 < 1440 && !hpEnd.sure) en += 720;
+        if (en < st2 && !hp.sure && st2 >= 720 && st2 - 720 < en) st2 -= 720; // «de 9 a 1»: de 9:00 a 13:00
+        if (en <= st2) en = Math.min(st2 + 60, 1439);
+        out.time = pad(Math.floor(st2 / 60)) + ':' + pad(st2 % 60); out.end = pad(Math.floor(en / 60)) + ':' + pad(en % 60);
+      }
     }
 
     // Tipo
     const low = s.toLowerCase();
     if (!out.kind && /\b(cumple|cumpleaños|aniversario)\b/.test(low)) { out.kind = 'date'; out.yearly = true; }
-    if (!out.kind) out.kind = out.time ? 'event' : 'task';
+    if (!out.kind) out.kind = out.time && !ACTION.test(s) ? 'event' : 'task';
+    if (out.repeat && !out.date) {
+      let d = base;
+      if (out.repeat === 'weekdays') while (d.getDay() === 0 || d.getDay() === 6) d = plus(d, 1);
+      if ((out.repeat === 'weekly' || out.repeat === 'days') && out.rdays && out.rdays.length) { for (let i = 0; i < 7; i++) { const x = plus(base, i); if (out.rdays.includes(x.getDay()) && !(i === 0 && out.time && out.time <= pad(now.getHours()) + ':' + pad(now.getMinutes()))) { d = x; break; } } }
+      if (out.repeat === 'monthly' && out._mday) { d = mk(base.getFullYear(), base.getMonth(), out._mday); if (d < base) d = mk(base.getFullYear(), base.getMonth() + 1, out._mday); }
+      out.date = ds(d);
+    }
     if (out.kind === 'event') {
       if (!out.date) out.date = ds(base);
       if (out.time && !out.end) out.end = addMinutes(out.time, out.minutes || 60);
@@ -200,9 +256,10 @@
     // Título
     let t = unmath(s)
       .replace(/^(el|la|a|para|de)\s+/i, '')
-      .replace(/\s+(el|la|a|para|de|del|y|en|que)$/i, '')
-      .replace(/\s+(el|la|a|para|de|del|y|en|que)$/i, '')
+      .replace(/\s+(el|la|a|para|de|del|y|en|que)$/, '')
+      .replace(/\s+(el|la|a|para|de|del|y|en|que)$/, '')
       .trim();
+    t = t.replace(/\s*,\s*$/, '').replace(/\s+(y|e|,)$/i, '').trim();
     out.title = t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
     return out;
   }
