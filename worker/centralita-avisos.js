@@ -45,7 +45,10 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
-    if (!env.TOKEN || env.TOKEN.length < 16 || (req.headers.get('Authorization') || '') !== 'Bearer ' + env.TOKEN) return json({ error: 'No autorizado' }, 401);
+    const want = String(env.TOKEN || '').trim();
+    if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
+    if (want.length < 16) return json({ error: 'No autorizado: el TOKEN del Worker es demasiado corto; usa el que genera la app' }, 401);
+    if ((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '').trim() !== want) return json({ error: 'No autorizado: la clave de la app no coincide con el TOKEN del Worker' }, 401);
     if (req.method === 'POST' && url.pathname === '/schedule') {
       const b = await req.json(); if (!b.device || !b.endpoint) return json({ error: 'Faltan datos' }, 400);
       const all = JSON.parse(await env.KV.get('all') || '{}');

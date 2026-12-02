@@ -3441,7 +3441,7 @@ async function pushOff() {
   try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* nada */ }
   LS.remove(PUSHK); localStorage.removeItem(PUSHSIG); render(); toast('Avisos desactivados en este dispositivo');
 }
-const pushPost = (path, body) => fetch(pushBase() + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pushCfg().token }, body: JSON.stringify(body) }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+const pushPost = (path, body) => fetch(pushBase() + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pushCfg().token }, body: JSON.stringify(body) }).then(async r => { if (!r.ok) { let m = ''; try { m = (await r.json()).error || ''; } catch (e) { /* sin cuerpo */ } throw new Error(m || (r.status === 404 ? 'No encuentro el Worker en esa dirección' : 'HTTP ' + r.status)); } return r.json(); }, e => { throw new Error('No llego al Worker: revisa la dirección (' + e.message + ')'); });
 function pushItems() {
   const now = Date.now(); const out = [];
   const at = (d, hm) => { const [y, m, dd] = d.split('-').map(Number); const [h, mi] = hm.split(':').map(Number); return new Date(y, m - 1, dd, h, mi).getTime(); };
@@ -3699,7 +3699,7 @@ document.addEventListener('submit', e => {
     localStorage.setItem('centralita.lockkind', digits ? 'pin' : 'pass');
     (async () => { try { if (k === 'lockOn') { await CLock.enable(p1); try { indexedDB.deleteDatabase('centralita-tm'); } catch (e) { /* las copias antiguas no estaban cifradas */ } setTimeout(tmDaily, 500); toast('Bloqueo activado. Tus datos ya están cifrados'); } else { await CLock.changePin(p1); toast('PIN cambiado'); } f.reset(); render(); } catch (e) { toast('No se pudo: ' + e.message); } })();
   }
-  else if (k === 'pushCfg') { db.settings.push = { url: g('url'), token: g('token') }; commit(); toast('Guardado'); }
+  else if (k === 'pushCfg') { db.settings.push = { url: g('url').replace(/\s+/g, ''), token: g('token').replace(/^Bearer\s+/i, '').replace(/\s+/g, '') }; commit(); toast('Guardado'); }
 });
 document.addEventListener('change', e => {
   const t = e.target; const ch = t.dataset.ch;
