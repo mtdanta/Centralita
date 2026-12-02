@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.7.0';
+const VERSION = '6.8.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -373,6 +373,7 @@ function render() {
   const ae = document.activeElement; const focusId = ae && ae.id;
   const val = focusId && ae.value !== undefined ? ae.value : null;
   $('#main').innerHTML = (loadBroken ? brokenBanner() : '') + v();
+  if (ui.ajq && $('#ajq')) ajFilter();
   if (['cap', 'nt'].includes(focusId) && $('#' + focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
   MD.typeset($('#main'));
   ensureVisibleRange(); badge();
@@ -761,35 +762,117 @@ function parejaCard() {
     </form>
     <p class="small muted" style="margin:0">Para buscar huecos libres de los dos, ella tiene que compartir contigo su calendario con el permiso «Ver solo libre/ocupado». <a href="${REPO}GUIA-GOOGLE.md#8-ver-cuándo-está-libre-tu-novia" target="_blank" rel="noopener">Cómo se hace</a>.</p></section>`;
 }
+const AJ_GROUPS = [['cuentas', 'Cuentas'], ['dia', 'Tu día'], ['organizar', 'Organización'], ['avisos', 'Avisos'], ['privacidad', 'Seguridad'], ['aspecto', 'Apariencia'], ['datos', 'Datos y app']];
+/* ---------- registro de errores (solo en este dispositivo; nunca se envía a ningún sitio) ---------- */
+const ERRLOG = (() => { try { return JSON.parse(localStorage.getItem('centralita.errlog') || '[]'); } catch (e) { return []; } })();
+function logErr(m, where) {
+  m = String(m || '').slice(0, 300);
+  if (!m || /Transition was skipped|ResizeObserver loop|AbortError|The user aborted|Load failed|Script error\.?$/i.test(m)) return;
+  const last = ERRLOG[ERRLOG.length - 1]; if (last && last.m === m && Date.now() - last.t < 60000) return;
+  ERRLOG.push({ t: Date.now(), v: VERSION, v_: ui.view || '', m, w: String(where || '').slice(0, 200) }); while (ERRLOG.length > 30) ERRLOG.shift();
+  try { localStorage.setItem('centralita.errlog', JSON.stringify(ERRLOG)); } catch (e) { /* sin sitio */ }
+  if (!ui.errToast) { ui.errToast = true; toast('Algo no ha ido bien. Lo he anotado (Ajustes → Diagnóstico).'); }
+}
+window.addEventListener('error', e => logErr(e.message, (e.filename || '').split('/').pop() + ':' + e.lineno));
+window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && (r.code === 'offline' || r.code === 'auth')) return; logErr(r && (r.message || r.msg || r.code) || r, r && r.stack && r.stack.split('\n')[1]); });
+async function diagSheet() {
+  let est = null; try { est = await navigator.storage.estimate(); } catch (e) { /* sin API */ }
+  const mb = x => (x / 1048576).toFixed(1) + ' MB';
+  const rep = [`Centralita ${VERSION}`, navigator.userAgent, `Pantalla ${innerWidth}×${innerHeight}`, `Datos: ${COLS.map(c => c + ' ' + db[c].length).join(', ')}`,
+    `Tamaño: ${mb((LS.get(KEY) || '').length * 2)}${est ? ` · almacenamiento ${mb(est.usage || 0)} de ${mb(est.quota || 0)}` : ''}`,
+    `Google: ${gConnected() ? (G.valid() ? 'conectado' : 'sesión caducada') : 'no'} · Outlook: ${ms().accounts.length} · bloqueo: ${window.CLock && CLock.enabled && CLock.enabled() ? 'sí' : 'no'} · cifrado Drive: ${db.settings.driveEnc ? 'sí' : 'no'}`,
+    `Última sincronización: ${GC.lastSync ? new Date(GC.lastSync).toLocaleString('es-ES') : 'nunca'}${GC.err ? ' · ' + GC.err : ''}`, '',
+    ...(ERRLOG.length ? ERRLOG.slice().reverse().map(x => `${new Date(x.t).toLocaleString('es-ES')} [${x.v} ${x.v_}] ${x.m}${x.w ? ' @ ' + x.w : ''}`) : ['Sin errores anotados'])].join('\n');
+  ui.diagRep = rep;
+  openSheet(`<h2>Diagnóstico</h2><p class="small muted" style="margin:0">Información técnica de este dispositivo. No incluye tus tareas ni notas, y no se envía a ningún sitio: si algo falla, copia el informe y pásaselo a quien te ayude.</p>
+    <pre class="diag">${esc(rep)}</pre>
+    <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
+}
+const CHANGELOG = [
+  ['6.8', 'Más profesional', ['Ajustes ordenado por apartados y con buscador', 'Aviso cuando hay una versión nueva, con sus novedades', 'Deshacer recuerda los últimos 20 borrados (también con Ctrl+Z)', 'Atajos de teclado: pulsa ? para verlos', 'Registro de errores y diagnóstico en Ajustes → Acerca de', 'Bloqueo con contraseña además de PIN', 'Revisión de accesibilidad y rendimiento con muchos datos']],
+  ['6.7', 'Copia de Drive cifrada', ['Opcional: la copia que va a Google Drive se cifra con una clave que solo tienen tus dispositivos', 'La clave viaja en el código de «Vincular otro dispositivo»']],
+  ['6.6', 'Revisión de los críticos', ['Datos a salvo aunque algo falle', 'Vincular ya no borra ajustes', 'Eventos de varios días y que cruzan la medianoche', 'Las sesiones de Google y Outlook se renuevan solas', 'Enlaces externos siempre piden confirmación']],
+  ['6.5', 'Notificaciones', ['Aviso de correo nuevo', 'La app no aparece en buscadores']],
+  ['6.4', 'Dispositivos unidos', ['Vincular por código QR']],
+  ['6.3', 'Correo y cuentas', ['Lector de correo, marcar todo leído, varias cuentas de Google y Outlook']],
+  ['6.2', 'Seguridad', ['Bloqueo con PIN o huella y datos cifrados en el dispositivo']],
+  ['6.1', 'CV vivo', ['Tu CV y tu web se publican desde la app']]
+];
+function newsSheet() {
+  openSheet(`<h2>Novedades</h2>${CHANGELOG.map(([v, t, items], i) => `<details class="news" ${i === 0 ? 'open' : ''}><summary><b>${esc(v)}</b> · ${esc(t)}</summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
+    <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Cerrar</button></div>`);
+}
+function keysSheet() {
+  const k = (keys, what) => `<div class="srow"><span class="grow">${what}</span><span>${keys.map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</span></div>`;
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform); const C = mac ? '⌘' : 'Ctrl';
+  openSheet(`<h2>Atajos de teclado</h2>
+    ${k(['Q'], 'Apuntar algo (también N)')}${k([C, 'K'], 'Buscar en todo')}${k([C, 'Z'], 'Deshacer el último borrado')}${k([C, 'Intro'], 'Guardar una nota larga')}${k(['Esc'], 'Cerrar la hoja')}${k(['←', '→'], 'Día anterior / siguiente en Agenda')}
+    <div class="sec">Ir a…</div>${k(['G', 'H'], 'Hoy')}${k(['G', 'A'], 'Agenda')}${k(['G', 'T'], 'Tareas')}${k(['G', 'C'], 'Correo')}${k(['G', 'F'], 'Fechas')}${k(['G', 'N'], 'Notas')}${k(['G', 'S'], 'Ajustes')}${k(['?'], 'Esta ayuda')}
+    <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Cerrar</button></div>`);
+}
+// versión nueva: aviso al abrir tras actualizar, y si se actualiza con la app abierta
+(() => {
+  const seen = localStorage.getItem('centralita.seenv');
+  if (seen && seen !== VERSION) setTimeout(() => toast('Centralita se ha actualizado a la ' + VERSION, 'Novedades', newsSheet), 1500);
+  localStorage.setItem('centralita.seenv', VERSION);
+  if (!('serviceWorker' in navigator)) return;
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had || ui.reloading) return;
+    const go = () => { ui.reloading = true; location.reload(); };
+    if (sheet.hidden && !typing() && document.hidden) go(); else toast('Hay una versión nueva de Centralita', 'Actualizar', go);
+  });
+  // una app que lleva días abierta también se entera de las versiones nuevas
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (ui.swCheck || 0) > 3600e3) { ui.swCheck = Date.now(); navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); } });
+})();
+function ajIndex() {
+  return `<div class="ajtop"><input type="search" id="ajq" placeholder="Buscar en Ajustes…" aria-label="Buscar en Ajustes" autocomplete="off" value="${esc(ui.ajq || '')}">
+    <nav class="ajnav" aria-label="Apartados de Ajustes">${AJ_GROUPS.map(([id, n]) => `<a href="#ajustes" data-a="ajGo" data-k="${id}">${n}</a>`).join('')}</nav></div>`;
+}
+const ajGroup = (id, title, html) => html.trim() ? `<div class="sgroup" id="aj-${id}"><h2 class="sgh">${title}</h2><div class="settings">${html}</div></div>` : '';
+function ajFilter() {
+  const q = norm(($('#ajq') || {}).value || ''); ui.ajq = ($('#ajq') || {}).value || '';
+  let any = false;
+  for (const g of document.querySelectorAll('.sgroup')) {
+    let vis = 0;
+    for (const c of g.querySelectorAll(':scope > .settings > .card')) { const ok = !q || norm(c.textContent).includes(q) || norm(g.querySelector('.sgh').textContent).includes(q); c.hidden = !ok; if (ok) vis++; }
+    g.hidden = !vis; if (vis) any = true;
+  }
+  const none = $('#ajNone'); if (none) none.hidden = any;
+}
+function aboutCard() {
+  return `<section class="card"><h2>Acerca de</h2>
+    <div class="srow"><span class="grow">Centralita <b>${VERSION}</b></span><span class="small muted">${navigator.onLine ? 'en línea' : 'sin conexión'}</span></div>
+    <div class="foot" style="flex-wrap:wrap"><button class="btn sm" data-a="news">Novedades</button><button class="btn sm" data-a="keys">Atajos de teclado</button><button class="btn sm" data-a="diag">Diagnóstico${ERRLOG.length ? ` <span class="badge">${ERRLOG.length}</span>` : ''}</button><a class="btn sm ghost" href="${REPO}" target="_blank" rel="noopener">Código y guías</a></div>
+    <p class="small muted" style="margin:0">Hecha a medida para ti. Sin servidores propios: tus datos viven en tus dispositivos y en tu propia cuenta de Google.</p></section>`;
+}
 function vAjustes() {
   const s = db.settings;
   const fixed = db.events.filter(e => e.repeat === 'weekly');
-  return topbar('Ajustes') + `<div class="settings">
-  ${jornadaCard()}${googleCard()}${msCard()}${targetCard()}${parejaCard()}
-  <section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>
-  <section class="card"><h2>Apariencia</h2>
+  return topbar('Ajustes') + `<div class="ajwrap">
+  ${ajIndex()}
+  ${ajGroup('cuentas', 'Cuentas y sincronización', googleCard() + msCard() + targetCard() + parejaCard())}
+  ${ajGroup('dia', 'Tu día', `<section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>` + jornadaCard() + `<section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
+    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section><section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
+    ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
+      <button class="mini" data-a="panelUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="panelDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button></div>`).join('')}</section><section class="card"><h2>Secciones</h2><p class="small muted" style="margin:0">Elige qué secciones salen en la barra lateral. Las ocultas siguen en «Más».</p>
+    <div class="chips">${VIEWS.filter(([id]) => id !== 'hoy').map(([id, n]) => `<button class="chip ${db.settings.hiddenViews.includes(id) ? '' : 'on'}" data-a="toggleView" data-k="${id}" aria-pressed="${!db.settings.hiddenViews.includes(id)}">${n}</button>`).join('')}</div></section>`)}
+  ${ajGroup('organizar', 'Organización', `<section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
+    ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section><section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
+    ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>` + studyCard())}
+  ${ajGroup('avisos', 'Avisos y captura', pushCard() + inboxCard())}
+  ${ajGroup('privacidad', 'Privacidad y seguridad', lockCard())}
+  ${ajGroup('aspecto', 'Apariencia', `<section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
     <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
-    <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>
-  ${stage6Settings()}
-  <section class="card"><h2>Secciones</h2><p class="small muted" style="margin:0">Elige qué secciones salen en la barra lateral. Las ocultas siguen en «Más».</p>
-    <div class="chips">${VIEWS.filter(([id]) => id !== 'hoy').map(([id, n]) => `<button class="chip ${db.settings.hiddenViews.includes(id) ? '' : 'on'}" data-a="toggleView" data-k="${id}" aria-pressed="${!db.settings.hiddenViews.includes(id)}">${n}</button>`).join('')}</div></section>
-  <section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
-    ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
-      <button class="mini" data-a="panelUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="panelDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button></div>`).join('')}</section>
-  <section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
-    ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section>
-  <section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
-    ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>
-  <section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
-    ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section>
-  <section class="card"><h2>Copia de seguridad</h2>
+    <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>`)}
+  ${ajGroup('datos', 'Datos y app', `<section class="card"><h2>Copia de seguridad</h2>
     <div class="foot"><button class="btn" data-a="export">Descargar copia</button><label class="btn" for="imp">Restaurar copia</label><input id="imp" type="file" accept="application/json,.json" data-ch="import" class="sr"></div>
-    <div class="foot"><button class="btn danger" data-a="wipe">Borrar todo</button></div></section>
-  <section class="card"><h2>Instalar la app</h2>
+    <div class="foot"><button class="btn danger" data-a="wipe">Borrar todo</button></div></section><section class="card"><h2>Instalar la app</h2>
     ${installEvt ? '<button class="btn pri" data-a="install">Instalar Centralita</button>' : ''}
     <p class="small muted" style="margin:0"><b>Android (Chrome):</b> menú ⋮ → «Instalar aplicación».<br><b>iPhone (Safari):</b> botón Compartir → «Añadir a pantalla de inicio».<br><b>Ordenador (Chrome/Edge):</b> icono de instalar en la barra de direcciones.</p>
-    <p class="small muted" style="margin:0">Versión ${VERSION}</p></section>
+</section>` + aboutCard())}
+  <p class="empty" id="ajNone" hidden>Nada coincide con esa búsqueda.</p>
   </div>`;
 }
 
@@ -799,7 +882,8 @@ let sheetCtx = null, lastFocus = null, sheetCtxPreset = null;
 function sheetDirty(f) { return [...f.elements].some(el => (el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : ('defaultValue' in el && el.value !== el.defaultValue)); }
 function openSheet(html, ctx) {
   lastFocus = document.activeElement; sheetCtx = ctx || {};
-  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true); // el fondo no recibe foco mientras hay una hoja abierta
+  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true);
+  { const h = panel.querySelector('h2'); if (h) { h.id = 'sheetTitle'; panel.setAttribute('aria-labelledby', 'sheetTitle'); panel.removeAttribute('aria-label'); } else { panel.removeAttribute('aria-labelledby'); panel.setAttribute('aria-label', 'Buscar'); } } // el fondo no recibe foco mientras hay una hoja abierta
   const f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,button');
   if (f) setTimeout(() => f.focus(), 30);
   MD.typeset(panel);
@@ -1083,7 +1167,7 @@ function nextWeekday(from, days) { for (let i = 0; i < 7; i++) { const d = addDa
 const PENDING = 'centralita.gpending';
 const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING) || '[]'); } catch (e) { return []; } };
 const addPending = x => { const p = pending(); p.push(x); localStorage.setItem(PENDING, JSON.stringify(p)); };
-let undo = null;
+const undos = []; // los últimos 20 borrados se pueden deshacer, uno tras otro
 function remove(col, id) {
   const i = db[col].findIndex(x => x.id === id); if (i < 0) return;
   const [item] = db[col].splice(i, 1);
@@ -1098,16 +1182,19 @@ function remove(col, id) {
     if (item.gTask && item.gTask.id) addPending({ t: 'task', id: item.gTask.id });
   }
   if (col === 'dates' && item.gEvent && item.gEvent.id) addPending({ t: 'event', cal: item.gEvent.cal, id: item.gEvent.id });
-  undo = { col, item, i, extra };
-  commit(); toast('Eliminado', 'Deshacer', doUndo);
+  undos.push({ col, item, i, extra }); if (undos.length > 20) undos.shift();
+  commit(); toast('Eliminado' + (undos.length > 1 ? ` (${undos.length} para deshacer)` : ''), 'Deshacer', doUndo);
 }
 function doUndo() {
-  if (!undo) return;
+  const undo = undos.pop(); if (!undo) { toast('Nada que deshacer'); return; }
+  if (db[undo.col].some(x => x.id === undo.item.id)) { doUndo(); return; }
   db[undo.col].splice(undo.i, 0, undo.item);
   if (undo.extra) { undo.extra.tasks.forEach(tid => { const t = byId('tasks', tid); if (t) t.project = undo.item.id; }); undo.extra.notes.forEach(nid => { const n = byId('notes', nid); if (n) n.project = undo.item.id; }); }
   if (undo.col === 'tasks') { undo.item.gEvent = null; undo.item.gTask = null; }
   if (undo.col === 'dates') undo.item.gEvent = null;
-  undo = null; commit(); hideToast();
+  commit();
+  const nm = undo.item.title || undo.item.name || undo.item.text || '';
+  if (undos.length) toast('Recuperado' + (nm ? ': ' + String(nm).slice(0, 40) : ''), 'Deshacer otro', doUndo); else { hideToast(); if (nm) toast('Recuperado: ' + String(nm).slice(0, 40)); }
 }
 let toastT = null, toastFn = null;
 function toast(msg, action, fn) {
@@ -1874,9 +1961,9 @@ function pEnfoque() {
 function jornadaCard() {
   const w = W(), f = db.settings.focusLen;
   return `<section class="card"><h2>${ic('plan', 18)} Tu jornada</h2><form data-f="work">
-    <div class="srow"><span class="grow">Horas en las que planificar</span><input type="time" name="start" value="${esc(w.start)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"> – <input type="time" name="end" value="${esc(w.end)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"></div>
-    <div class="srow"><span class="grow">Descanso entre bloques</span><select name="gap" style="${selStyle}">${[0, 5, 10, 15, 30].map(n => opt(n, w.gap, n ? n + ' min' : 'Ninguno')).join('')}</select></div>
-    <div class="srow"><span class="grow">Modo enfoque</span><select name="work" style="${selStyle}">${[15, 25, 30, 45, 50, 60, 90].map(n => opt(n, f.work, n + ' min de trabajo')).join('')}</select><select name="brk" style="${selStyle}">${[3, 5, 10, 15].map(n => opt(n, f.brk, n + ' de descanso')).join('')}</select></div>
+    <div class="srow wrap"><span class="grow" style="min-width:9em">Planificar entre</span><input type="time" name="start" aria-label="Desde" value="${esc(w.start)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"> – <input type="time" name="end" aria-label="Hasta" value="${esc(w.end)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"></div>
+    <div class="srow"><span class="grow">Descanso entre bloques</span><select name="gap" aria-label="Descanso entre bloques" style="${selStyle}">${[0, 5, 10, 15, 30].map(n => opt(n, w.gap, n ? n + ' min' : 'Ninguno')).join('')}</select></div>
+    <div class="srow"><span class="grow">Modo enfoque</span><select name="work" aria-label="Minutos de trabajo en modo enfoque" style="${selStyle}">${[15, 25, 30, 45, 50, 60, 90].map(n => opt(n, f.work, n + ' min de trabajo')).join('')}</select><select name="brk" aria-label="Minutos de descanso en modo enfoque" style="${selStyle}">${[3, 5, 10, 15].map(n => opt(n, f.brk, n + ' de descanso')).join('')}</select></div>
     <label class="srow check"><input type="checkbox" name="notify" ${db.settings.notify ? 'checked' : ''}><span class="grow">Notificaciones: 10 minutos antes de cada cosa <span class="small muted">(con la app abierta o en segundo plano)</span></span></label>
     <label class="srow check"><input type="checkbox" name="mailNotify" ${db.settings.mailNotify !== false ? 'checked' : ''}><span class="grow">Avisarme también de los correos nuevos</span></label>
     <div class="foot"><button class="btn sm pri" type="submit">Guardar</button></div></form></section>`;
@@ -3005,6 +3092,7 @@ function ghostFor(v) {
   else if (x.start) { if (x.repeat === 'weekly' && (x.days || []).length) { const nd = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(T(), i)).find(d => x.days.includes(wd(d))); if (nd) s += ' el ' + WEEKDAYS[wd(nd)]; } s += ' a las ' + x.start; }
   return s;
 }
+document.addEventListener('input', e => { if (e.target.id === 'ajq') ajFilter(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'pq') { ui.pq = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#pq'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } return; }
   if (e.target.id !== 'cap') return;
@@ -3160,30 +3248,40 @@ function lockCard() {
   if (!window.CLock) return '';
   const c = CLock.cfg();
   if (!c) return `<section class="card"><h2>Bloqueo de la app</h2><p class="small muted" style="margin:0">Pide un PIN (y, si quieres, tu huella o tu cara) para abrir la Centralita. Tus datos se guardan cifrados en este dispositivo: sin desbloquear son ilegibles.</p>
-    <form data-f="lockOn" autocomplete="off"><div class="row"><label class="f">PIN nuevo <span class="small muted">(mínimo 6 cifras o letras)</span><input name="p1" type="password" inputmode="numeric" minlength="6" required autocomplete="new-password"></label><label class="f">Repítelo<input name="p2" type="password" inputmode="numeric" minlength="6" required autocomplete="new-password"></label></div>
+    <form data-f="lockOn" autocomplete="off"><div class="seg" role="group" aria-label="Tipo de clave"><button type="button" class="${ui.lockKind === 'pass' ? '' : 'on'}" data-a="lockKind" data-k="pin">PIN</button><button type="button" class="${ui.lockKind === 'pass' ? 'on' : ''}" data-a="lockKind" data-k="pass">Contraseña</button></div>
+    <div class="row"><label class="f">${ui.lockKind === 'pass' ? 'Contraseña nueva <span class="small muted">(mínimo 10 caracteres)</span>' : 'PIN nuevo <span class="small muted">(mínimo 6 cifras)</span>'}<input name="p1" type="password" ${ui.lockKind === 'pass' ? '' : 'inputmode="numeric"'} minlength="${ui.lockKind === 'pass' ? 10 : 6}" required autocomplete="new-password"></label><label class="f">Repítela<input name="p2" type="password" ${ui.lockKind === 'pass' ? '' : 'inputmode="numeric"'} minlength="${ui.lockKind === 'pass' ? 10 : 6}" required autocomplete="new-password"></label></div>
+    <p class="small muted" style="margin:0">${ui.lockKind === 'pass' ? 'Una contraseña larga protege también si alguien llegara a copiar los datos del dispositivo.' : 'Un PIN frena a quien coja tu móvil. Para protegerte también de quien copie los datos del dispositivo, usa contraseña o añade la huella después.'}</p>
     <p class="small" style="margin:0"><b>Importante:</b> si olvidas el PIN, los datos de este dispositivo no se pueden recuperar. Tu copia de Google Drive no se ve afectada.</p>
     <div class="foot"><span class="grow"></span><button class="btn pri" type="submit">Activar el bloqueo</button></div></form></section>`;
   return `<section class="card"><h2>Bloqueo de la app</h2><p class="small" style="margin:0;color:var(--ok)">Activado: tus datos están cifrados en este dispositivo.</p>
     <div class="srow"><span class="grow">Huella o cara</span>${c.bio ? '<span class="small" style="color:var(--ok)">Activada</span><button class="btn sm ghost" data-a="lockBioOff">Quitar</button>' : CLock.bioSupported() ? '<button class="btn sm" data-a="lockBio">Activar</button>' : '<span class="small muted">No disponible en este navegador</span>'}</div>
     <label class="f">Bloquear al volver tras<select data-ch="lockAuto">${[[1, '1 minuto'], [5, '5 minutos'], [15, '15 minutos'], [60, '1 hora'], [480, '8 horas']].map(([v, n]) => opt(v, c.auto || 5, n)).join('')}</select></label>
-    <form data-f="lockPin" autocomplete="off"><div class="row"><label class="f">Cambiar PIN<input name="p1" type="password" inputmode="numeric" minlength="6" placeholder="PIN nuevo" autocomplete="new-password"></label><label class="f">Repítelo<input name="p2" type="password" inputmode="numeric" minlength="6" autocomplete="new-password"></label></div>
+    <form data-f="lockPin" autocomplete="off"><div class="row"><label class="f">Cambiar ${localStorage.getItem('centralita.lockkind') === 'pass' ? 'contraseña' : 'PIN'} <span class="small muted">(PIN de 6+ cifras o contraseña de 10+)</span><input name="p1" type="password" minlength="6" placeholder="Nueva" autocomplete="new-password"></label><label class="f">Repítela<input name="p2" type="password" minlength="6" autocomplete="new-password"></label></div>
     <div class="foot"><button type="button" class="btn ghost" data-a="lockOff">${ui.lockOffArm ? 'Pulsa otra vez para quitar el bloqueo' : 'Quitar el bloqueo'}</button><span class="grow"></span><button type="button" class="btn" data-a="lockNow">Bloquear ahora</button><button class="btn pri" type="submit">Cambiar PIN</button></div></form></section>`;
 }
-function stage6Settings() {
-  return `${lockCard()}<section class="card"><h2>Estudio y ayudas</h2>
+function studyCard() {
+  return `<section class="card"><h2>Estudio y ayudas</h2>
     <label class="check"><input type="checkbox" data-ch="set6" data-k="recall" ${db.settings.recall !== false ? 'checked' : ''}>Antes de retomar una tarea, intentar recordar dónde ibas</label>
     <label class="check"><input type="checkbox" data-ch="set6" data-k="clip" ${db.settings.clip !== false ? 'checked' : ''}>Ofrecer lo que acabas de copiar (portapapeles)</label>
     <label class="f">Tu cumpleaños <span class="small muted">(para el «nuevo comienzo»)</span><input type="date" data-ch="set6" data-k="birthday" value="${esc(db.settings.birthday || '')}"></label>
     <div class="foot"><button class="btn sm" data-a="tmOpen">${ic('reloj', 15)}Máquina del tiempo</button><button class="btn sm" data-a="fresh">Nuevo comienzo</button></div></section>
-    ${gConnected() ? `<section class="card"><h2>Captura por correo</h2><p class="small muted" style="margin:0">Lo que envíes a esta dirección entra solo como tarea o evento (el asunto se interpreta igual que la captura rápida). Ideal para compartir desde el iPhone o desde Siri: «envía un correo a Centralita…».</p>
+`;
+}
+function inboxCard() {
+  return `    ${gConnected() ? `<section class="card"><h2>Captura por correo</h2><p class="small muted" style="margin:0">Lo que envíes a esta dirección entra solo como tarea o evento (el asunto se interpreta igual que la captura rápida). Ideal para compartir desde el iPhone o desde Siri: «envía un correo a Centralita…».</p>
       <p class="small muted" style="margin:0">Solo se aceptan correos enviados desde tus propias cuentas conectadas.</p><div class="srow"><code class="grow">${esc(inboxAlias())}</code><button class="btn sm" data-a="copyAlias">Copiar</button></div>
-      <label class="check"><input type="checkbox" data-ch="set6g" data-k="inbox" ${gs().inbox !== false ? 'checked' : ''}>Recoger estos correos al sincronizar (se archivan después)</label></section>` : ''}
-    ${pushCard()}`;
+      <label class="check"><input type="checkbox" data-ch="set6g" data-k="inbox" ${gs().inbox !== false ? 'checked' : ''}>Recoger estos correos al sincronizar (se archivan después)</label></section>` : ''}`;
 }
 
 /* atajos: Q o N para apuntar algo, desde cualquier sección */
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !sheet.hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+  if (ui.gKey && Date.now() - ui.gKey < 1200) {
+    ui.gKey = 0; const to = { h: 'hoy', a: 'agenda', t: 'tareas', c: 'correo', f: 'fechas', n: 'notas', s: 'ajustes', w: 'web' }[e.key.toLowerCase()];
+    if (to) { e.preventDefault(); location.hash = '#' + to; } return;
+  }
+  if (e.key === 'g') { ui.gKey = Date.now(); return; }
+  if (e.key === '?') { e.preventDefault(); keysSheet(); return; }
   if (e.key === 'q' || e.key === 'n') { e.preventDefault(); if (ui.view !== 'hoy') location.hash = '#hoy'; setTimeout(() => { const c = $('#cap'); if (c) c.focus(); }, ui.view === 'hoy' ? 0 : 250); }
 });
 
@@ -3337,8 +3435,11 @@ document.addEventListener('submit', e => {
   }
   else if (k === 'lockOn' || k === 'lockPin') {
     const p1 = String(fd.get('p1') || ''), p2 = String(fd.get('p2') || '');
-    if (p1.length < 6) { toast('El PIN debe tener al menos 6 caracteres'); return; }
-    if (p1 !== p2) { toast('Los dos PIN no coinciden'); return; }
+    const digits = /^\d+$/.test(p1);
+    if (digits ? p1.length < 6 : p1.length < 10) { toast(digits ? 'El PIN debe tener al menos 6 cifras' : 'La contraseña debe tener al menos 10 caracteres'); return; }
+    if (/^(\d)\1+$/.test(p1) || '01234567890'.includes(p1) || '09876543210'.includes(p1)) { toast('Demasiado fácil de adivinar: prueba otra'); return; }
+    if (p1 !== p2) { toast('No coinciden'); return; }
+    localStorage.setItem('centralita.lockkind', digits ? 'pin' : 'pass');
     (async () => { try { if (k === 'lockOn') { await CLock.enable(p1); try { indexedDB.deleteDatabase('centralita-tm'); } catch (e) { /* las copias antiguas no estaban cifradas */ } setTimeout(tmDaily, 500); toast('Bloqueo activado. Tus datos ya están cifrados'); } else { await CLock.changePin(p1); toast('PIN cambiado'); } f.reset(); render(); } catch (e) { toast('No se pudo: ' + e.message); } })();
   }
   else if (k === 'pushCfg') { db.settings.push = { url: g('url'), token: g('token') }; commit(); toast('Guardado'); }
@@ -3486,6 +3587,10 @@ document.addEventListener('click', e => {
     brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
     brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
     importGo: () => importGo(b.dataset.k),
+    lockKind: () => { ui.lockKind = b.dataset.k; render(); },
+    news: () => newsSheet(), keys: () => keysSheet(), diag: () => diagSheet(),
+    diagCopy: () => copyText(ui.diagRep || ''), diagClear: () => { ERRLOG.length = 0; localStorage.removeItem('centralita.errlog'); closeSheet(); render(); },
+    ajGo: () => { const g = $('#aj-' + b.dataset.k); if (g) { g.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
     encOn: () => { ui.encNew = newSyncKey(); keySheet(ui.encNew, `<p class="small" style="margin:0">Desde ahora la copia que se guarda en Google Drive irá cifrada con esta clave, que <b>solo existe en tus dispositivos</b>. Tus otros dispositivos dejarán de sincronizar hasta que les pases la clave escaneando el código de «Vincular otro dispositivo» (o escribiéndola).</p>`, '<button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="encGo">La he guardado: cifrar</button>'); },
     encGo: () => encEnable(),
     encShow: () => keySheet(syncKey(), '', '<button class="btn pri" data-a="close">Hecho</button>'),
@@ -3555,8 +3660,10 @@ document.addEventListener('submit', e => {
 let prevT = null;
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'cap') preview();
-  if (t.id === 'q') runSearch(t.value);
+  // con muchos datos, la vista previa y la búsqueda esperan a que dejes de teclear un instante
+  const big = db.tasks.length + db.notes.length > 1500;
+  if (t.id === 'cap') { if (big) { clearTimeout(ui.capT); ui.capT = setTimeout(preview, 120); } else preview(); }
+  if (t.id === 'q') { if (big) { clearTimeout(ui.qT); ui.qT = setTimeout(() => runSearch(t.value), 150); } else runSearch(t.value); }
   if (t.id === 'ttitle') { const p = $('#tprev'); p.hidden = !MD.hasMath(t.value); p.innerHTML = md1(t.value); clearTimeout(prevT); prevT = setTimeout(() => MD.typeset(p), 250); }
   if (t.id === 'tnotes') { const p = $('#nprev'); p.hidden = !t.value.trim(); clearTimeout(prevT); prevT = setTimeout(() => { p.innerHTML = MD.render(t.value); MD.typeset(p); }, 300); }
 });
@@ -3582,6 +3689,7 @@ document.addEventListener('change', e => {
   if (t.id === 'nm') { db.settings.name = t.value.trim(); save(); }
 });
 document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && sheet.hidden && !typing() && undos.length) { e.preventDefault(); doUndo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!sheet.hidden) closeSheet(); openSearch(); }
   else if (e.key === 'Escape' && !sheet.hidden) { const f = panel.querySelector('form'); if (f && sheetDirty(f) && !ui.escTwice) { ui.escTwice = true; setTimeout(() => { ui.escTwice = false; }, 2500); toast('Tienes cambios sin guardar: pulsa Esc otra vez para descartarlos'); } else { ui.escTwice = false; closeSheet(); } }
   else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'nt') e.target.form.requestSubmit();

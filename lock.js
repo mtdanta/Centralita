@@ -1,13 +1,13 @@
 /* Centralita · bloqueo y cifrado de los datos en el dispositivo.
    - Los datos sensibles se guardan cifrados (AES-GCM 256) con una clave aleatoria (DEK).
-   - La DEK se guarda envuelta con una clave derivada de tu PIN (PBKDF2-SHA256, 400 000 iteraciones)
+   - La DEK se guarda envuelta con una clave derivada de tu PIN (PBKDF2-SHA256, 600 000 iteraciones; las configuraciones antiguas guardan las suyas)
      y, si activas la huella, con otra clave que solo entrega tu huella/cara (WebAuthn PRF).
    - Sin desbloquear, lo guardado es ilegible. La app se carga solo después de desbloquear. */
 (function (g) {
   'use strict';
   const CFG = 'centralita.lock', ENC = 'centralita.enc:', FAILS = 'centralita.lockfails';
   const SCRIPTS = ['parse.js', 'md.js', 'google.js', 'ms.js', 'push.js', 'web/cvbuild.js', 'app.js'];
-  const ITER = 400000;
+  const ITER = 600000;
   const te = new TextEncoder(), td = new TextDecoder();
   const b64 = u => { let s = ''; const a = new Uint8Array(u); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -118,7 +118,7 @@
     const c = cfg();
     const el = document.createElement('div'); el.id = 'lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Centralita bloqueada');
     el.innerHTML = `<div class="lockbox"><div class="logo">C</div><h1>Centralita</h1><p class="lmsg" id="lmsg">Introduce tu PIN para abrir tus datos</p>
-      <form id="lform" autocomplete="off"><input id="lpin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN" placeholder="PIN" autofocus><button class="btn pri" type="submit">Abrir</button></form>
+      <form id="lform" autocomplete="off"><input id="lpin" type="password" ${localStorage.getItem('centralita.lockkind') === 'pass' ? '' : 'inputmode="numeric"'} autocomplete="off" aria-label="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" placeholder="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" autofocus><button class="btn pri" type="submit">Abrir</button></form>
       ${c.bio ? '<button class="btn" id="lbio" type="button">Usar huella o cara</button>' : ''}
       <button class="link lforgot" id="lforgot" type="button">He olvidado el PIN</button></div>`;
     document.body.appendChild(el);

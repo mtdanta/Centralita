@@ -602,3 +602,22 @@ details.more .row{margin-top:8px}
 .main,.panel{overflow-wrap:break-word}
 .main .grow,.panel .grow{min-width:0}
 .keybox{font:600 1.15rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:14px;border:1px dashed var(--line);border-radius:12px;background:var(--soft);user-select:all;word-spacing:.2em;overflow-wrap:anywhere}
+
+/* Ajustes por apartados */
+.ajtop{position:sticky;top:0;z-index:5;background:var(--bg);padding:4px 0 10px;display:flex;flex-direction:column;gap:8px}
+.ajtop input[type=search]{width:100%;max-width:520px}
+.ajnav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.ajnav::-webkit-scrollbar{display:none}
+.ajnav a{flex:none;padding:6px 12px;border-radius:999px;background:var(--soft);color:var(--ink);text-decoration:none;font-size:.86rem;border:1px solid var(--line)}
+.ajnav a:hover,.ajnav a:focus-visible{border-color:var(--accent-ink);color:var(--accent-ink)}
+.sgroup{margin:6px 0 22px;scroll-margin-top:110px}
+.sgh{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 10px 2px}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger,#c0392b);color:#fff;font-size:.7rem;margin-left:4px}
+pre.diag{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.74rem;max-height:46vh;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0}
+details.news{border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+details.news summary{cursor:pointer}
+details.news ul{margin:8px 0 2px;padding-left:20px}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--card);font:600 .78rem ui-monospace,Menlo,Consolas,monospace}
+.ajtop input[type=search]{height:42px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);padding:0 14px;outline:0;font:inherit}
+.ajtop input[type=search]:focus-visible{border-color:var(--accent-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.srow.wrap{flex-wrap:wrap}

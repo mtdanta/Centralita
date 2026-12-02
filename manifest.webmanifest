@@ -1,7 +1,7 @@
 {
   "name": "Centralita",
   "short_name": "Centralita",
-  "description": "Tu centralita personal: agenda, tareas, fechas importantes y notas.",
+  "description": "Tu centralita personal: agenda, tareas, correo, hábitos, notas y CV, sincronizados entre tus dispositivos.",
   "lang": "es",
   "start_url": "./#hoy",
   "scope": "./",
@@ -80,5 +80,11 @@
       "text": "text",
       "url": "url"
     }
-  }
+  },
+  "id": "./",
+  "categories": [
+    "productivity",
+    "education"
+  ],
+  "dir": "ltr"
 }

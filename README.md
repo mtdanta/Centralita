@@ -145,6 +145,16 @@ Un comité de «competidores» (Todoist, Linear, Google Calendar/Outlook y un eq
 
 Opcional, en **Ajustes → Google → Cifrarla**. La copia que se guarda en Google Drive pasa a ir cifrada (AES-256-GCM) con una clave aleatoria que solo existe en tus dispositivos: ni Google ni nadie que entre en tu Drive puede leerla. La clave viaja a los otros dispositivos dentro del QR de «Vincular otro dispositivo» (en la parte del enlace que nunca sale del navegador), o se escribe a mano (clave de recuperación de 32 caracteres). Un dispositivo sin clave nunca sube nada en claro encima. Se puede desactivar en cualquier momento.
 
+## Etapa 6.8 · Acabado profesional (v6.8)
+
+- **Ajustes** por apartados (Cuentas, Tu día, Organización, Avisos, Seguridad, Apariencia, Datos y app), con índice y buscador.
+- **Actualizaciones**: aviso cuando hay una versión nueva y hoja de **Novedades**.
+- **Diagnóstico**: los errores se anotan solo en el dispositivo (nunca se envían) y se puede copiar un informe técnico sin datos personales.
+- **Deshacer** recuerda los últimos 20 borrados, también con Ctrl/⌘+Z. **Atajos** de teclado (pulsa ?): G+H Hoy, G+A Agenda, G+T Tareas…
+- **Bloqueo** con PIN o con contraseña (10+ caracteres); PBKDF2 sube a 600 000 iteraciones y se rechazan PIN obvios.
+- **Accesibilidad**: 0 errores de axe-core (WCAG 2 A/AA y buenas prácticas) en las 15 vistas, en claro y oscuro, móvil y ordenador, y en las hojas.
+- **Rendimiento**: con 5000 tareas, abrir en ~0,6 s y teclear en la captura sin retrasos.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.
