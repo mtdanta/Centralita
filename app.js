@@ -1281,6 +1281,7 @@ async function syncAll(manual, light) {
     return;
   }
   syncing = true; GC.status = 'busy'; GC.err = ''; if (manual) toast('Sincronizando…');
+  const sig0 = light && !manual ? JSON.stringify(db) + GC.mail.map(m => m.id + m.unread).join() : null;
   try {
     if (gOk) {
       const f = await G.drive.find();
@@ -1302,7 +1303,8 @@ async function syncAll(manual, light) {
     GC.err = gErr(e); if (manual || e.code !== 'offline') toast(GC.err);
   } finally {
     syncing = false; GC.status = '';
-    if (sheet.hidden) render();
+    const same = sig0 !== null && sig0 === JSON.stringify(db) + GC.mail.map(m => m.id + m.unread).join();
+    if (sheet.hidden && !same) render();
     if (syncQueued) { syncQueued = false; setTimeout(() => syncAll(false, true), 800); }
   }
 }
@@ -3328,7 +3330,8 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => { if (anyOnline()) syncAll(false); });
 setInterval(() => { if (ui.view === 'hoy' && sheet.hidden && !['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName)) render(); }, 60000);
-setInterval(() => { if (!document.hidden && anyOnline() && sheet.hidden) syncAll(false, true); }, 60000);
+const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
+setInterval(() => { if (!document.hidden && anyOnline() && sheet.hidden && !typing()) syncAll(false, true); }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
