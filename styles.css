@@ -558,3 +558,5 @@ body.deskmode .main{max-width:none;padding:0}
 .mvh{display:flex;gap:10px;align-items:flex-start;font-size:14px}
 .mvfiles{display:flex;flex-wrap:wrap;gap:6px}
 .mailframe{width:100%;height:min(62vh,640px);border:1px solid var(--line);border-radius:12px;background:#fff}
+.qrbox{background:#fff;border-radius:16px;padding:10px;width:min(300px,80%);margin:0 auto}
+.qrbox svg{display:block;width:100%;height:auto}

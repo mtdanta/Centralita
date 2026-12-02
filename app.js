@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.3.0';
+const VERSION = '6.4.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -637,7 +637,7 @@ function googleCard() {
     <p class="small muted" style="margin:0">${g.email ? `Sesión caducada para ${esc(g.email)}.` : 'ID de cliente guardado. Ya puedes conectar tu cuenta.'} Google avisará de que la app no está verificada: es normal, porque es tu propia app. Pulsa «Configuración avanzada» → «Ir a Centralita».</p>
     <div class="foot"><button class="btn pri" data-a="gConnect">Conectar con Google</button><span class="grow"></span><button class="btn sm ghost" data-a="gForget">Cambiar ID de cliente</button></div></section>`;
   return `<section class="card"><div class="card-h"><h2>Google</h2><span class="small muted">${esc(g.email)}</span></div>
-    <div class="foot"><button class="btn sm" data-a="syncNow">${ic('sync', 16)}Sincronizar ahora</button><span class="grow"></span><button class="btn sm ghost danger" data-a="gOut">Desconectar</button></div>
+    <div class="foot"><button class="btn sm" data-a="syncNow">${ic('sync', 16)}Sincronizar ahora</button><button class="btn sm pri" data-a="linkDevice">Vincular otro dispositivo</button><span class="grow"></span><button class="btn sm ghost danger" data-a="gOut">Desconectar</button></div>
     <p class="small muted" style="margin:0">${GC.lastSync ? 'Última sincronización: ' + esc(ago(GC.lastSync)) : 'Aún sin sincronizar'}${GC.err ? ` · <span style="color:var(--danger)">${esc(GC.err)}</span>` : ''}</p>
     <div class="sec">Calendarios que se muestran</div>
     ${g.cals.map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="g" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span>${c.primary ? '<span class="small muted">principal</span>' : ''}</label>`).join('') || '<p class="empty">Cargando calendarios…</p>'}
@@ -1092,7 +1092,7 @@ function commands() {
   return [
     ['Nueva tarea', () => editTask(null, {})], ['Nuevo evento', () => editEvent(null, { date: T() })], ['Nueva fecha importante', () => editDate(null)],
     ['Nuevo horario fijo', () => editEvent(null, { repeat: 'weekly', days: [wd(T())] })], ['Nueva nota', go('#notas')], ['Nuevo proyecto', () => editProject(null)],
-    ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)], ['Cerrar el día', () => openClose()], ['Modo escritorio', () => { closeSheet(); location.hash = '#escritorio'; }], ['Nuevo alumno', () => editStudent(null)], ['Abrir mi CV', () => { closeSheet(); ui.ctab = 'meritos'; location.hash = '#carrera'; }], ['Publicar mi CV en la web', () => ghCfg().token ? ghPublish() : ghConnectSheet()], ['Descargar CV en español (.tex)', () => cvData() && dl('cv-es.tex', CVBuild.tex(cvData(), 'es'), 'application/x-tex')], ['Descargar CV en inglés (.tex)', () => cvData() && dl('cv-en.tex', CVBuild.tex(cvData(), 'en'), 'application/x-tex')], ['Nueva persona', () => editPerson(null)], ['Nuevo congreso', () => editConf(null)], ['Nuevo grupo de investigación', () => editGroup(null)], ['Practicar entrevista', () => { seedIQ(); iqPractice(db.iq[Math.floor(Math.random() * db.iq.length)].id); }], ['Vigía de arXiv', () => { closeSheet(); ui.ctab = 'arxiv'; location.hash = '#carrera'; }], ['Preguntas abiertas', () => { closeSheet(); ui.ctab = 'preguntas'; location.hash = '#carrera'; }], ['Ver mañana', () => { closeSheet(); openStories(); }], ['Nuevo comienzo', () => openFresh()], ['Máquina del tiempo', () => openTM()], ['Leer una foto', () => { closeSheet(); photoPick(); }], ['Pegar lo copiado', () => { closeSheet(); clipCheck(true); }], ...db.people.map(p => ['Ficha de ' + p.name, () => openPerson(p.id)]), ['Nueva candidatura', () => editApp(null)], ['Nueva rutina', () => { closeSheet(); location.hash = '#habitos'; }], ...db.students.filter(s => !s.archived).map(s => ['Registrar clase con ' + s.name, () => editLesson(s.id, null)]),
+    ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)], ['Cerrar el día', () => openClose()], ['Modo escritorio', () => { closeSheet(); location.hash = '#escritorio'; }], ['Vincular otro dispositivo', () => gOnline() ? linkSheet() : toast('Conecta antes Google en Ajustes')], ['Nuevo alumno', () => editStudent(null)], ['Abrir mi CV', () => { closeSheet(); ui.ctab = 'meritos'; location.hash = '#carrera'; }], ['Publicar mi CV en la web', () => ghCfg().token ? ghPublish() : ghConnectSheet()], ['Descargar CV en español (.tex)', () => cvData() && dl('cv-es.tex', CVBuild.tex(cvData(), 'es'), 'application/x-tex')], ['Descargar CV en inglés (.tex)', () => cvData() && dl('cv-en.tex', CVBuild.tex(cvData(), 'en'), 'application/x-tex')], ['Nueva persona', () => editPerson(null)], ['Nuevo congreso', () => editConf(null)], ['Nuevo grupo de investigación', () => editGroup(null)], ['Practicar entrevista', () => { seedIQ(); iqPractice(db.iq[Math.floor(Math.random() * db.iq.length)].id); }], ['Vigía de arXiv', () => { closeSheet(); ui.ctab = 'arxiv'; location.hash = '#carrera'; }], ['Preguntas abiertas', () => { closeSheet(); ui.ctab = 'preguntas'; location.hash = '#carrera'; }], ['Ver mañana', () => { closeSheet(); openStories(); }], ['Nuevo comienzo', () => openFresh()], ['Máquina del tiempo', () => openTM()], ['Leer una foto', () => { closeSheet(); photoPick(); }], ['Pegar lo copiado', () => { closeSheet(); clipCheck(true); }], ...db.people.map(p => ['Ficha de ' + p.name, () => openPerson(p.id)]), ['Nueva candidatura', () => editApp(null)], ['Nueva rutina', () => { closeSheet(); location.hash = '#habitos'; }], ...db.students.filter(s => !s.archived).map(s => ['Registrar clase con ' + s.name, () => editLesson(s.id, null)]),
     ...VIEWS.map(([id, n]) => ['Ir a ' + n, go('#' + id)]), ['Ir a Ajustes', go('#ajustes')],
     ['Tema oscuro', () => { db.settings.theme = 'dark'; applySettings(); commit(); closeSheet(); }], ['Tema claro', () => { db.settings.theme = 'light'; applySettings(); commit(); closeSheet(); }],
     ['Sincronizar', () => { closeSheet(); syncAll(true); }], ['Descargar copia de seguridad', () => { closeSheet(); exportData(); }],
@@ -1745,8 +1745,34 @@ function calib(projectId) {
 const estReal = t => Math.round((t.est || 60) * (t.est ? calib(t.project || undefined) : 1) / 5) * 5;
 
 /* ---------- captura desde fuera (compartir, Atajos, Siri) ---------- */
+function linkUrl() {
+  const p = { g: gs().clientId, e: gs().email, m: ms().clientId || '' };
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(p)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return location.origin + location.pathname + '?vincular=' + b;
+}
+async function linkSheet() {
+  const url = linkUrl(); let svg = '';
+  try { await loadScript('qr.js'); const q = window.qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); } catch (e) { svg = ''; }
+  openSheet(`<h2>Vincular otro dispositivo</h2>
+    <p class="small muted" style="margin:0">Escanea este código con la cámara del móvil o de la tablet. Se abrirá la Centralita ya preparada: solo tendrás que entrar con tu cuenta de Google (${esc(gs().email)}) y se traerá todo.</p>
+    ${svg ? `<div class="qrbox">${svg}</div>` : ''}
+    <p class="small muted" style="margin:0">¿Es un ordenador? Mándate el enlace (por correo o WhatsApp) y ábrelo allí.</p>
+    <div class="foot">${navigator.share ? '<button class="btn" data-a="linkShare">Compartir enlace</button>' : ''}<button class="btn" data-a="linkCopy">Copiar enlace</button><span class="grow"></span><button class="btn pri" data-a="close">Hecho</button></div>
+    <p class="small muted" style="margin:0">El código no contiene contraseñas ni llaves: solo el identificador público de tu app y tu correo. Quien lo escanee necesitaría además entrar en tu cuenta de Google.</p>`);
+}
+function handleLink(q) {
+  let p = null; try { p = JSON.parse(decodeURIComponent(escape(atob(q.replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { p = null; }
+  history.replaceState(null, '', location.pathname + (location.hash || '#hoy'));
+  if (!p || !/\.apps\.googleusercontent\.com$/.test(p.g || '')) { toast('El enlace de vinculación no es válido'); return; }
+  gs().clientId = p.g; if (p.m && !ms().clientId) ms().clientId = p.m; save(true); persist();
+  if (gOnline() && gs().email) { toast('Este dispositivo ya está vinculado'); syncAll(true); return; }
+  openSheet(`<h2>Vincular este dispositivo</h2><p class="small muted" style="margin:0">Entra con tu cuenta de Google y este dispositivo tendrá lo mismo que los demás: tareas, agenda, notas, hábitos, CV…</p>
+    <p style="margin:0"><b>${esc(p.e || 'Tu cuenta de Google')}</b></p>
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Ahora no</button><button class="btn pri" data-a="linkGo" data-id="${esc(p.e || '')}">Conectar con Google</button></div>`);
+}
 function handleIncoming() {
   const q = new URLSearchParams(location.search);
+  if (q.get('vincular')) { handleLink(q.get('vincular')); return; }
   const cap = q.get('capture') || q.get('c');
   const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
   if (!cap && !shared) return;
@@ -3215,6 +3241,9 @@ document.addEventListener('click', e => {
     mailView: () => { const m = mail(); if (m) mailView(m); },
     mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
     mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
+    linkDevice: () => linkSheet(), linkCopy: () => copyText(linkUrl()),
+    linkShare: () => navigator.share({ title: 'Centralita', text: 'Abre este enlace para vincular este dispositivo a tu Centralita', url: linkUrl() }).catch(() => null),
+    linkGo: () => G.signIn({ clientId: gs().clientId, hint: id && id.includes('@') ? id : undefined }),
     gxAdd: () => { if (!gs().clientId) return; G.signIn({ clientId: gs().clientId, extra: true }); },
     gxConnect: () => G.signIn({ clientId: gs().clientId, extra: true, hint: id }),
     gxRemove: () => { G.signOut(id); gs().extra = gxs().filter(a => a.email !== id); for (const [k2, ev] of GC.events) if (ev.src === 'gx:' + id) GC.events.delete(k2); GC.mail = GC.mail.filter(m => m.src !== 'gx:' + id); if ((db.settings.target || '').startsWith('gx:' + id + '|')) db.settings.target = ''; saveGC(); commit(); toast('Cuenta quitada'); }
@@ -3295,11 +3324,11 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (sheet.hidden) render();
-  if (anyOnline() && Date.now() - GC.lastSync > 2 * 60000) syncAll(false);
+  if (anyOnline() && Date.now() - GC.lastSync > 20000) syncAll(false, true);
 });
 window.addEventListener('online', () => { if (anyOnline()) syncAll(false); });
 setInterval(() => { if (ui.view === 'hoy' && sheet.hidden && !['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName)) render(); }, 60000);
-setInterval(() => { if (!document.hidden && anyOnline()) syncAll(false, true); }, 5 * 60000);
+setInterval(() => { if (!document.hidden && anyOnline() && sheet.hidden) syncAll(false, true); }, 60000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 

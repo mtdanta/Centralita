@@ -121,6 +121,10 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - **Marcar todo como leído:** en una cuenta o en todas, con confirmación.
 - **Varias cuentas de Google** además de la principal, cada una con su correo y sus calendarios, que eliges en Ajustes. Las de Outlook ya admitían varias. La sincronización sigue en la cuenta principal.
 
+## Etapa 6.4 · Todos tus dispositivos, unidos (v6.4)
+- **Vincular otro dispositivo:** un QR en Ajustes → Google. Lo escaneas, entras con tu cuenta y ese dispositivo tiene lo mismo que los demás. Para un ordenador, un enlace.
+- **Sincronización más frecuente:** cada cambio se sube a los pocos segundos; además se sincroniza al volver a la app y cada minuto mientras está abierta. Lo que borras en uno desaparece en los demás.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.
