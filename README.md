@@ -125,6 +125,11 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 - **Vincular otro dispositivo:** un QR en Ajustes → Google. Lo escaneas, entras con tu cuenta y ese dispositivo tiene lo mismo que los demás. Para un ordenador, un enlace.
 - **Sincronización más frecuente:** cada cambio se sube a los pocos segundos; además se sincroniza al volver a la app y cada minuto mientras está abierta. Lo que borras en uno desaparece en los demás.
 
+## Etapa 6.5 · Notificaciones (v6.5)
+- **Correos nuevos:** notificación del sistema si la app está en segundo plano, o aviso dentro de la app si la tienes delante. Se activa en Ajustes → Tu jornada.
+- Las notificaciones usan el servicio en segundo plano de la app, así que también funcionan en Android con la app instalada.
+- La app pide a los buscadores que no la indexen.
+
 ## Hoja de ruta (ideas aún sin construir)
 - **Matemáticas:** repaso espaciado de definiciones y teoremas · diario de atascos · cuaderno de reuniones con el tutor · mapa de dependencias de un libro · BibTeX · constructor de charlas · taller de reseñas zbMATH · rastro del TFG · simulador de baremos.
 - **Hábitos:** límite de proyectos activos · registro de energía · descanso protegido · primer paso diminuto · modo temporada · ritual en pareja · tentación empaquetada.

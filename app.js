@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.4.0';
+const VERSION = '6.5.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1250,6 +1250,7 @@ async function refreshMail(force) {
   if (!jobs.length) return;
   const res = await Promise.all(jobs);
   GC.mail = res.flat().sort((a, b) => b.date - a.date); GC.mailAt = Date.now(); saveGC();
+  return mailNotifyCheck();
 }
 async function fetchRange(from, to, force) {
   if (!anyOnline()) return;
@@ -1491,7 +1492,30 @@ function closeSeg() { if (FS && FS.phase === 'work' && FS.seg) { logFocus(FS.tas
 function beep() {
   try { const ac = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.25, 0.5].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.2, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.2); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.22); }); } catch (e) { /* sin audio */ }
 }
-function notify(title, body) { try { if (db.settings.notify && 'Notification' in window && Notification.permission === 'granted') new Notification(title, { body, icon: 'icons/icon-192.png', tag: 'centralita' }); } catch (e) { /* nada */ } }
+function notify(title, body, tag, hash) {
+  try {
+    if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: tag || 'centralita', data: { url: location.origin + location.pathname + (hash || '#hoy') } };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
+    else new Notification(title, opt);
+  } catch (e) { /* nada */ }
+}
+/* Avisos de correo nuevo (con la app abierta o en segundo plano) */
+const MSEEN = 'centralita.mailseen';
+function mailNotifyCheck() {
+  let seen = null; try { seen = JSON.parse(localStorage.getItem(MSEEN) || 'null'); } catch (e) { seen = null; }
+  const keys = GC.mail.filter(m => m.unread).map(mailKey);
+  if (seen === null) { localStorage.setItem(MSEEN, JSON.stringify(keys)); return 0; }
+  const set = new Set(seen); const fresh = GC.mail.filter(m => m.unread && !set.has(mailKey(m)) && m.date > Date.now() - 12 * 3600e3);
+  localStorage.setItem(MSEEN, JSON.stringify([...new Set(seen.concat(keys))].slice(-600)));
+  if (!fresh.length || db.settings.mailNotify === false) return 0;
+  if (document.hidden) {
+    if (fresh.length === 1) notify(fresh[0].from || 'Correo nuevo', fresh[0].subject, 'mail', '#correo');
+    else notify(`${fresh.length} correos nuevos`, fresh.slice(0, 3).map(m => `${m.from}: ${m.subject}`).join('\n'), 'mail', '#correo');
+  } else toast(fresh.length === 1 ? `Correo nuevo de ${fresh[0].from}` : `${fresh.length} correos nuevos`, 'Ver', () => { location.hash = '#correo'; });
+  return fresh.length;
+}
+setInterval(() => { if (document.hidden && db.settings.notify && db.settings.mailNotify !== false && anyOnline()) refreshMail(true).catch(() => null); }, 120000);
 function phaseEnd() {
   if (!FS) return;
   beep();
@@ -1641,7 +1665,8 @@ function jornadaCard() {
     <div class="srow"><span class="grow">Horas en las que planificar</span><input type="time" name="start" value="${esc(w.start)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"> – <input type="time" name="end" value="${esc(w.end)}" style="height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:0 6px"></div>
     <div class="srow"><span class="grow">Descanso entre bloques</span><select name="gap" style="${selStyle}">${[0, 5, 10, 15, 30].map(n => opt(n, w.gap, n ? n + ' min' : 'Ninguno')).join('')}</select></div>
     <div class="srow"><span class="grow">Modo enfoque</span><select name="work" style="${selStyle}">${[15, 25, 30, 45, 50, 60, 90].map(n => opt(n, f.work, n + ' min de trabajo')).join('')}</select><select name="brk" style="${selStyle}">${[3, 5, 10, 15].map(n => opt(n, f.brk, n + ' de descanso')).join('')}</select></div>
-    <label class="srow check"><input type="checkbox" name="notify" ${db.settings.notify ? 'checked' : ''}><span class="grow">Avisos 10 minutos antes de cada cosa <span class="small muted">(con la app abierta)</span></span></label>
+    <label class="srow check"><input type="checkbox" name="notify" ${db.settings.notify ? 'checked' : ''}><span class="grow">Notificaciones: 10 minutos antes de cada cosa <span class="small muted">(con la app abierta o en segundo plano)</span></span></label>
+    <label class="srow check"><input type="checkbox" name="mailNotify" ${db.settings.mailNotify !== false ? 'checked' : ''}><span class="grow">Avisarme también de los correos nuevos</span></label>
     <div class="foot"><button class="btn sm pri" type="submit">Guardar</button></div></form></section>`;
 }
 
@@ -1710,7 +1735,7 @@ document.addEventListener('submit', e => {
   else if (k === 'habit') { const h = byId('habits', sheetCtx.id); if (h) { h.title = String(fd.get('title') || '').trim() || h.title; h.days = fd.getAll('days').map(Number); h.color = fd.get('color') || h.color; h.min = String(fd.get('min') || '').trim(); h.steps = String(fd.get('steps') || '').split('\n').map(x => x.trim()).filter(Boolean); } closeSheet(); commit(); }
   else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url)); l.items = (l.items || []).concat([Object.assign({ id: uid(), t, d: false }, url ? { url } : {}, l.kind === 'lectura' ? { st: 'pendiente' } : {})]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
   else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; if (c.id) byId('lists', c.id).name = name; else db.lists.push({ id: uid(), name, items: [] }); closeSheet(); commit(); }
-  else if (k === 'work') { const w = W(); w.start = fd.get('start') || w.start; w.end = fd.get('end') || w.end; w.gap = +fd.get('gap'); db.settings.focusLen = { work: +fd.get('work'), brk: +fd.get('brk') }; db.settings.notify = !!fd.get('notify'); if (db.settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => render()).catch(() => {}); commit(); toast('Guardado'); }
+  else if (k === 'work') { const w = W(); w.start = fd.get('start') || w.start; w.end = fd.get('end') || w.end; w.gap = +fd.get('gap'); db.settings.focusLen = { work: +fd.get('work'), brk: +fd.get('brk') }; db.settings.notify = !!fd.get('notify'); db.settings.mailNotify = !!fd.get('mailNotify'); if (db.settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => render()).catch(() => {}); commit(); toast('Guardado'); }
   else if (k === 'pl2add') { if (v) { const p = parse(v, new Date(), db.projects); const t = { id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: T(), time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] }; db.tasks.push(t); planState.picks.add(t.id); save(); renderPlan(); setTimeout(() => { const i = $('[data-f=pl2add] input'); if (i) i.focus(); }, 0); } }
 });
 document.addEventListener('change', e => {
@@ -3228,7 +3253,7 @@ document.addEventListener('click', e => {
     syncNow: () => syncAll(true),
     mailKind: () => { db.settings.mailKind = b.dataset.k; save(); GC.mail = []; GC.mailAt = 0; render(); refreshMail(true).then(render, er => toast(gErr(er))); },
     mailSrc: () => { ui.mailSrc = b.dataset.k; render(); },
-    mailRefresh: () => { refreshMail(true).then(() => { render(); toast('Correo actualizado'); }, er => toast(gErr(er))); },
+    mailRefresh: () => { refreshMail(true).then(n => { render(); if (!n) toast('Correo actualizado'); }, er => toast(gErr(er))); },
     mailArchive: () => {
       const m = mail(); if (!m) return; GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
       const p = m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.archive(m.id) : gmailFor(m.src).modify(m.id, [], ['INBOX']);
