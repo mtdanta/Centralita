@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.12.6';
+const VERSION = '6.12.7';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -503,11 +503,12 @@ const mailWeb = m => m.ol ? 'https://outlook.live.com/mail/0/' : m.link || `http
 const andIntent = (hostPath, scheme, pkg, fallback) => `intent://${hostPath}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
 const mailLink = m => {
   const web = mailWeb(m);
-  if (!/Android/i.test(navigator.userAgent)) return m.ol && /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : web;
+  if (!/Android/i.test(navigator.userAgent)) return m.ol && (/iPhone|iPad/i.test(navigator.userAgent) || db.settings.olDesk === 'app') ? 'ms-outlook://' : web;
   if (m.ol || (m.src || '').startsWith('ms:')) return andIntent('emails', 'ms-outlook', 'com.microsoft.office.outlook', web);
   return andIntent('mail.google.com/mail/', 'https', 'com.google.android.gm', web);
 };
-const mailA = m => `href="${esc(mailLink(m))}" ${MOBILE_OS ? '' : 'target="_blank" rel="noopener"'}`;
+const appLink = u => !/^https?:/.test(u); // ms-outlook://, intent://… : se abren en el sitio, sin pestaña nueva
+const mailA = m => `href="${esc(mailLink(m))}" ${MOBILE_OS || appLink(mailLink(m)) ? '' : 'target="_blank" rel="noopener"'}`;
 const mailKey = m => m.src + '|' + m.id;
 /* Outlook sin conectar: el correo de Outlook se reenvía a una dirección «+» de un Gmail conectado
    (p. ej. tu.gmail+outlook1@gmail.com). Gmail entrega las direcciones «+» en el mismo buzón y la app
@@ -766,7 +767,7 @@ function vCorreo() {
   return topbar('Correo') + `<div class="toolbar"><div class="seg">${[['unread', 'Sin leer'], ['all', 'Bandeja'], ['starred', 'Destacados']].map(([v, n]) => `<button class="${k === v ? 'on' : ''}" data-a="mailKind" data-k="${v}">${n}</button>`).join('')}</div>
     ${srcs.length > 1 ? `<div class="seg"><button class="${ui.mailSrc === 'all' ? 'on' : ''}" data-a="mailSrc" data-k="all">Todas</button>${srcs.map(([v, n]) => `<button class="${ui.mailSrc === v ? 'on' : ''}" data-a="mailSrc" data-k="${esc(v)}">${esc(n)}</button>`).join('')}</div>` : ''}
     <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailAllRead">${ic('check', 16)}${ui.allReadArm ? (ui.mailSrc === 'all' ? '¿Seguro? Todas las cuentas' : '¿Seguro? Pulsa otra vez') : 'Marcar todo como leído'}</button><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
-    ${olfw().length ? `<div class="olbar">${(olTab ? [olTab] : olfw()).map(o => `<a class="btn sm" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Abrir ${esc(o.name || 'Outlook')}</a>`).join('')}<span class="small muted">${olTab ? 'Aquí ves lo que te llega a ' + esc(olTab.addr) + '. Para responder como esa dirección, ábrelo en Outlook.' : ''}</span></div>` : ''}
+    ${olfw().length ? `<div class="olbar">${(olTab ? [olTab] : olfw()).map(o => `<a class="btn sm" href="${esc(outlookHref())}" ${MOBILE_OS || appLink(outlookHref()) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Abrir ${esc(o.name || 'Outlook')}</a>`).join('')}<span class="small muted">${olTab ? 'Aquí ves lo que te llega a ' + esc(olTab.addr) + '. Para responder como esa dirección, ábrelo en Outlook.' : ''}</span></div>` : ''}
     <section class="card">${gConnected() && !G.valid() ? `<p class="small muted" style="margin:0">La sesión de Google ha caducado. <button class="link" data-a="gConnect">Reconectar</button></p>` : ''}
     ${list.length ? list.map(m => mailRow(m)).join('') : `<p class="empty">${GC.mailAt ? 'Nada por aquí. Bandeja al día.' : 'Cargando…'}</p>`}</section>`;
 }
@@ -835,13 +836,14 @@ function googleCard() {
 const OUTLOOK_WEB = 'https://outlook.live.com/mail/0/';
 // en Android abre la app de Outlook (si no está instalada, la web); en iPhone, su esquema propio
 const outlookHref = () => /Android/i.test(navigator.userAgent) ? andIntent('emails', 'ms-outlook', 'com.microsoft.office.outlook', OUTLOOK_WEB)
-  : /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : OUTLOOK_WEB;
+  : /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : db.settings.olDesk === 'app' ? 'ms-outlook://' : OUTLOOK_WEB;
 function olCard() {
   const accs = [...(gConnected() ? [['g', gs().email || 'Gmail']] : []), ...gxs().map(a => ['gx:' + a.email, a.email])];
   return `<section class="card"><h2>Outlook por reenvío</h2>
     <p class="small muted" style="margin:0">Sin registrar nada en Microsoft: Outlook reenvía tu correo a una dirección especial de tu Gmail y la Centralita lo enseña en su propia pestaña, sin mezclarlo con lo demás. Puedes leerlo, archivarlo y convertirlo en tareas; para responder como tu dirección de Outlook, se abre Outlook.</p>
     ${olfw().map(o => `<div class="olrow"><div class="srow"><span class="grow"><b>${esc(o.name || 'Outlook')}</b> · ${esc(o.addr)}</span><button class="mini" data-a="olDel" data-k="${esc(o.tag)}" aria-label="Quitar ${esc(o.addr)}">${ic('x', 14)}</button></div>
       ${o.moved ? `<p class="small" style="margin:0;color:var(--danger)">Esta cuenta tenía la misma dirección que otra. Su dirección nueva es la de abajo: ponla en el reenvío de esta cuenta de Outlook.</p>` : ''}${olAlias(o) ? `<div class="srow"><span class="small grow">En Outlook, reenvía a: <code>${esc(olAlias(o))}</code></span><button class="btn sm" data-a="olCopy" data-k="${esc(olAlias(o))}">Copiar</button><button class="btn sm ghost" data-a="olHow" data-k="${esc(o.tag)}">Cómo</button></div>` : '<p class="small muted" style="margin:0">Conecta antes la cuenta de Google que lo va a recibir.</p>'}</div>`).join('')}
+    ${olfw().length ? `<label class="srow"><span class="grow">En el ordenador, «Abrir Outlook» abre <span class="small muted">(la app solo si tienes instalado el Outlook nuevo de Windows; en el móvil siempre se intenta la app)</span></span><select data-ch="olDesk" aria-label="Qué abre Outlook en el ordenador"><option value="web" ${db.settings.olDesk !== 'app' ? 'selected' : ''}>La web</option><option value="app" ${db.settings.olDesk === 'app' ? 'selected' : ''}>La app de Outlook</option></select></label>` : ''}
     ${accs.length ? `<form data-f="olAdd" class="stack"><div class="row"><label class="f">Tu dirección de Outlook<input name="addr" type="email" required placeholder="nombre@outlook.com"></label><label class="f">Nombre corto<input name="name" placeholder="Outlook personal" maxlength="24"></label></div>
       ${accs.length > 1 ? `<label class="f">Lo recibe la cuenta de Google<select name="via">${accs.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('')}</select></label>` : `<input type="hidden" name="via" value="${esc(accs[0][0])}">`}
       <div class="foot"><span class="grow"></span><button class="btn sm pri" type="submit">${ic('mas1', 15)}Añadir</button></div></form>` : '<p class="small muted" style="margin:0">Primero conecta Google (arriba).</p>'}</section>`;
@@ -3838,6 +3840,7 @@ document.addEventListener('change', e => {
   else if (ch === 'axOnly') { ui.axOnly = t.checked; render(); }
   else if (ch === 'pkind') { db.settings.pushKinds = Object.assign({}, db.settings.pushKinds, { [t.dataset.k]: t.checked }); commit(); localStorage.removeItem(PUSHSIG); pushSchedule(true); }
   else if (ch === 'digestAt') { db.settings.digestAt = t.value || '08:00'; commit(); pushSchedule(true); }
+  else if (ch === 'olDesk') { db.settings.olDesk = t.value; commit(); if (t.value === 'app' && !MOBILE_OS) toast('Pruébalo con «Abrir Outlook» en Correo. Si no se abre nada, vuelve a poner «La web».'); }
   else if (ch === 'lead') { db.settings.lead = +t.value; commit(); toast('Aviso por defecto: ' + remLabel(+t.value)); }
   else if (ch === 'set6') { db.settings[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; commit(); }
   else if (ch === 'lockAuto') { CLock.setAuto(t.value); toast('Guardado'); }
@@ -4022,7 +4025,7 @@ document.addEventListener('click', e => {
       (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(er => toast(gErr(er)));
     },
     mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailWeb(m)})`, plan: T() }); },
-    mailOpen: () => { const m = mail(); if (!m) return; if (MOBILE_OS) location.href = mailLink(m); else window.open(mailLink(m), '_blank', 'noopener'); },
+    mailOpen: () => { const m = mail(); if (!m) return; if (MOBILE_OS || appLink(mailLink(m))) location.href = mailLink(m); else window.open(mailLink(m), '_blank', 'noopener'); },
     mailView: () => { const m = mail(); if (m) mailView(m); },
     mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
     mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
@@ -4271,7 +4274,7 @@ async function mailView(m) {
     ${f.files.length ? `<div class="mvfiles">${f.files.map(x => `<span class="pill">${ic('archivo', 12)} ${esc(x.name)} · ${esc(fileSize(x.size))}</span>`).join('')}</div>` : ''}
     ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a ${mailA(m)}>Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
     <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
-    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" ${mailA(m)}>${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
+    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${MOBILE_OS || appLink(outlookHref()) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" ${mailA(m)}>${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
   if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
 }
 async function markAllRead() {
