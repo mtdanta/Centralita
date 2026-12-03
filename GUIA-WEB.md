@@ -21,7 +21,7 @@ El token se guarda solo en ese dispositivo. Si caduca, la app te lo dirá: gener
 
 ## Cómo escribir
 - Cada entrada tiene su texto en **español** y en **inglés**.
-- Formato dentro de los textos: `**negrita**`, `*cursiva*` y `$\mathrm{GL}_n$` para fórmulas (en el PDF).
+- Formato dentro de los textos: `**negrita**`, `*cursiva*`, `$\mathrm{GL}_n$` para fórmulas (en el PDF) y `[texto](https://…)` para enlaces. Las direcciones escritas tal cual (`https://…` o `www.…`) también se convierten en enlace, en el PDF y en la web.
 - Para listas, empieza la línea con `- `.
 - **Texto propio para la web** (opcional): úsalo cuando quieras que la web diga algo distinto del CV, por ejemplo una frase más divulgativa o «Supervised by…». Si lo dejas vacío, la web usa el texto del CV.
 - **Sale en el CV** y **En la web** deciden dónde aparece cada entrada. Puede haber entradas solo para la web o solo para el CV.

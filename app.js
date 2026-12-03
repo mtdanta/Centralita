@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.12.5';
+const VERSION = '6.12.6';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -919,6 +919,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.12.6', 'Enlaces en el CV', ['Las direcciones escritas tal cual (https://… o www.…) se convierten en enlace en el PDF del CV y en la web']],
   ['6.12', 'Avisos de todo', ['Avisos de correo nuevo con la app cerrada (script de Gmail + tu Worker), también de lo reenviado desde Outlook', 'Resumen de la mañana con tus tareas y eventos del día', 'Elige qué te avisa: correo, eventos, tareas, resumen, fechas, hábitos', 'Icono correcto en la barra de notificaciones de Android', 'En el móvil, «Abrir Outlook» abre la app de Outlook', 'Dictado: pide el permiso del micrófono y explica cómo desbloquearlo']],
   ['6.11', 'Día por horas y avisos', ['Agenda: vista de Día por horas (toca la cabecera de un día en la semana para abrirla)', 'Huecos libres marcados; toca uno para meter una tarea o un evento, o arrastra una tarea encima', 'Aviso a medida en cada evento y tarea con hora, y aviso por defecto en Ajustes → Avisos', 'Dictado por voz más fiable en Android y mensajes claros si el micro falla']],
   ['6.10', 'Outlook sin Azure', ['Ver tus cuentas de Outlook en su propia pestaña del Correo, por reenvío y sin registrar nada en Microsoft (Ajustes → Cuentas → Outlook por reenvío)', 'Botón para abrir Outlook y responder desde tu dirección']],
