@@ -43,7 +43,7 @@ En el Worker, entra en **Settings** → **Trigger Events** (o **Triggers**) → 
 **En iPhone:** primero instala la app. En Safari, pulsa **Compartir** → **Añadir a la pantalla de inicio**, ábrela desde ese icono y activa los avisos desde ahí. Hace falta iOS 16.4 o posterior.
 
 ## 6. Avisos de correo nuevo (opcional)
-En la Centralita: **Ajustes → Avisos → Qué te aviso → Correo nuevo con la app cerrada → Configurar**. La app te da un pequeño script ya preparado (con tu Worker y tu clave) para pegar en [script.google.com](https://script.google.com): mira tu Gmail cada 5 minutos y, si llega algo nuevo sin leer, avisa a tu Worker, que te lo manda a todos tus dispositivos. Solo lee remitente, asunto y destinatario (nunca el contenido), e incluye lo que te llega de Outlook por reenvío, con el nombre de esa cuenta.
+En la Centralita: **Ajustes → Avisos → Qué te aviso → Correo nuevo con la app cerrada → Configurar**. La app te da un pequeño script ya preparado (con tu Worker y tu clave) para pegar en [script.google.com](https://script.google.com): mira tu Gmail cada minuto y, si llega algo nuevo sin leer, avisa a tu Worker, que te lo manda a todos tus dispositivos. Solo lee remitente, asunto y destinatario (nunca el contenido), e incluye lo que te llega de Outlook por reenvío, con el nombre de esa cuenta.
 
 ## Límites y dudas
 - **Coste:** el plan gratuito de Cloudflare sobra para una persona. El Worker lee los avisos una vez por minuto y solo escribe cuando cambian.

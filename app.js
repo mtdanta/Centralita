@@ -3546,13 +3546,13 @@ function badgeRow() {
 }
 function pushKindsCard() {
   return `<section class="card"><h2>Qué te aviso</h2>${PUSH_KINDS.map(([k, n, h]) => `<label class="srow check"><input type="checkbox" data-ch="pkind" data-k="${k}" ${kindOn(k) ? 'checked' : ''}><span class="grow">${n}${h ? ` <span class="small muted">(${h})</span>` : ''}</span>${k === 'digest' ? `<input type="time" data-ch="digestAt" value="${esc(db.settings.digestAt || '08:00')}" aria-label="Hora del resumen" style="width:auto">` : ''}</label>`).join('')}
-    <div class="srow"><span class="grow"><b>Correo nuevo con la app cerrada</b> <span class="small muted">· un pequeño script en tu cuenta de Google mira tu Gmail cada 5 minutos y avisa a tu Worker. Incluye lo que te llega de Outlook por reenvío.</span></span><button class="btn sm" data-a="mailScript" ${pushCfg().url && pushCfg().token ? '' : 'disabled title="Primero configura el Worker"'}>Configurar</button></div></section>`;
+    <div class="srow"><span class="grow"><b>Correo nuevo con la app cerrada</b> <span class="small muted">· un pequeño script en tu cuenta de Google mira tu Gmail cada minuto y avisa a tu Worker. Incluye lo que te llega de Outlook por reenvío.</span></span><button class="btn sm" data-a="mailScript" ${pushCfg().url && pushCfg().token ? '' : 'disabled title="Primero configura el Worker"'}>Configurar</button></div></section>`;
 }
 function mailScriptCode() {
   const c = pushCfg(); const names = {}; olfw().forEach(o => { names[o.tag] = o.name || o.addr; });
   const app = location.origin + location.pathname + '#correo';
   return `// Centralita · avisos de correo nuevo (pégalo en script.google.com)
-// Mira tu bandeja cada 5 minutos y, si hay correos nuevos sin leer, avisa a tu Worker.
+// Mira tu bandeja cada minuto y, si hay correos nuevos sin leer, avisa a tu Worker.
 // Solo lee remitente, asunto y destinatario (permiso «metadatos»): nunca el contenido.
 const WORKER = ${JSON.stringify(pushBase())};
 const TOKEN = ${JSON.stringify(c.token)};
@@ -3561,7 +3561,7 @@ const CUENTAS = ${JSON.stringify(names)}; // tus Outlook por reenvío
 
 function instalar() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('revisar').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('revisar').timeBased().everyMinutes(1).create();
   PropertiesService.getScriptProperties().setProperty('vistos', JSON.stringify(ids_()));
   enviar_('Centralita', 'Listo: te avisaré de los correos nuevos.', 'mail-test');
 }
@@ -3610,7 +3610,7 @@ function mailScriptSheet() {
       <li>Google pedirá permiso: <b>Revisar permisos</b> → tu cuenta → si sale «Google no ha verificado esta aplicación», pulsa <b>Configuración avanzada</b> → <b>Ir a Centralita avisos</b> → <b>Permitir</b>. Es tu propio script, por eso no está «verificado».</li>
       <li>En unos segundos te llegará «Listo: te avisaré de los correos nuevos». Desde ahí, cada correo nuevo te avisa en los dispositivos donde activaste los avisos.</li>
     </ol>
-    <p class="small muted" style="margin:0">Si cambias el TOKEN o añades una cuenta de Outlook por reenvío, vuelve a copiar el código y pégalo otra vez (no hace falta repetir el resto). Para pararlo: ejecuta <b>desinstalar</b> o borra el proyecto.</p>
+    <p class="small muted" style="margin:0">Si cambias el TOKEN, añades una cuenta de Outlook por reenvío o actualizas el código, vuelve a copiarlo, pégalo otra vez y ejecuta <b>instalar</b> de nuevo. Para pararlo: ejecuta <b>desinstalar</b> o borra el proyecto.</p>
     <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Hecho</button></div>`);
 }
 function pushCard() {
