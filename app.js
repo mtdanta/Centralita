@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.12.7';
+const VERSION = '6.13.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -921,6 +921,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.13', 'Importar calendarios', ['Importar archivos .ics y .csv (Ajustes → Datos y app): tareas, plazos, eventos y decisiones, con vista previa y sin repetir lo ya importado']],
   ['6.12.6', 'Enlaces en el CV', ['Las direcciones escritas tal cual (https://… o www.…) se convierten en enlace en el PDF del CV y en la web']],
   ['6.12', 'Avisos de todo', ['Avisos de correo nuevo con la app cerrada (script de Gmail + tu Worker), también de lo reenviado desde Outlook', 'Resumen de la mañana con tus tareas y eventos del día', 'Elige qué te avisa: correo, eventos, tareas, resumen, fechas, hábitos', 'Icono correcto en la barra de notificaciones de Android', 'En el móvil, «Abrir Outlook» abre la app de Outlook', 'Dictado: pide el permiso del micrófono y explica cómo desbloquearlo']],
   ['6.11', 'Día por horas y avisos', ['Agenda: vista de Día por horas (toca la cabecera de un día en la semana para abrirla)', 'Huecos libres marcados; toca uno para meter una tarea o un evento, o arrastra una tarea encima', 'Aviso a medida en cada evento y tarea con hora, y aviso por defecto en Ajustes → Avisos', 'Dictado por voz más fiable en Android y mensajes claros si el micro falla']],
@@ -1004,7 +1005,9 @@ function vAjustes() {
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
     <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
     <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>`)}
-  ${ajGroup('datos', 'Datos y app', `<section class="card"><h2>Copia de seguridad</h2>
+  ${ajGroup('datos', 'Datos y app', `<section class="card"><h2>Importar calendario o lista</h2><p class="small muted" style="margin:0">Archivos <b>.ics</b> (calendarios: Google, Outlook, Apple…) o <b>.csv</b> (hojas de cálculo con columnas como Fecha, Título, Tipo, Notas). Antes de añadir nada te enseño qué va a entrar.</p>
+    <div class="foot"><label class="btn pri" for="impCal">${ic('mas1', 15)}Elegir archivo</label><input id="impCal" type="file" accept=".ics,.csv,text/calendar,text/csv,text/plain" data-ch="impCal" class="sr"></div></section>
+    <section class="card"><h2>Copia de seguridad</h2>
     <div class="foot"><button class="btn" data-a="export">Descargar copia</button><label class="btn" for="imp">Restaurar copia</label><input id="imp" type="file" accept="application/json,.json" data-ch="import" class="sr"></div>
     <div class="foot"><button class="btn danger" data-a="wipe">Borrar todo</button></div></section><section class="card"><h2>Instalar la app</h2>
     ${installEvt ? '<button class="btn pri" data-a="install">Instalar Centralita</button>' : ''}
@@ -1482,6 +1485,118 @@ function exportData() {
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `centralita-${T()}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+/* ---------- Importar .ics / .csv ----------
+   Cada fila se convierte en: tarea (con su fecha), plazo (tarea con fecha límite y aviso unos días antes),
+   evento (en tu calendario de la Centralita) o decisión (tarea). Lo ya importado no se repite. */
+function icsParse(txt) {
+  const lines = txt.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const un = v => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  const out = []; let cur = null, inAlarm = false;
+  const dt = (v, p) => {
+    const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/); if (!m) return null;
+    if (!m[4]) return { d: `${m[1]}-${m[2]}-${m[3]}` };
+    let x = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    if (m[7]) x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    return { d: ds(x), t: pad(x.getHours()) + ':' + pad(x.getMinutes()) };
+  };
+  for (const ln of lines) {
+    if (ln === 'BEGIN:VEVENT' || ln === 'BEGIN:VTODO') { cur = { kind: ln.slice(6) }; continue; }
+    if (ln === 'END:VEVENT' || ln === 'END:VTODO') { if (cur) out.push(cur); cur = null; continue; }
+    if (!cur) continue;
+    if (ln === 'BEGIN:VALARM') { inAlarm = true; continue; } if (ln === 'END:VALARM') { inAlarm = false; continue; }
+    const i = ln.indexOf(':'); if (i < 0) continue;
+    const [key, ...params] = ln.slice(0, i).split(';'); const val = ln.slice(i + 1);
+    if (inAlarm) { if (key === 'TRIGGER') { const m = val.match(/^-P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/); if (m) cur.alarmMin = ((+m[1] || 0) * 7 * 1440) + ((+m[2] || 0) * 1440) + ((+m[3] || 0) * 60) + (+m[4] || 0); } continue; }
+    if (key === 'UID') cur.uid = val;
+    else if (key === 'SUMMARY') cur.title = un(val);
+    else if (key === 'DESCRIPTION') cur.notes = un(val).trim();
+    else if (key === 'LOCATION') cur.place = un(val);
+    else if (key === 'CATEGORIES') cur.cat = un(val).split(',')[0].trim();
+    else if (key === 'DTSTART') cur.start = dt(val, params);
+    else if (key === 'DTEND') cur.end = dt(val, params);
+    else if (key === 'DUE') cur.due = dt(val, params);
+    else if (key === 'RRULE') cur.rrule = val;
+    else if (key === 'STATUS') cur.status = val;
+  }
+  return out.map(e => {
+    const st = e.start || e.due; if (!st || !e.title) return null;
+    let endDate = '';
+    if (e.end && e.end.d) endDate = e.end.t ? e.end.d : addDays(e.end.d, -1); // en .ics el fin de un día completo es el día siguiente
+    return { uid: e.uid || '', title: e.title, date: st.d, time: st.t || '', endDate: endDate > st.d ? endDate : '', endTime: e.end && e.end.t && e.end.d === st.d ? e.end.t : '', notes: e.notes || '', place: e.place || '', type: e.kind === 'VTODO' ? 'Tarea' : (e.cat || ''), done: /COMPLETED/i.test(e.status || ''), alarmMin: e.alarmMin, weekly: /FREQ=WEEKLY/.test(e.rrule || '') };
+  }).filter(Boolean);
+}
+function csvParse(txt) {
+  txt = txt.replace(/^\uFEFF/, '');
+  const first = txt.split(/\r?\n/)[0]; const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : first.includes('\t') && !first.includes(',') ? '\t' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"' && txt[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; continue; }
+    if (c === '"') q = true; else if (c === sep) { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x.trim())) rows.push(row); row = []; } else f += c;
+  }
+  if (f || row.length) { row.push(f); if (row.some(x => x.trim())) rows.push(row); }
+  if (rows.length < 2) return [];
+  const H = rows[0].map(h => norm(h).replace(/[^a-z ]/g, '').trim());
+  const col = (...names) => H.findIndex(h => names.some(n => h === n || h.startsWith(n)));
+  const cD = col('fecha inicio', 'fecha', 'date', 'start', 'dia', 'inicio'), cE = col('fecha fin', 'end', 'fin', 'hasta'), cT = col('titulo', 'title', 'asunto', 'subject', 'tarea', 'nombre', 'evento', 'summary');
+  const cK = col('tipo', 'type', 'categoria', 'category'), cN = col('notas', 'notes', 'descripcion', 'description', 'detalles'), cS = col('estado', 'status', 'hecho', 'done'), cH = col('hora', 'time', 'hora inicio'), cHE = col('hora fin', 'end time'), cL = col('lugar', 'location', 'sitio');
+  const fixD = v => { v = String(v || '').trim(); let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`; m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${pad(+m[2])}-${pad(+m[1])}`; return ''; };
+  const fixT = v => { const m = String(v || '').match(/(\d{1,2})[:.h](\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; };
+  // la fecha va en la columna de fecha de inicio (si «fecha fin» se coló como «fecha», se corrige)
+  const dCol = cD === cE ? H.findIndex((h, i) => i !== cE && h.startsWith('fecha')) : cD;
+  return rows.slice(1).map((r, i) => {
+    const g = c => c >= 0 ? String(r[c] || '').trim() : '';
+    const date = fixD(g(dCol)); const title = g(cT); if (!date || !title) return null;
+    const end = fixD(g(cE));
+    return { uid: 'csv:' + date + ':' + title, title, date, time: fixT(g(cH)), endTime: fixT(g(cHE)), endDate: end > date ? end : '', notes: g(cN), place: g(cL), type: g(cK), done: /hech|done|complet|termin|s[ií]$/i.test(g(cS)) };
+  }).filter(Boolean);
+}
+// clasificación: Tarea / Plazo / Evento / Decisión (por la columna Tipo, la categoría o el emoji del título)
+function calKind(x) {
+  const t = norm(x.type + ' ' + x.title.slice(0, 2));
+  if (/plazo|deadline|limite/.test(t) || /^⏰/.test(x.title)) return 'plazo';
+  if (/decision/.test(t) || /^❓/.test(x.title)) return 'decision';
+  if (/tarea|task|todo|pendiente/.test(t) || /^✅/.test(x.title)) return 'tarea';
+  if (/evento|event|cita|reunion|clase/.test(t) || /^📍/.test(x.title)) return 'evento';
+  return x.time ? 'evento' : 'tarea';
+}
+const calTitle = s0 => s0.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
+const calNotes = (n, type) => String(n || '').replace(new RegExp('^(?:' + (norm(type) ? type.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '|' : '') + 'tarea|plazo|evento|decisi[oó]n)\\.\\s*', 'i'), '').trim();
+const KIND_N = { tarea: ['Tareas', 'con su día'], plazo: ['Plazos', 'tarea con fecha límite que aparece unos días antes'], evento: ['Eventos', 'en tu calendario'], decision: ['Decisiones', 'tarea para ese día'] };
+function calImportPreview(name, txt) {
+  const isIcs = /BEGIN:VCALENDAR/.test(txt) || /\.ics$/i.test(name);
+  let items = isIcs ? icsParse(txt) : csvParse(txt);
+  if (!items.length) { toast(isIcs ? 'No he encontrado eventos en ese archivo' : 'No he entendido ese CSV: necesita al menos columnas de fecha y título'); return; }
+  const seen = new Set([...db.tasks, ...db.events].map(x => x.importId).filter(Boolean));
+  items = items.map(x => Object.assign(x, { k: calKind(x), title: calTitle(x.title), notes: calNotes(x.notes, x.type) }));
+  const fresh = items.filter(x => !seen.has(x.uid)), dup = items.length - fresh.length;
+  ui.calImp = fresh;
+  const by = {}; for (const x of fresh) (by[x.k] = by[x.k] || []).push(x);
+  openSheet(`<h2>Importar «${esc(name)}»</h2>
+    <p class="small muted" style="margin:0">${fresh.length} ${fresh.length === 1 ? 'cosa nueva' : 'cosas nuevas'}${dup ? ` · ${dup} ya ${dup === 1 ? 'estaba importada' : 'estaban importadas'} (no se repiten)` : ''}. Revisa y quita lo que no quieras.</p>
+    ${Object.entries(KIND_N).filter(([k]) => by[k]).map(([k, [n, h]]) => `<div class="sec">${n} <span class="small muted">· ${h}</span></div>${by[k].map(x => { const i = fresh.indexOf(x); return `<label class="srow check"><input type="checkbox" data-imp="${i}" checked><span class="grow">${esc(x.title)}${x.notes ? ` <span class="small muted">· ${esc(x.notes.slice(0, 80))}</span>` : ''}</span><span class="small muted" style="white-space:nowrap">${esc(fmt(x.date, { day: 'numeric', month: 'short' }))}${x.endDate ? '–' + esc(fmt(x.endDate, { day: 'numeric', month: 'short' })) : ''}${x.time ? ' ' + x.time : ''}</span></label>`; }).join('')}`).join('')}
+    ${by.plazo ? `<label class="f">Los plazos aparecen como tarea<select id="impLead">${[[0, 'el mismo día'], [1, '1 día antes'], [3, '3 días antes'], [7, '1 semana antes'], [14, '2 semanas antes']].map(([v, n]) => `<option value="${v}" ${v === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="calImpGo" ${fresh.length ? '' : 'disabled'}>Importar</button></div>`);
+}
+function calImportGo() {
+  const list = ui.calImp || []; const lead = $('#impLead') ? +$('#impLead').value : 3;
+  const keep = new Set([...panel.querySelectorAll('[data-imp]')].filter(c => c.checked).map(c => +c.dataset.imp));
+  const n = { tarea: 0, plazo: 0, evento: 0, decision: 0 };
+  list.forEach((x, i) => {
+    if (!keep.has(i)) return; n[x.k]++;
+    const base = { id: uid(), created: Date.now(), importId: x.uid };
+    if (x.k === 'evento') db.events.push(Object.assign(base, { title: x.title, date: x.date, endDate: x.endDate || null, start: x.time || '', end: x.endTime || (x.time ? addMinutes(x.time, 60) : ''), allDay: !x.time, place: x.place, notes: x.notes, repeat: x.weekly ? 'weekly' : 'none', days: x.weekly ? [wd(x.date)] : [] }));
+    else {
+      const t = Object.assign(base, { title: x.title, notes: x.notes, done: !!x.done, tags: [], prio: x.k === 'plazo' ? 2 : 0 });
+      if (x.k === 'plazo') { t.due = x.date; t.plan = addDays(x.date, -(x.alarmMin != null && x.alarmMin >= 1440 && !$('#impLead') ? Math.round(x.alarmMin / 1440) : lead)); if (t.plan < T() && x.date >= T()) t.plan = T(); }
+      else { t.plan = x.date; if (x.time) t.time = x.time; }
+      if (x.k === 'decision') t.tags = ['decisión'];
+      db.tasks.push(t);
+    }
+  });
+  closeSheet(); commit();
+  toast('Importado: ' + Object.entries(n).filter(([, v]) => v).map(([k, v]) => v + ' ' + KIND_N[k][0].toLowerCase()).join(', '));
 }
 function importData(file) {
   const r = new FileReader();
@@ -3989,6 +4104,7 @@ document.addEventListener('click', e => {
     brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
     brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
     importGo: () => importGo(b.dataset.k),
+    calImpGo: () => calImportGo(),
     mailScript: () => mailScriptSheet(),
     msCopy: () => copyText(b.dataset.k === 'manifest' ? MAIL_MANIFEST : mailScriptCode()),
     micRetry: () => { closeSheet(); setTimeout(() => dictate(b.dataset.t), 150); },
@@ -4091,6 +4207,7 @@ document.addEventListener('change', e => {
   if (t.dataset.ch === 'panel') { const p = db.settings.panels.find(p => p.id === t.dataset.id); p.on = t.checked; commit(); }
   if (t.dataset.ch === 'accent') { db.settings.accent = t.value; applySettings(); commit(); }
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
+  if (t.dataset.ch === 'impCal' && t.files[0]) { const f0 = t.files[0]; t.value = ''; f0.text().then(txt => calImportPreview(f0.name, txt)).catch(() => toast('No he podido leer el archivo')); }
   if (t.dataset.ch === 'gxMail') { const a = gxs().find(x => x.email === t.dataset.id); if (a) a.mail = t.checked; GC.mailAt = 0; commit(); refreshMail(true).then(render); return; }
   if (t.dataset.ch === 'calOn') { const real = t.dataset.src === 'g' ? gs().cals.find(x => x.id === t.dataset.id) : gxSrc(t.dataset.src) ? ((gxs().find(a => a.email === gxSrc(t.dataset.src)) || {}).cals || []).find(x => x.id === t.dataset.id) : ((msAcc(t.dataset.src.slice(3)) || {}).cals || []).find(x => x.id === t.dataset.id); if (real) real.on = t.checked; GC.ranges = {}; commit(); }
   if (t.dataset.ch === 'target') { db.settings.target = t.value; commit(); }
