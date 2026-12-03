@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.16.0';
+const VERSION = '6.16.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -194,7 +194,12 @@ function stamp() {
   }
   for (const k of [...snap.keys()]) if (!k.startsWith('S:') && !seen.has(k)) { db.tomb[k.slice(k.indexOf(':') + 1)] = now; snap.delete(k); changed = true; }
   db.settingsU = db.settingsU || {};
-  for (const [k, v] of Object.entries(setPaths(db.settings))) if (snap.get('S:' + k) !== v) { db.settingsU[k] = now; snap.set('S:' + k, v); changed = true; }
+  const blankV = v => v == null || v === '""' || v === '[]' || v === 'null' || v === '{}';
+  for (const [k, v] of Object.entries(setPaths(db.settings))) if (snap.get('S:' + k) !== v) {
+    // un ajuste que aparece por primera vez vacío es un valor por defecto, no un cambio tuyo: no lleva marca y no pisa lo de otros dispositivos
+    if (!snap.has('S:' + k) && blankV(v) && db.settingsU[k] == null) { snap.set('S:' + k, v); continue; }
+    db.settingsU[k] = now; snap.set('S:' + k, v); changed = true;
+  }
   if (changed) hlcMax = now;
   return changed;
 }
@@ -203,6 +208,14 @@ let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
 function commit() { save(); render(); }
 rebuildSnap();
+try {
+  if (!localStorage.getItem('centralita.fix-olfw')) {
+    db.settingsU = db.settingsU || {};
+    if (Array.isArray(db.settings.olfw) && db.settings.olfw.length) db.settingsU.olfw = Math.max(Date.now(), hlcMax + 1);
+    else { delete db.settings.olfw; delete db.settingsU.olfw; }
+    rebuildSnap(); if (!db.isNew) persist(); localStorage.setItem('centralita.fix-olfw', '1');
+  }
+} catch (e) { /* nada */ }
 
 const proj = id => db.projects.find(p => p.id === id);
 const byId = (col, id) => db[col].find(x => x.id === id);
@@ -516,7 +529,7 @@ const mailKey = m => m.src + '|' + m.id;
    separa esos correos en su propia pestaña, sin mezclarlos con el resto. */
 const olNextTag = list => { let n = 1; while (list.some(o => o.tag === 'outlook' + n)) n++; return 'outlook' + n; };
 function olfw() {
-  const l = (db.settings.olfw = db.settings.olfw || []);
+  const l = Array.isArray(db.settings.olfw) ? db.settings.olfw : [];
   // dos cuentas no pueden compartir dirección: si pasa (p. ej. añadidas en dos dispositivos a la vez), la repetida recibe otra
   const seen = new Set();
   let fixed = false;
@@ -929,6 +942,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.16.1', 'Vincular trae los reenvíos de Outlook', ['Al vincular un dispositivo nuevo llegan también tus cuentas de Outlook por reenvío (antes, si habías usado la app antes de vincular, se quedaban vacías)']],
   ['6.16', 'Agendar clases', ['Desde cada alumno puedes agendar la próxima clase: se propone el mismo día y hora que la última', 'Al registrar una clase puedes agendar la siguiente en el mismo formulario, con lo pendiente en las notas', 'La tarjeta del alumno muestra su próxima clase y arriba ves las de los próximos 7 días', 'Si registras una clase que estaba agendada, se rellenan solas la fecha y la duración']],
   ['6.15', 'Compartir mejorado', ['Al compartir desde otra app puedes editar el título antes de guardar, y entiende fechas («mañana a las 10») como la captura', 'Los enlaces de arXiv traen solos el título y los autores', 'El enlace y el texto compartido quedan en las notas']],
   ['6.14', 'Ajustes por secciones', ['Ajustes ahora es una lista de secciones; al tocar una ves solo sus apartados. El buscador sigue encontrando cualquier ajuste']],
@@ -1683,7 +1697,7 @@ function merge(a, b) {
       const ta = ua[k] != null ? ua[k] : (k in pa ? ga : 0), tb = ub[k] != null ? ub[k] : (k in pb ? gb : 0);
       // empate (ajustes de antes de las marcas): mejor un valor rellenado que uno vacío
       const blank = v => v == null || v === '""' || v === '[]' || v === 'null' || v === '{}';
-      if (k in pb && (tb > ta || (tb === ta && blank(pa[k]) && !blank(pb[k])))) { setPut(out.settings, k, JSON.parse(pb[k])); outU[k] = tb; } else if (ta) outU[k] = ta;
+      if (k in pb && (tb > ta || ((tb === ta || ua[k] == null) && blank(pa[k]) && !blank(pb[k])))) { setPut(out.settings, k, JSON.parse(pb[k])); outU[k] = tb; } else if (ta) outU[k] = ta;
     }
     out.settingsU = outU;
     delete out.isNew;
@@ -4284,7 +4298,7 @@ document.addEventListener('submit', e => {
     if (olfw().some(o => o.addr === addr)) { toast('Esa dirección ya está'); return; }
     const tag = olNextTag(olfw());
     const o = { tag, addr, name: g('name') || (olfw().length ? 'Outlook ' + (olfw().length + 1) : 'Outlook'), via: g('via') || 'g' };
-    olfw().push(o); commit(); GC.mailAt = 0; refreshMail(true).then(() => { if (sheet.hidden) render(); }).catch(() => {}); olHow(o);
+    db.settings.olfw = olfw().concat([o]); commit(); GC.mailAt = 0; refreshMail(true).then(() => { if (sheet.hidden) render(); }).catch(() => {}); olHow(o);
   }
   else if (k === 'encKey') {
     const v = f.elements.k.value; if (!keyOk(v)) { toast('La clave tiene 32 letras y números; revísala'); return; }
