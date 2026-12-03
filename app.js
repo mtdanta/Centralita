@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.12.4';
+const VERSION = '6.12.5';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1511,7 +1511,7 @@ async function importGo(mode) {
 
 /* ---------- sincronización ---------- */
 let syncing = false, syncQueued = false, pushT = null;
-function schedulePush() { if (!gOnline()) return; clearTimeout(pushT); pushT = setTimeout(() => syncAll(false, true), 4000); }
+function schedulePush() { if (!gOnline()) return; clearTimeout(pushT); pushT = setTimeout(() => { pushT = null; syncAll(false, true); }, 4000); }
 function gErr(e) {
   if (e && e.code === 'auth') return 'La sesión ha caducado';
   if (e && e.code === 'offline') return 'Sin conexión';
@@ -4210,7 +4210,8 @@ function renewQuiet() {
   return false;
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+  // al salir de la app, lo pendiente se sube ya (sin esperar los 4 s), para que los otros dispositivos lo tengan al abrirse
+  if (document.hidden) { if (pushT && anyOnline()) { clearTimeout(pushT); pushT = null; syncAll(false, true); } return; }
   if (renewQuiet()) return;
   if (sheet.hidden) render();
   if (anyOnline() && Date.now() - GC.lastSync > 20000) syncAll(false, true);
@@ -4219,6 +4220,9 @@ window.addEventListener('online', () => { if (anyOnline()) syncAll(false); });
 setInterval(() => { if (ui.view === 'hoy' && sheet.hidden && !['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName)) render(); }, 60000);
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
 setInterval(() => { if (!document.hidden && anyOnline() && sheet.hidden && !typing()) syncAll(false, true); }, 60000);
+// en segundo plano (abierta pero sin mirarla) también se pone al día cada 3 minutos
+setInterval(() => { if (document.hidden && anyOnline() && G.valid && G.valid()) syncAll(false, true); }, 180000);
+window.addEventListener('pagehide', () => { if (pushT && anyOnline()) { clearTimeout(pushT); pushT = null; syncAll(false, true); } });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
