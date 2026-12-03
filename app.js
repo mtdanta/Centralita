@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.12.3';
+const VERSION = '6.12.4';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1955,12 +1955,14 @@ function mailNotifyCheck() {
   localStorage.setItem(MSEEN, JSON.stringify([...new Set(seen.concat(keys))].slice(-600)));
   if (!fresh.length || db.settings.mailNotify === false) return 0;
   if (document.hidden) {
-    if (fresh.length === 1) notify(fresh[0].from || 'Correo nuevo', fresh[0].subject, 'mail', '#correo');
-    else notify(`${fresh.length} correos nuevos`, fresh.slice(0, 3).map(m => `${m.from}: ${m.subject}`).join('\n'), 'mail', '#correo');
+    // misma etiqueta que el aviso del script de Gmail: si llegan los dos, se queda uno solo
+    if (fresh.length === 1) notify(fresh[0].from || 'Correo nuevo', fresh[0].subject, 'mail-' + fresh[0].id, '#correo');
+    else notify(`${fresh.length} correos nuevos`, fresh.slice(0, 3).map(m => `${m.from}: ${m.subject}`).join('\n'), 'mail-varios', '#correo');
   } else toast(fresh.length === 1 ? `Correo nuevo de ${fresh[0].from}` : `${fresh.length} correos nuevos`, 'Ver', () => { location.hash = '#correo'; });
   return fresh.length;
 }
-setInterval(() => { if (document.hidden && db.settings.notify && db.settings.mailNotify !== false && anyOnline()) refreshMail(true).catch(() => null); }, 120000);
+// con la app en segundo plano, mira el correo cada 45 s (con la app cerrada, lo hace el script de Gmail cada minuto)
+setInterval(() => { if (document.hidden && db.settings.notify && db.settings.mailNotify !== false && anyOnline()) refreshMail(true).catch(() => null); }, 45000);
 function phaseEnd() {
   if (!FS) return;
   beep();
