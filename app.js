@@ -497,7 +497,17 @@ function pTareas() {
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
 }
-const mailLink = m => m.ol ? outlookHref() : m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+const MOBILE_OS = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const mailWeb = m => m.ol ? 'https://outlook.live.com/mail/0/' : m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+// En Android, los enlaces de correo abren la app (Gmail u Outlook) si está instalada; si no, la web
+const andIntent = (hostPath, scheme, pkg, fallback) => `intent://${hostPath}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+const mailLink = m => {
+  const web = mailWeb(m);
+  if (!/Android/i.test(navigator.userAgent)) return m.ol && /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : web;
+  if (m.ol || (m.src || '').startsWith('ms:')) return andIntent('emails', 'ms-outlook', 'com.microsoft.office.outlook', web);
+  return andIntent('mail.google.com/mail/', 'https', 'com.google.android.gm', web);
+};
+const mailA = m => `href="${esc(mailLink(m))}" ${MOBILE_OS ? '' : 'target="_blank" rel="noopener"'}`;
 const mailKey = m => m.src + '|' + m.id;
 /* Outlook sin conectar: el correo de Outlook se reenvía a una dirección «+» de un Gmail conectado
    (p. ej. tu.gmail+outlook1@gmail.com). Gmail entrega las direcciones «+» en el mismo buzón y la app
@@ -524,7 +534,7 @@ function mailRow(m, compact) {
   return `<div class="mail ${m.unread ? 'unread' : ''}"><button class="mail-open" data-a="mailView" data-id="${k}" aria-label="Leer: ${esc(m.subject)}"><div class="mail-h"><b>${esc(m.from)}</b>${multi ? `<span class="srcchip">${esc(tag)}</span>` : ''}<span class="small muted">${esc(when)}</span></div>
     <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}</button>
     <div class="acts"><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button>
-    ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" ${m.ol && MOBILE_OS ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Abrir</a></div></div>`;
+    ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" ${mailA(m)}>${ic('abrir', 15)}Abrir</a></div></div>`;
 }
 function pCorreo() {
   if (!mailSources().length) return '';
@@ -823,9 +833,8 @@ function googleCard() {
     <div class="foot"><button class="btn" data-a="gxAdd">${ic('mas1', 16)}Añadir otra cuenta de Google</button></div></section>`;
 }
 const OUTLOOK_WEB = 'https://outlook.live.com/mail/0/';
-const MOBILE_OS = /Android|iPhone|iPad/i.test(navigator.userAgent);
 // en Android abre la app de Outlook (si no está instalada, la web); en iPhone, su esquema propio
-const outlookHref = () => /Android/i.test(navigator.userAgent) ? 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.microsoft.office.outlook;S.browser_fallback_url=' + encodeURIComponent(OUTLOOK_WEB) + ';end'
+const outlookHref = () => /Android/i.test(navigator.userAgent) ? andIntent('emails', 'ms-outlook', 'com.microsoft.office.outlook', OUTLOOK_WEB)
   : /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : OUTLOOK_WEB;
 function olCard() {
   const accs = [...(gConnected() ? [['g', gs().email || 'Gmail']] : []), ...gxs().map(a => ['gx:' + a.email, a.email])];
@@ -2932,7 +2941,7 @@ function openPerson(id) {
     ${c.evs.length ? `<div class="sec">Próximas citas</div><div class="results">${c.evs.slice(0, 5).map(e => `<div class="res"><em>${esc(dueLabel(e.d))}${e.start ? ' ' + esc(e.start) : ''}</em><span>${esc(e.title)}</span></div>`).join('')}</div>` : ''}
     ${c.tasks.length ? `<div class="sec">Pendiente con esta persona</div><div class="results">${c.tasks.slice(0, 8).map(t => `<button class="res" data-a="editTask" data-id="${esc(t.id)}"><em>${t.due ? esc(dueLabel(t.due)) : ''}</em><span class="md">${md1(t.title)}</span></button>`).join('')}</div>` : ''}
     ${lastLesson ? `<div class="sec">Clases</div><p class="small" style="margin:0">Última: ${esc(dueLabel(lastLesson.date))} · ${md1(lastLesson.topics || '—')}${lastLesson.next ? ` · <span class="next">próxima: ${md1(lastLesson.next)}</span>` : ''}</p>` : ''}
-    ${c.mails.length ? `<div class="sec">Correos recientes</div><div class="results">${c.mails.map(m => `<a class="res" href="${esc(mailLink(m))}" target="_blank" rel="noopener"><em>${esc(new Date(m.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }))}</em><span>${esc(m.subject)}</span></a>`).join('')}</div>` : ''}
+    ${c.mails.length ? `<div class="sec">Correos recientes</div><div class="results">${c.mails.map(m => `<a class="res" ${mailA(m)}><em>${esc(new Date(m.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }))}</em><span>${esc(m.subject)}</span></a>`).join('')}</div>` : ''}
     ${c.notes.length ? `<div class="sec">Notas donde aparece</div>${c.notes.map(n => `<p class="small md" style="margin:0">${md1(n.text.slice(0, 140))}</p>`).join('')}` : ''}
     ${p.notes ? `<div class="sec">Notas</div><div class="md small">${MD.render(p.notes)}</div>` : ''}
     <div class="foot"><button class="btn ghost" data-a="editPerson" data-id="${esc(p.id)}">${ic('lapiz', 15)}Editar</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`, { kind: 'personView', id });
@@ -4011,8 +4020,8 @@ document.addEventListener('click', e => {
       const m = mail(); if (!m) return; m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
       (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(er => toast(gErr(er)));
     },
-    mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${m.ol ? OUTLOOK_WEB : mailLink(m)})`, plan: T() }); },
-    mailOpen: () => { const m = mail(); if (!m) return; if (m.ol && MOBILE_OS) location.href = mailLink(m); else window.open(mailLink(m), '_blank', 'noopener'); },
+    mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailWeb(m)})`, plan: T() }); },
+    mailOpen: () => { const m = mail(); if (!m) return; if (MOBILE_OS) location.href = mailLink(m); else window.open(mailLink(m), '_blank', 'noopener'); },
     mailView: () => { const m = mail(); if (m) mailView(m); },
     mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
     mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
@@ -4246,7 +4255,7 @@ async function mailView(m) {
   openSheet(`<h2>${esc(m.subject)}</h2><div class="spinner" aria-hidden="true"></div>`, { kind: 'mail', key: mailKey(m) });
   let f;
   try { f = m.src.startsWith('ms:') ? await msApi(m.src.slice(3)).mail.get(m.id) : await gmailFor(m.src).get(m.id); }
-  catch (e) { openSheet(`<h2>${esc(m.subject)}</h2><p class="small od">No se pudo abrir el correo: ${esc(gErr(e))}</p><div class="foot"><a class="btn" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); return; }
+  catch (e) { openSheet(`<h2>${esc(m.subject)}</h2><p class="small od">No se pudo abrir el correo: ${esc(gErr(e))}</p><div class="foot"><a class="btn" ${mailA(m)}>${ic('abrir', 15)}Abrir en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); return; }
   const body = f.html ? cleanMailHtml(f.html) : `<pre>${esc(f.text || '(sin contenido)').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</pre>`;
   const blocked = /<img[^>]+src=["']?https?:/i.test(f.html || '');
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html{background:#fff}body{font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2330;margin:14px;word-wrap:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap;font:15px/1.55 system-ui,sans-serif;margin:0}a{color:#2747d0}blockquote{margin:8px 0;padding-left:10px;border-left:3px solid #ddd;color:#555}</style></head><body>${body}</body></html>`;
@@ -4255,9 +4264,9 @@ async function mailView(m) {
   openSheet(`<div class="mailview"><h2>${esc(f.subject)}</h2>
     <div class="mvh"><div class="grow"><b>${esc(f.from)}</b> <span class="small muted">&lt;${esc(f.fromAddr || '')}&gt;</span>${f.to ? `<div class="small muted">Para: ${esc(f.to)}</div>` : ''}${f.cc ? `<div class="small muted">Cc: ${esc(f.cc)}</div>` : ''}</div><span class="small muted">${esc(when)}</span></div>
     ${f.files.length ? `<div class="mvfiles">${f.files.map(x => `<span class="pill">${ic('archivo', 12)} ${esc(x.name)} · ${esc(fileSize(x.size))}</span>`).join('')}</div>` : ''}
-    ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a href="${esc(mailLink(m))}" target="_blank" rel="noopener">Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
+    ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a ${mailA(m)}>Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
     <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
-    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
+    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" ${mailA(m)}>${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
   if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
 }
 async function markAllRead() {
