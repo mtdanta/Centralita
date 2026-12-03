@@ -3437,7 +3437,7 @@ async function pushOn() {
   } catch (e) { toast('No se pudo activar: ' + (e.message || e)); }
 }
 async function pushOff() {
-  const s = pushSub(); if (s && pushBase()) await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, items: [] }).catch(() => null);
+  const s = pushSub(); if (s && pushBase()) await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, items: [], off: true }).catch(() => null);
   try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* nada */ }
   LS.remove(PUSHK); localStorage.removeItem(PUSHSIG); render(); toast('Avisos desactivados en este dispositivo');
 }
@@ -3455,6 +3455,7 @@ function pushItems() {
   for (const t of db.tasks) if (!t.done && t.woop && t.woop.at) out.push({ at: t.woop.at, title: 'Tu plan: ' + t.title.slice(0, 60), body: t.woop.p });
   return out.filter(i => i.at > now + 60000).sort((a, b) => a.at - b.at).slice(0, 380);
 }
+const pushKinds = () => ['mail', 'cal', 'task', 'digest', 'dates', 'habits', 'plans'].filter(k => (db.settings.pushKinds || {})[k] !== false);
 let pushBusy = false;
 async function pushSchedule(force) {
   const s = pushSub(); if (!s || !pushBase() || pushBusy || !window.CentralitaPush) return;
@@ -3464,7 +3465,7 @@ async function pushSchedule(force) {
   try {
     const url = location.origin + location.pathname + '#hoy';
     const enc = await Promise.all(items.map(async i => ({ at: i.at, body: CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title: i.title, body: i.body, url })) })));
-    await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, items: enc });
+    await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, keys: s.keys, kinds: pushKinds(), items: enc });
     localStorage.setItem(PUSHSIG, sig);
   } catch (e) { /* lo reintenta más tarde */ }
   pushBusy = false;

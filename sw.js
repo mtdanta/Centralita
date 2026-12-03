@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
 /* Avisos push: llegan cifrados desde el Worker y se muestran aunque la app esté cerrada */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Centralita', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: d.url || './' }, tag: (d.title || '') + (d.body || '') }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: d.url || './' }, tag: d.tag || (d.title || '') + (d.body || ''), renotify: !!d.tag }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || './';

@@ -2,10 +2,13 @@
    - GET  /vapid     → clave pública VAPID (para suscribirse)
    - POST /schedule  → guarda los avisos ya cifrados de un dispositivo   (requiere TOKEN)
    - POST /test      → envía un aviso de prueba al momento              (requiere TOKEN)
+   - POST /notify    → aviso inmediato a todos tus dispositivos, p. ej. «correo nuevo»
+                       desde tu script de Google (requiere TOKEN). Este sí lo cifra el Worker.
    - Cron (cada minuto) → envía los avisos que tocan.
    Variables: VAPID_PUBLIC, VAPID_PRIVATE (JWK), TOKEN, SUBJECT (opcional, mailto:…), ORIGIN (opcional)
    Enlace KV: KV
-   El Worker nunca ve el contenido: los avisos llegan cifrados desde la app. */
+   Los avisos programados llegan ya cifrados desde la app: el Worker no puede leerlos.
+   Los de /notify (correo nuevo) los cifra el Worker al momento y no los guarda. */
 const enc = new TextEncoder();
 const b64uEnc = buf => { const a = new Uint8Array(buf); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const b64uDec = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -17,6 +20,23 @@ async function vapidJWT(env, aud) {
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(h + '.' + p));
   return h + '.' + p + '.' + b64uEnc(sig);
+}
+const cat = (...xs) => { const o = new Uint8Array(xs.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of xs) { o.set(x, p); p += x.length; } return o; };
+async function hmac(key, data) { const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC', k, data)); }
+// RFC 8291 (aes128gcm), igual que en la app
+async function encryptFor(keys, payload) {
+  const ua = b64uDec(keys.p256dh), auth = b64uDec(keys.auth);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, kp.privateKey, 256));
+  const ikm = await hmac(await hmac(auth, secret), cat(enc.encode('WebPush: info\0'), ua, asPub, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16)); const prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, cat(enc.encode('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmac(prk, cat(enc.encode('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(enc.encode(JSON.stringify(payload)), new Uint8Array([2]))));
+  return b64uEnc(cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([65]), asPub, ct));
 }
 export async function sendPush(env, endpoint, body64) {
   const jwt = await vapidJWT(env, new URL(endpoint).origin);
@@ -52,8 +72,19 @@ export default {
     if (req.method === 'POST' && url.pathname === '/schedule') {
       const b = await req.json(); if (!b.device || !b.endpoint) return json({ error: 'Faltan datos' }, 400);
       const all = JSON.parse(await env.KV.get('all') || '{}');
-      if (!b.items || !b.items.length) delete all[b.device]; else all[b.device] = { endpoint: b.endpoint, items: b.items.slice(0, 400) };
+      if (b.off) delete all[b.device]; else all[b.device] = { endpoint: b.endpoint, keys: b.keys || (all[b.device] || {}).keys, kinds: b.kinds || [], items: (b.items || []).slice(0, 400) };
       await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n: (b.items || []).length });
+    }
+    if (req.method === 'POST' && url.pathname === '/notify') {
+      const b = await req.json(); const kind = b.kind || 'mail';
+      const all = JSON.parse(await env.KV.get('all') || '{}'); let sent = 0, gone = false;
+      for (const [dev, d] of Object.entries(all)) {
+        if (!d.keys || !d.endpoint || (d.kinds && d.kinds.length && !d.kinds.includes(kind))) continue;
+        const r = await sendPush(env, d.endpoint, await encryptFor(d.keys, { title: String(b.title || 'Centralita').slice(0, 120), body: String(b.body || '').slice(0, 240), url: b.url || '', tag: b.tag || '' }));
+        if (r.status === 404 || r.status === 410) { delete all[dev]; gone = true; } else if (r.ok) sent++;
+      }
+      if (gone) await env.KV.put('all', JSON.stringify(all));
+      return json({ ok: true, sent });
     }
     if (req.method === 'POST' && url.pathname === '/test') { const b = await req.json(); const r = await sendPush(env, b.endpoint, b.body); return json({ ok: r.ok, status: r.status }, r.ok ? 200 : 502); }
     return json({ error: 'No encontrado' }, 404);
