@@ -502,7 +502,16 @@ const mailKey = m => m.src + '|' + m.id;
 /* Outlook sin conectar: el correo de Outlook se reenvía a una dirección «+» de un Gmail conectado
    (p. ej. tu.gmail+outlook1@gmail.com). Gmail entrega las direcciones «+» en el mismo buzón y la app
    separa esos correos en su propia pestaña, sin mezclarlos con el resto. */
-const olfw = () => (db.settings.olfw = db.settings.olfw || []);
+const olNextTag = list => { let n = 1; while (list.some(o => o.tag === 'outlook' + n)) n++; return 'outlook' + n; };
+function olfw() {
+  const l = (db.settings.olfw = db.settings.olfw || []);
+  // dos cuentas no pueden compartir dirección: si pasa (p. ej. añadidas en dos dispositivos a la vez), la repetida recibe otra
+  const seen = new Set();
+  let fixed = false;
+  for (const o of l) { if (seen.has(o.tag)) { o.tag = olNextTag(l); o.moved = true; fixed = true; } seen.add(o.tag); }
+  if (fixed) setTimeout(() => commit(), 0);
+  return l;
+}
 function olAlias(o) { const base = o.via === 'g' ? gs().email : gxSrc(o.via) || gs().email; if (!base || !base.includes('@')) return ''; const [u, d] = base.split('@'); return `${u.split('+')[0]}+${o.tag}@${d}`; }
 const olLive = () => olfw().filter(o => olAlias(o) && (o.via === 'g' ? gOnline() : gxLive().some(a => 'gx:' + a.email === o.via)));
 const olOf = m => m && m.ol ? olfw().find(o => o.tag === m.ol) : null;
@@ -819,7 +828,7 @@ function olCard() {
   return `<section class="card"><h2>Outlook por reenvío</h2>
     <p class="small muted" style="margin:0">Sin registrar nada en Microsoft: Outlook reenvía tu correo a una dirección especial de tu Gmail y la Centralita lo enseña en su propia pestaña, sin mezclarlo con lo demás. Puedes leerlo, archivarlo y convertirlo en tareas; para responder como tu dirección de Outlook, se abre Outlook.</p>
     ${olfw().map(o => `<div class="olrow"><div class="srow"><span class="grow"><b>${esc(o.name || 'Outlook')}</b> · ${esc(o.addr)}</span><button class="mini" data-a="olDel" data-k="${esc(o.tag)}" aria-label="Quitar ${esc(o.addr)}">${ic('x', 14)}</button></div>
-      ${olAlias(o) ? `<div class="srow"><span class="small grow">En Outlook, reenvía a: <code>${esc(olAlias(o))}</code></span><button class="btn sm" data-a="olCopy" data-k="${esc(olAlias(o))}">Copiar</button><button class="btn sm ghost" data-a="olHow" data-k="${esc(o.tag)}">Cómo</button></div>` : '<p class="small muted" style="margin:0">Conecta antes la cuenta de Google que lo va a recibir.</p>'}</div>`).join('')}
+      ${o.moved ? `<p class="small" style="margin:0;color:var(--danger)">Esta cuenta tenía la misma dirección que otra. Su dirección nueva es la de abajo: ponla en el reenvío de esta cuenta de Outlook.</p>` : ''}${olAlias(o) ? `<div class="srow"><span class="small grow">En Outlook, reenvía a: <code>${esc(olAlias(o))}</code></span><button class="btn sm" data-a="olCopy" data-k="${esc(olAlias(o))}">Copiar</button><button class="btn sm ghost" data-a="olHow" data-k="${esc(o.tag)}">Cómo</button></div>` : '<p class="small muted" style="margin:0">Conecta antes la cuenta de Google que lo va a recibir.</p>'}</div>`).join('')}
     ${accs.length ? `<form data-f="olAdd" class="stack"><div class="row"><label class="f">Tu dirección de Outlook<input name="addr" type="email" required placeholder="nombre@outlook.com"></label><label class="f">Nombre corto<input name="name" placeholder="Outlook personal" maxlength="24"></label></div>
       ${accs.length > 1 ? `<label class="f">Lo recibe la cuenta de Google<select name="via">${accs.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('')}</select></label>` : `<input type="hidden" name="via" value="${esc(accs[0][0])}">`}
       <div class="foot"><span class="grow"></span><button class="btn sm pri" type="submit">${ic('mas1', 15)}Añadir</button></div></form>` : '<p class="small muted" style="margin:0">Primero conecta Google (arriba).</p>'}</section>`;
@@ -3856,7 +3865,7 @@ document.addEventListener('click', e => {
     importGo: () => importGo(b.dataset.k),
     notifOn: async () => { db.settings.notify = true; if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); commit(); if (Notification.permission === 'granted') notify('Centralita', 'Así te avisaré antes de cada cosa.'); },
     olCopy: () => copyText(b.dataset.k),
-    olHow: () => { const o = olfw().find(x => x.tag === b.dataset.k); if (o) olHow(o); },
+    olHow: () => { const o = olfw().find(x => x.tag === b.dataset.k); if (o) { if (o.moved) { delete o.moved; commit(); } olHow(o); } },
     olDel: () => { db.settings.olfw = olfw().filter(x => x.tag !== b.dataset.k); if (ui.mailSrc === 'ol:' + b.dataset.k) ui.mailSrc = 'all'; GC.mail = GC.mail.filter(m => m.ol !== b.dataset.k); commit(); refreshMail(true).then(render).catch(() => {}); toast('Quitado. Acuérdate de desactivar el reenvío en Outlook si ya no lo quieres.'); },
     lockKind: () => { ui.lockKind = b.dataset.k; render(); },
     news: () => newsSheet(), keys: () => keysSheet(), diag: () => diagSheet(),
@@ -3922,7 +3931,7 @@ document.addEventListener('submit', e => {
     const g = n => String((f.elements[n] || {}).value || '').trim();
     const addr = g('addr').toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(addr)) { toast('Revisa la dirección'); return; }
     if (olfw().some(o => o.addr === addr)) { toast('Esa dirección ya está'); return; }
-    let tag = 'outlook' + (olfw().length + 1); while (olfw().some(o => o.tag === tag)) tag += 'b';
+    const tag = olNextTag(olfw());
     const o = { tag, addr, name: g('name') || (olfw().length ? 'Outlook ' + (olfw().length + 1) : 'Outlook'), via: g('via') || 'g' };
     olfw().push(o); commit(); GC.mailAt = 0; refreshMail(true).then(() => { if (sheet.hidden) render(); }).catch(() => {}); olHow(o);
   }
