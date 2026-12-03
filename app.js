@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.15.0';
+const VERSION = '6.16.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -929,6 +929,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.16', 'Agendar clases', ['Desde cada alumno puedes agendar la próxima clase: se propone el mismo día y hora que la última', 'Al registrar una clase puedes agendar la siguiente en el mismo formulario, con lo pendiente en las notas', 'La tarjeta del alumno muestra su próxima clase y arriba ves las de los próximos 7 días', 'Si registras una clase que estaba agendada, se rellenan solas la fecha y la duración']],
   ['6.15', 'Compartir mejorado', ['Al compartir desde otra app puedes editar el título antes de guardar, y entiende fechas («mañana a las 10») como la captura', 'Los enlaces de arXiv traen solos el título y los autores', 'El enlace y el texto compartido quedan en las notas']],
   ['6.14', 'Ajustes por secciones', ['Ajustes ahora es una lista de secciones; al tocar una ves solo sus apartados. El buscador sigue encontrando cualquier ajuste']],
   ['6.13.2', 'PIN una sola vez', ['Al renovar la sesión de Google o de Outlook ya no se vuelve a pedir el PIN o la huella']],
@@ -2507,6 +2508,40 @@ function waLink(x) {
 /* ---------- clases particulares ---------- */
 const studentLessons = id => db.lessons.filter(l => l.student === id).sort((a, b) => b.date.localeCompare(a.date));
 function monthKey(d) { return d.slice(0, 7); }
+// las clases agendadas son eventos normales (de la Centralita, Google u Outlook) que se llaman «Clase con <nombre>»
+const clsName = s => 'Clase con ' + s.name;
+function isClassOf(s, title) { const k = norm(clsName(s)), t = norm(title).trim(); if (!t.startsWith(k)) return false; const r = t.slice(k.length).trim(); return !r || !/^[a-z0-9]/.test(r); }
+function stuClasses(s, from, to) {
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    for (const e of eventsOn(d)) if (isClassOf(s, e.title)) out.push({ d, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', k: 'event', id: e.id });
+    for (const e of extEventsOn(d)) if (isClassOf(s, e.title)) out.push({ d, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', k: 'ext', id: evKey(e) });
+  }
+  return out.sort((a, b) => (a.d + a.start).localeCompare(b.d + b.start));
+}
+const stuNext = s => stuClasses(s, T(), addDays(T(), 90)).find(c => c.d > T() || !c.end || c.end > nowHM());
+// propuesta para la siguiente: mismo día de la semana y hora que la última agendada (o una semana después de la última clase)
+function stuSlot(s, from) {
+  const past = stuClasses(s, addDays(T(), -42), addDays(T(), 90)).filter(c => c.start).pop();
+  const last = studentLessons(s.id)[0];
+  let dur = past && past.end ? toMin(past.end) - toMin(past.start) : (last && last.dur) || 60; if (!(dur > 0)) dur = 60;
+  const base = [from, past && past.d, last && last.date].filter(Boolean).sort().pop() || null;
+  let date = base ? addDays(base, 7) : addDays(T(), 1);
+  while (date <= T()) date = addDays(date, 7);
+  return { date, start: past ? past.start : '', dur };
+}
+const clsLabel = c => cap(fmt(c.d, { weekday: 'long', day: 'numeric', month: 'short' })) + (c.start ? ' · ' + c.start : '');
+function stuSchedule(sid) {
+  const s = byId('students', sid); if (!s) return;
+  const sl = stuSlot(s); const last = studentLessons(sid)[0];
+  editEvent(null, { title: clsName(s), date: sl.date, start: sl.start, end: sl.start ? addMinutes(sl.start, sl.dur) : '', color: COLORS[2], notes: last && last.next ? 'Pendiente: ' + last.next : '' });
+}
+async function addClassEvent(ev) {
+  const t = targetCal();
+  if (t && srcOnline(splitTarget(t).src)) { const { src, cal } = splitTarget(t); await gTry(async () => { const r = await calApi(src).create(cal, ev); putItem(r, src, cal); saveGC(); }, 'Próxima clase guardada en ' + (src.startsWith('ms:') ? 'Outlook' : 'Google Calendar'), () => { db.events.push(Object.assign({ id: uid(), created: Date.now(), pendingCal: t }, ev)); }); commit(); return; }
+  db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); commit(); toast('Próxima clase en la agenda');
+}
+function clsOpen(k, id) { if (k === 'ext') { const g = GC.events.get(id); if (g) editEvent(null, {}, g); } else editEvent(id); }
 function vClases() {
   const mk = monthKey(T());
   const month = db.lessons.filter(l => monthKey(l.date) === mk);
@@ -2514,18 +2549,20 @@ function vClases() {
   const unpaid = db.lessons.filter(l => !l.paid);
   const owed = unpaid.reduce((a, l) => { const s = byId('students', l.student); return a + (s && s.rate ? s.rate * (l.dur || 60) / 60 : 0); }, 0);
   return topbar('Clases', 'Clases particulares') + `<div class="toolbar"><span class="grow"></span>${db.lessons.length ? `<button class="btn sm" data-a="portfolio">Portafolio docente</button>` : ''}</div><div class="statrow"><div class="stat"><b>${month.length}</b><span>clases este mes</span></div><div class="stat"><b>${esc(minLabel(hours))}</b><span>horas este mes</span></div><div class="stat"><b>${esc(EUR(owed))}</b><span>pendiente de cobro</span></div><div class="stat"><b>${db.students.filter(s => !s.archived).length}</b><span>alumnos</span></div></div>
+    ${ui.stuArch ? '' : (() => { const up = db.students.filter(s => !s.archived).flatMap(s => stuClasses(s, T(), addDays(T(), 6)).filter(c => c.d > T() || !c.end || c.end > nowHM()).map(c => Object.assign(c, { s }))).sort((a, b) => (a.d + a.start).localeCompare(b.d + b.start)); return up.length ? `<section class="card clsweek"><div class="card-h"><h2>Próximos 7 días</h2></div><div class="dates">${up.map(c => `<button class="drow" data-a="clsOpen" data-k="${c.k}" data-id="${esc(c.id)}"><span class="dnum">${esc(fmt(c.d, { weekday: 'short', day: 'numeric' }))}</span><span class="grow">${esc(c.s.name)}</span><span class="small muted">${esc(c.start || 'sin hora')}</span></button>`).join('')}</div></section>` : ''; })()}
     ${ui.stuArch ? '<p class="small muted" style="margin:0 0 8px">Alumnos archivados: no salen en Hoy ni en los menús, pero conservan sus clases y temas.</p>' : ''}
     <div class="notes">${db.students.filter(s => ui.stuArch ? s.archived : !s.archived).map(s => {
       const ls = studentLessons(s.id); const last = ls[0]; const debt = ls.filter(l => !l.paid);
-      const topics = s.topics || [];
+      const topics = s.topics || []; const nx = s.archived ? null : stuNext(s);
       if (s.archived) return `<section class="card stu"><div class="card-h"><h2>${esc(s.name)}</h2><span class="small muted">${esc(s.level || '')} · ${ls.length} ${ls.length === 1 ? 'clase' : 'clases'}</span></div>
         <div class="foot"><button class="btn sm pri" data-a="stuUnarch" data-id="${esc(s.id)}">Recuperar</button><button class="btn sm" data-a="editStudent" data-id="${esc(s.id)}">Ver ficha</button><span class="grow"></span><button class="btn sm ghost danger" data-a="stuDel" data-id="${esc(s.id)}">Borrar</button></div></section>`;
       return `<section class="card stu"><div class="card-h"><h2>${esc(s.name)}</h2><span class="small muted">${esc(s.level || '')}</span><button class="mini" data-a="editStudent" data-id="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">${ic('lapiz', 15)}</button></div>
         ${s.when ? `<p class="small muted" style="margin:0">${ic('agenda', 13)} ${esc(s.when)}</p>` : ''}
+        ${nx ? `<button class="clsnext" data-a="clsOpen" data-k="${nx.k}" data-id="${esc(nx.id)}">${ic('agenda', 15)}<span class="grow"><b>Próxima clase:</b> ${esc(clsLabel(nx))}</span><span class="small muted">${esc(inDays(daysBetween(T(), nx.d)))}</span></button>` : ''}
         ${last ? `<div class="small"><b>Última clase</b> · ${esc(dueLabel(last.date))}: ${md1(last.topics || '—')}</div>${last.next ? `<div class="small next">${ic('der', 13)} <b>Próxima:</b> ${md1(last.next)}</div>` : ''}` : '<p class="small muted" style="margin:0">Aún no hay clases registradas.</p>'}
         ${topics.length ? `<div class="topics">${topics.map((t, i) => `<button class="topic" data-a="topicCycle" data-id="${esc(s.id)}" data-i="${i}" style="--tc:${ST_TOPIC[t.st || 'visto'][1]}" title="Cambiar estado, nombre o borrar">${md1(t.t)}<em>${ST_TOPIC[t.st || 'visto'][0]}</em></button>`).join('')}</div><p class="small muted" style="margin:0">Toca un tema para cambiar su estado (visto, flojo, dominado) o borrarlo.</p>` : ''}
         <form class="inline-add" data-f="topicAdd" data-id="${esc(s.id)}"><input name="t" placeholder="Añadir tema (derivadas, $\\int$ por partes…)" aria-label="Añadir tema a ${esc(s.name)}"></form>
-        <div class="foot"><button class="btn sm pri" data-a="newLesson" data-id="${esc(s.id)}">${ic('mas1', 15)}Registrar clase</button>${debt.length ? `<button class="btn sm" data-a="payAll" data-id="${esc(s.id)}">Cobrar ${debt.length} ${debt.length === 1 ? 'clase' : 'clases'}${s.rate ? ' · ' + esc(EUR(debt.reduce((a, l) => a + s.rate * (l.dur || 60) / 60, 0))) : ''}</button>` : ''}<button class="btn sm ghost" data-a="stuHistory" data-id="${esc(s.id)}">Historial</button>${topics.length ? `<button class="btn sm ghost" data-a="sheetGen" data-id="${esc(s.id)}">Hoja de repaso</button>` : ''}</div></section>`;
+        <div class="foot"><button class="btn sm pri" data-a="newLesson" data-id="${esc(s.id)}">${ic('mas1', 15)}Registrar clase</button><button class="btn sm" data-a="stuSched" data-id="${esc(s.id)}">${ic('agenda', 15)}${nx ? 'Agendar otra' : 'Agendar clase'}</button>${debt.length ? `<button class="btn sm" data-a="payAll" data-id="${esc(s.id)}">Cobrar ${debt.length} ${debt.length === 1 ? 'clase' : 'clases'}${s.rate ? ' · ' + esc(EUR(debt.reduce((a, l) => a + s.rate * (l.dur || 60) / 60, 0))) : ''}</button>` : ''}<button class="btn sm ghost" data-a="stuHistory" data-id="${esc(s.id)}">Historial</button>${topics.length ? `<button class="btn sm ghost" data-a="sheetGen" data-id="${esc(s.id)}">Hoja de repaso</button>` : ''}</div></section>`;
     }).join('') || (ui.stuArch ? '<section class="card"><p class="empty">No hay alumnos archivados.</p></section>' : '<section class="card"><p class="empty">Añade tu primer alumno para llevar su seguimiento: temas, clases y pagos.</p></section>')}</div>
     <div class="foot">${ui.stuArch ? '' : `<button class="btn pri" data-a="newStudent">${ic('mas1', 16)}Nuevo alumno</button>`}${db.students.some(s => s.archived) || ui.stuArch ? `<button class="btn ghost" data-a="stuArchView">${ui.stuArch ? 'Volver a los alumnos activos' : `Ver archivados (${db.students.filter(s => s.archived).length})`}</button>` : ''}</div>`;
 }
@@ -2548,7 +2585,13 @@ function editStudent(id) {
     <div class="foot">${id ? `<button type="button" class="btn ghost" data-a="stuArchive">${s.archived ? 'Recuperar' : 'Archivar'}</button><button type="button" class="btn ghost danger" data-a="stuDel" data-id="${esc(id)}">Borrar</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'student', id });
 }
 function editLesson(studentId, lessonId) {
-  const s = byId('students', studentId); const l = lessonId ? byId('lessons', lessonId) : { date: T(), dur: 60, topics: '', next: '', paid: false };
+  const s = byId('students', studentId);
+  // si había una clase agendada (hoy o hace poco) sin registrar, se propone esa fecha y duración
+  const done = new Set(studentLessons(studentId).map(x => x.date));
+  const pend = !lessonId && s ? stuClasses(s, addDays(T(), -14), T()).filter(c => !done.has(c.d) && (c.d < T() || !c.start || c.start <= nowHM())).pop() : null;
+  const pdur = pend && pend.start && pend.end ? toMin(pend.end) - toMin(pend.start) : 0;
+  const l = lessonId ? byId('lessons', lessonId) : { date: pend ? pend.d : T(), dur: [30, 45, 60, 90, 120].includes(pdur) ? pdur : 60, topics: '', next: '', paid: false };
+  const nx = !lessonId && s ? stuNext(s) : null, sl = !lessonId && s ? stuSlot(s, l.date) : null;
   const prev = studentLessons(studentId)[0];
   openSheet(`<form data-f="lesson"><h2>Clase con ${esc(s ? s.name : '')}</h2>
     ${!lessonId && prev && prev.next ? `<p class="small next" style="margin:0">${ic('der', 13)} La última vez quedó pendiente: ${md1(prev.next)}</p>` : ''}
@@ -2556,6 +2599,9 @@ function editLesson(studentId, lessonId) {
     <label class="f">Qué habéis visto<textarea name="topics" placeholder="Límites, regla de L'Hôpital…">${esc(l.topics || '')}</textarea></label>
     <label class="f">Para la próxima clase<input name="next" value="${esc(l.next || '')}" placeholder="Repasar ejercicios 3 y 4"></label>
     <label class="check"><input type="checkbox" name="paid" ${l.paid ? 'checked' : ''}>Pagada</label>
+    ${sl ? `<fieldset class="subset nextcls"><legend>Próxima clase</legend>${nx && nx.d > l.date ? `<p class="small muted" style="margin:0">Ya tienes una agendada: ${esc(clsLabel(nx))}.</p>` : ''}
+      <label class="check"><input type="checkbox" name="sched" ${nx && nx.d > l.date ? '' : 'checked'}>Agendarla ahora</label>
+      <div class="row"><label class="f">Día<input type="date" name="ndate" value="${esc(sl.date)}"></label><label class="f">Hora<input type="time" name="ntime" value="${esc(sl.start)}"></label></div></fieldset>` : ''}
     <div class="foot">${lessonId ? '<button type="button" class="btn danger" data-a="lessonDel">Eliminar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'lesson', student: studentId, id: lessonId });
 }
 function stuHistory(id) {
@@ -2697,7 +2743,7 @@ document.addEventListener('click', e => {
     wa: () => { const x = byId('dates', id); if (x) window.open(waLink(x), '_blank', 'noopener'); },
     newStudent: () => editStudent(null), editStudent: () => editStudent(id),
     stuArchive: () => { const s = byId('students', sheetCtx.id); s.archived = !s.archived; closeSheet(); commit(); },
-    newLesson: () => editLesson(id, null), editLesson: () => editLesson(b.dataset.s, id),
+    newLesson: () => editLesson(id, null), stuSched: () => stuSchedule(id), clsOpen: () => clsOpen(b.dataset.k, id), editLesson: () => editLesson(b.dataset.s, id),
     lessonDel: () => { const c = sheetCtx; closeSheet(); remove('lessons', c.id); },
     stuHistory: () => stuHistory(id),
     payAll: () => { db.lessons.forEach(l => { if (l.student === id) l.paid = true; }); commit(); toast('Clases marcadas como cobradas'); },
@@ -2728,7 +2774,9 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const fd = new FormData(f); const g = n => String(fd.get(n) ?? '').trim(); const c = sheetCtx || {};
   if (k === 'student') { const data = { name: g('name'), level: g('level'), when: g('when'), rate: +g('rate') || 0, phone: g('phone'), notes: g('notes') }; if (c.id) { const s0 = byId('students', c.id); Object.assign(s0, data); (s0.topics || []).forEach((t, i) => { if (fd.has('ex' + i)) t.ex = String(fd.get('ex' + i)).split('\n').map(x => x.trim()).filter(Boolean); if (fd.has('tn' + i) && String(fd.get('tn' + i)).trim()) t.t = String(fd.get('tn' + i)).trim(); if (fd.has('ts' + i)) t.st = String(fd.get('ts' + i)); }); s0.topics = (s0.topics || []).filter((t, i) => !fd.get('td' + i)); } else db.students.push(Object.assign({ id: uid(), topics: [] }, data)); closeSheet(); commit(); }
-  else if (k === 'lesson') { const data = { student: c.student, date: g('date') || T(), dur: +g('dur') || 60, topics: g('topics'), next: g('next'), paid: !!fd.get('paid') }; if (c.id) Object.assign(byId('lessons', c.id), data); else db.lessons.push(Object.assign({ id: uid() }, data)); closeSheet(); commit(); toast('Clase registrada'); }
+  else if (k === 'lesson') { const data = { student: c.student, date: g('date') || T(), dur: +g('dur') || 60, topics: g('topics'), next: g('next'), paid: !!fd.get('paid') }; if (c.id) Object.assign(byId('lessons', c.id), data); else db.lessons.push(Object.assign({ id: uid() }, data)); closeSheet(); commit(); toast('Clase registrada');
+    const st = byId('students', c.student);
+    if (!c.id && st && fd.get('sched') && g('ndate')) { const t0 = g('ntime'); const ev = { title: clsName(st), date: g('ndate'), start: t0 || null, end: t0 ? addMinutes(t0, data.dur) : null, allDay: !t0, repeat: 'none', days: [], color: COLORS[2], place: '', notes: data.next ? 'Pendiente: ' + data.next : '' }; setTimeout(() => addClassEvent(ev), 900); } }
   else if (k === 'topicAdd') { const s = byId('students', f.dataset.id); const v = g('t'); if (s && v) { s.topics = (s.topics || []).concat([{ t: v, st: 'visto' }]); commit(); setTimeout(() => { const i = $(`[data-f=topicAdd][data-id="${CSS.escape(s.id)}"] input`); if (i) i.focus(); }, 0); } }
   else if (k === 'app') {
     const a = c.id ? byId('apps', c.id) : { id: uid(), docs: DEFAULT_DOCS.map(t => ({ t, d: false })), letters: [] };
