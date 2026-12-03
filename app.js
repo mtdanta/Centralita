@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.13.1';
+const VERSION = '6.13.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -921,6 +921,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.13.2', 'PIN una sola vez', ['Al renovar la sesión de Google o de Outlook ya no se vuelve a pedir el PIN o la huella']],
   ['6.13.1', 'Colores en Google Calendar', ['Los eventos que guardas en Google Calendar pueden tener color (los 11 de Google) y se ven con él en la app']],
   ['6.13', 'Importar calendarios', ['Importar archivos .ics y .csv (Ajustes → Datos y app): tareas, plazos, eventos y decisiones, con vista previa y sin repetir lo ya importado']],
   ['6.12.6', 'Enlaces en el CV', ['Las direcciones escritas tal cual (https://… o www.…) se convierten en enlace en el PDF del CV y en la web']],

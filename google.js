@@ -34,7 +34,8 @@
     });
     if (hint) p.set('login_hint', hint);
     if (!p.get('prompt')) p.delete('prompt');
-    location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+    const go = () => { location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString(); };
+    if (window.CLock && CLock.handoff) CLock.handoff().then(go, go); else go();
   }
   /** Lee la respuesta de Google al volver. Devuelve {ok, error, back} o null si no había respuesta */
   function handleRedirect() {

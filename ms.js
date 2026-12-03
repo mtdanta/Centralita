@@ -19,7 +19,8 @@
     const p = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query', scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: silent ? 'none' : hint ? 'login' : 'select_account' });
     if (hint && !silent) p.delete('prompt');
     if (hint) p.set('login_hint', hint);
-    location.href = AUTH + '/authorize?' + p.toString();
+    const go = () => { location.href = AUTH + '/authorize?' + p.toString(); };
+    if (window.CLock && CLock.handoff) CLock.handoff().then(go, go); else go();
   }
   function decode(jwt) {
     try { return JSON.parse(decodeURIComponent(escape(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; }

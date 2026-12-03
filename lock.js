@@ -151,8 +151,19 @@
   });
   const lockNow = () => flush().then(() => location.reload());
 
+  /* ---------- al ir a Google o Microsoft y volver, no volver a pedir el PIN ----------
+     Antes de salir a iniciar sesión (o a renovarla), la clave queda un momento en la memoria de ESTA pestaña
+     (sessionStorage: no se comparte ni sobrevive a cerrarla) y caduca a los 3 minutos. Al volver se usa una vez y se borra. */
+  const HO = 'centralita.handoff';
+  async function handoff() { if (!rawDek) return; try { await flush(); sessionStorage.setItem(HO, JSON.stringify({ k: b64(rawDek), exp: Date.now() + 180000 })); } catch (e) { /* nada */ } }
+  async function takeHandoff() {
+    let h = null; try { h = JSON.parse(sessionStorage.getItem(HO) || 'null'); } catch (e) { /* nada */ } sessionStorage.removeItem(HO);
+    if (!h || !h.k || h.exp < Date.now()) return false;
+    try { rawDek = unb64(h.k); await unlockWith(rawDek); return true; } catch (e) { rawDek = null; dek = null; return false; }
+  }
+
   function boot() { let i = 0; const next = () => { if (i >= SCRIPTS.length) return; const s = document.createElement('script'); s.src = SCRIPTS[i++]; s.async = false; s.onload = next; s.onerror = next; document.body.appendChild(s); }; next(); }
   g.CStore = store;
-  g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, lockNow, bioSupported, cfg, get unlocked() { return !!dek; } };
-  if (cfg()) lockScreen(boot); else boot();
+  g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, lockNow, bioSupported, cfg, handoff, get unlocked() { return !!dek; } };
+  if (cfg()) takeHandoff().then(ok => ok ? boot() : lockScreen(boot)); else { sessionStorage.removeItem(HO); boot(); }
 })(window);
