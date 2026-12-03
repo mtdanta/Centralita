@@ -497,7 +497,7 @@ function pTareas() {
     ${done.length ? `<ul class="tasks">${done.map(t => taskRow(t, { hidePlan: true })).join('')}</ul>` : ''}
     <form class="inline-add" data-f="addToday"><input name="t" placeholder="Añadir tarea para hoy" aria-label="Añadir tarea para hoy"></form></section>`;
 }
-const mailLink = m => m.ol ? 'https://outlook.live.com/mail/0/' : m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
+const mailLink = m => m.ol ? outlookHref() : m.link || `https://mail.google.com/mail/?authuser=${encodeURIComponent(gxSrc(m.src) || gs().email || '')}#all/${encodeURIComponent(m.thread)}`;
 const mailKey = m => m.src + '|' + m.id;
 /* Outlook sin conectar: el correo de Outlook se reenvía a una dirección «+» de un Gmail conectado
    (p. ej. tu.gmail+outlook1@gmail.com). Gmail entrega las direcciones «+» en el mismo buzón y la app
@@ -524,7 +524,7 @@ function mailRow(m, compact) {
   return `<div class="mail ${m.unread ? 'unread' : ''}"><button class="mail-open" data-a="mailView" data-id="${k}" aria-label="Leer: ${esc(m.subject)}"><div class="mail-h"><b>${esc(m.from)}</b>${multi ? `<span class="srcchip">${esc(tag)}</span>` : ''}<span class="small muted">${esc(when)}</span></div>
     <div class="mail-s">${esc(m.subject)}</div>${compact ? '' : `<div class="small muted mail-snip">${esc(m.snippet)}</div>`}</button>
     <div class="acts"><button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button>
-    ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir</a></div></div>`;
+    ${m.unread ? `<button class="btn sm" data-a="mailRead" data-id="${k}">Leído</button>` : ''}<a class="btn sm ghost" href="${esc(mailLink(m))}" ${m.ol && MOBILE_OS ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Abrir</a></div></div>`;
 }
 function pCorreo() {
   if (!mailSources().length) return '';
@@ -756,7 +756,7 @@ function vCorreo() {
   return topbar('Correo') + `<div class="toolbar"><div class="seg">${[['unread', 'Sin leer'], ['all', 'Bandeja'], ['starred', 'Destacados']].map(([v, n]) => `<button class="${k === v ? 'on' : ''}" data-a="mailKind" data-k="${v}">${n}</button>`).join('')}</div>
     ${srcs.length > 1 ? `<div class="seg"><button class="${ui.mailSrc === 'all' ? 'on' : ''}" data-a="mailSrc" data-k="all">Todas</button>${srcs.map(([v, n]) => `<button class="${ui.mailSrc === v ? 'on' : ''}" data-a="mailSrc" data-k="${esc(v)}">${esc(n)}</button>`).join('')}</div>` : ''}
     <span class="grow"></span><span class="small muted">${GC.mailAt ? 'Actualizado ' + esc(ago(GC.mailAt)) : ''}</span><button class="btn sm" data-a="mailAllRead">${ic('check', 16)}${ui.allReadArm ? (ui.mailSrc === 'all' ? '¿Seguro? Todas las cuentas' : '¿Seguro? Pulsa otra vez') : 'Marcar todo como leído'}</button><button class="btn sm" data-a="mailRefresh">${ic('sync', 16)}Actualizar</button></div>
-    ${olfw().length ? `<div class="olbar">${(olTab ? [olTab] : olfw()).map(o => `<a class="btn sm" href="${esc(OUTLOOK_WEB)}" target="_blank" rel="noopener">${ic('abrir', 15)}Abrir ${esc(o.name || 'Outlook')}</a>`).join('')}<span class="small muted">${olTab ? 'Aquí ves lo que te llega a ' + esc(olTab.addr) + '. Para responder como esa dirección, ábrelo en Outlook.' : ''}</span></div>` : ''}
+    ${olfw().length ? `<div class="olbar">${(olTab ? [olTab] : olfw()).map(o => `<a class="btn sm" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Abrir ${esc(o.name || 'Outlook')}</a>`).join('')}<span class="small muted">${olTab ? 'Aquí ves lo que te llega a ' + esc(olTab.addr) + '. Para responder como esa dirección, ábrelo en Outlook.' : ''}</span></div>` : ''}
     <section class="card">${gConnected() && !G.valid() ? `<p class="small muted" style="margin:0">La sesión de Google ha caducado. <button class="link" data-a="gConnect">Reconectar</button></p>` : ''}
     ${list.length ? list.map(m => mailRow(m)).join('') : `<p class="empty">${GC.mailAt ? 'Nada por aquí. Bandeja al día.' : 'Cargando…'}</p>`}</section>`;
 }
@@ -823,6 +823,10 @@ function googleCard() {
     <div class="foot"><button class="btn" data-a="gxAdd">${ic('mas1', 16)}Añadir otra cuenta de Google</button></div></section>`;
 }
 const OUTLOOK_WEB = 'https://outlook.live.com/mail/0/';
+const MOBILE_OS = /Android|iPhone|iPad/i.test(navigator.userAgent);
+// en Android abre la app de Outlook (si no está instalada, la web); en iPhone, su esquema propio
+const outlookHref = () => /Android/i.test(navigator.userAgent) ? 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.microsoft.office.outlook;S.browser_fallback_url=' + encodeURIComponent(OUTLOOK_WEB) + ';end'
+  : /iPhone|iPad/i.test(navigator.userAgent) ? 'ms-outlook://' : OUTLOOK_WEB;
 function olCard() {
   const accs = [...(gConnected() ? [['g', gs().email || 'Gmail']] : []), ...gxs().map(a => ['gx:' + a.email, a.email])];
   return `<section class="card"><h2>Outlook por reenvío</h2>
@@ -908,6 +912,7 @@ const CHANGELOG = [
   ['6.8.2', 'Tablet', ['La barra lateral cabe entera en la tablet apaisada (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo: basta mantener pulsado un instante']],
   ['6.8.2', 'Tablet', ['La barra lateral siempre cabe y Ajustes siempre está a la vista', 'Arrastrar tareas en pantallas táctiles: por el asa ⠿ se cogen al instante']],
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.12', 'Avisos de todo', ['Avisos de correo nuevo con la app cerrada (script de Gmail + tu Worker), también de lo reenviado desde Outlook', 'Resumen de la mañana con tus tareas y eventos del día', 'Elige qué te avisa: correo, eventos, tareas, resumen, fechas, hábitos', 'Icono correcto en la barra de notificaciones de Android', 'En el móvil, «Abrir Outlook» abre la app de Outlook', 'Dictado: pide el permiso del micrófono y explica cómo desbloquearlo']],
   ['6.11', 'Día por horas y avisos', ['Agenda: vista de Día por horas (toca la cabecera de un día en la semana para abrirla)', 'Huecos libres marcados; toca uno para meter una tarea o un evento, o arrastra una tarea encima', 'Aviso a medida en cada evento y tarea con hora, y aviso por defecto en Ajustes → Avisos', 'Dictado por voz más fiable en Android y mensajes claros si el micro falla']],
   ['6.10', 'Outlook sin Azure', ['Ver tus cuentas de Outlook en su propia pestaña del Correo, por reenvío y sin registrar nada en Microsoft (Ajustes → Cuentas → Outlook por reenvío)', 'Botón para abrir Outlook y responder desde tu dirección']],
   ['6.9', 'Tablet, web y alumnos', ['En la tablet, la barra lateral siempre cabe en la pantalla (Ajustes siempre a la vista)', 'Arrastrar tareas con el dedo es inmediato y ya no se confunde con cambiar de día', 'Vista previa del CV y de la web aunque no hayas conectado la web', 'Alumnos: cambiar el estado de cada tema (visto, flojo, dominado), renombrarlo o borrarlo; ver y recuperar archivados; borrar alumnos (con deshacer)']],
@@ -983,7 +988,7 @@ function vAjustes() {
   ${ajGroup('organizar', 'Organización', `<section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
     ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section><section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
     ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>` + studyCard())}
-  ${ajGroup('avisos', 'Avisos y captura', `<section class="card"><h2>Avisos</h2>${leadRow()}${notifRow()}${badgeRow()}</section>` + pushCard() + inboxCard())}
+  ${ajGroup('avisos', 'Avisos y captura', `<section class="card"><h2>Avisos</h2>${leadRow()}${notifRow()}${badgeRow()}</section>` + pushKindsCard() + pushCard() + inboxCard())}
   ${ajGroup('privacidad', 'Privacidad y seguridad', lockCard())}
   ${ajGroup('aspecto', 'Apariencia', `<section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
@@ -1928,7 +1933,7 @@ function beep() {
 function notify(title, body, tag, hash) {
   try {
     if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: tag || 'centralita', data: { url: location.origin + location.pathname + (hash || '#hoy') } };
+    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: tag || 'centralita', data: { url: location.origin + location.pathname + (hash || '#hoy') } };
     if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
     else new Notification(title, opt);
   } catch (e) { /* nada */ }
@@ -2267,10 +2272,33 @@ const SR_ERR = {
   'language-not-supported': 'El dictado en español no está disponible en este navegador.'
 };
 const ANDROID = /Android/i.test(navigator.userAgent);
-function dictate(targetId) {
-  if (!SR) { toast('Este navegador no permite dictar dentro de la app. Usa el micrófono del teclado (suele estar en la barra de arriba del teclado).'); return; }
+// Hoja con los pasos para desbloquear el micrófono, según el navegador
+function micHelp(why) {
+  const samsung = /SamsungBrowser/i.test(navigator.userAgent), android = ANDROID;
+  openSheet(`<h2>Permitir el micrófono</h2>${why ? `<p class="small" style="margin:0">${esc(why)}</p>` : ''}
+    <ol class="steps">${android ? `
+      <li><b>Permiso de la web.</b> En Chrome: menú ⋮ → <b>Configuración</b> → <b>Configuración de sitios</b> → <b>Micrófono</b>. Si <b>mtdanta.github.io</b> sale en «Bloqueados», tócalo y elige <b>Permitir</b>.${samsung ? ' (En Samsung Internet: menú ☰ → Ajustes → Sitios y descargas → Permisos de sitios → Micrófono.)' : ''}</li>
+      <li><b>Permiso del navegador en Android.</b> Ajustes del móvil → <b>Aplicaciones</b> → <b>Chrome</b> → <b>Permisos</b> → <b>Micrófono</b> → «Permitir solo mientras se usa la app».</li>
+      <li><b>Dictado de Google.</b> El dictado usa el servicio de voz de Google: comprueba que la app <b>Google</b> esté instalada y actualizada (Play Store).</li>
+      <li>Cierra la Centralita del todo y vuelve a abrirla.</li>` : `
+      <li>Pulsa el icono a la izquierda de la dirección (el candado o los ajustes) → <b>Micrófono</b> → <b>Permitir</b>, y recarga la página.</li>
+      <li>Si sigue sin ir: en la configuración del sistema, comprueba que el navegador tenga permiso para usar el micrófono.</li>`}</ol>
+    <p class="small muted" style="margin:0">Mientras tanto, siempre puedes dictar con el micrófono del teclado.</p>
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="micRetry" data-t="${esc(ui.micTarget || 'cap')}">Probar otra vez</button></div>`);
+}
+async function micAllowed() {
+  // pedir el micrófono de forma explícita hace que salga la ventana de permiso (el dictado a veces no la muestra)
+  try { const st = navigator.permissions && await navigator.permissions.query({ name: 'microphone' }); if (st && st.state === 'granted') return true; } catch (e) { /* no todos lo soportan */ }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+  try { const m = await navigator.mediaDevices.getUserMedia({ audio: true }); m.getTracks().forEach(t => t.stop()); return true; }
+  catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) { micHelp('El micrófono está bloqueado para la Centralita.'); return false; } if (e && e.name === 'NotFoundError') { toast('No encuentro ningún micrófono.'); return false; } return true; }
+}
+async function dictate(targetId) {
+  if (!SR) { toast('Este navegador no permite dictar dentro de la app (pasa en Samsung Internet). Usa Chrome o el micrófono del teclado.'); return; }
   if (rec) { try { rec.stop(); } catch (e) { /* ya parado */ } return; }
   const input = $('#' + targetId); if (!input) return;
+  ui.micTarget = targetId;
+  if (!(await micAllowed())) return;
   const r = new SR(); rec = r; r.lang = 'es-ES'; r.interimResults = true; r.continuous = !ANDROID; r.maxAlternatives = 1;
   const base = input.value ? input.value.replace(/\s+$/, '') + ' ' : '';
   let got = false, err = '';
@@ -2284,7 +2312,7 @@ function dictate(targetId) {
     else for (const x of ev.results) txt += x[0].transcript;
     got = true; input.value = base + txt.trim(); input.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  r.onerror = ev => { err = ev.error; if (ev.error !== 'aborted') toast(SR_ERR[ev.error] || 'El dictado ha fallado (' + ev.error + '). Prueba con el micrófono del teclado.'); if (ev.error !== 'no-speech' && ev.error !== 'aborted') logErr('Dictado: ' + ev.error, ''); };
+  r.onerror = ev => { err = ev.error; if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') micHelp(SR_ERR[ev.error]); else if (ev.error !== 'aborted') toast(SR_ERR[ev.error] || 'El dictado ha fallado (' + ev.error + '). Prueba con el micrófono del teclado.'); if (ev.error !== 'no-speech' && ev.error !== 'aborted') logErr('Dictado: ' + ev.error, ''); };
   r.onend = () => { if (rec === r) rec = null; setBtn(false); if (got && !err) hideToast(); input.focus(); };
   try { r.start(); } catch (e) { rec = null; setBtn(false); toast('No he podido encender el micrófono. Vuelve a intentarlo.'); }
 }
@@ -3457,23 +3485,37 @@ function pushItems() {
   // un mes por delante: así un aviso para algo dentro de semanas también suena aunque no abras la app
   for (let i = 0; i < 31; i++) {
     const d = addDays(T(), i);
-    for (const it of agendaOn(d)) { if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
-    for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
-    if (i < 2) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
+    if (kindOn('digest')) { const g = digestFor(d, i); if (g) out.push(Object.assign({ at: at(d, db.settings.digestAt || '08:00'), hash: '#hoy' }, g)); }
+    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
+    if (kindOn('dates')) for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
+    if (i < 2 && kindOn('habits')) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
   }
-  for (const t of db.tasks) if (!t.done && t.woop && t.woop.at) out.push({ at: t.woop.at, title: 'Tu plan: ' + t.title.slice(0, 60), body: t.woop.p });
+  if (kindOn('plans')) for (const t of db.tasks) if (!t.done && t.woop && t.woop.at) out.push({ at: t.woop.at, title: 'Tu plan: ' + t.title.slice(0, 60), body: t.woop.p });
   return out.filter(i => i.at > now + 60000).sort((a, b) => a.at - b.at).slice(0, 380);
 }
-const pushKinds = () => ['mail', 'cal', 'task', 'digest', 'dates', 'habits', 'plans'].filter(k => (db.settings.pushKinds || {})[k] !== false);
+const PUSH_KINDS = [['mail', 'Correo nuevo', 'con la app cerrada, necesita el script de Gmail (abajo)'], ['cal', 'Eventos del calendario', 'cada uno con su aviso'], ['task', 'Tareas con hora', 'cada una con su aviso'], ['digest', 'Resumen de la mañana', 'tareas y eventos del día'], ['dates', 'Cumpleaños y fechas', 'a las 9:00'], ['habits', 'Hábitos pendientes', 'a las 21:00'], ['plans', 'Tus planes «si… entonces…»', '']];
+const pushKinds = () => PUSH_KINDS.map(k => k[0]).filter(k => (db.settings.pushKinds || {})[k] !== false);
+const kindOn = k => (db.settings.pushKinds || {})[k] !== false;
+function digestFor(d, i) {
+  const ts = db.tasks.filter(t => !t.done && (t.plan === d || (!t.plan && t.due === d)));
+  const late = i === 0 ? db.tasks.filter(t => !t.done && t.due && t.due < d).length : 0;
+  const evs = agendaOn(d).filter(it => it.k !== 'task' && !it.done);
+  if (!ts.length && !evs.length && !late) return null;
+  const first = evs.filter(x => x.start).sort((a, b) => a.start.localeCompare(b.start))[0];
+  const bits = [ts.length ? ts.length + (ts.length === 1 ? ' tarea' : ' tareas') : '', evs.length ? evs.length + (evs.length === 1 ? ' evento' : ' eventos') : '', late ? late + ' atrasada' + (late === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+  return { title: 'Hoy: ' + bits, body: first ? 'Lo primero, a las ' + first.start + ': ' + first.title : ts.length ? 'Empieza por: ' + ts.sort(taskSort)[0].title : 'Ánimo con el día' };
+}
 let pushBusy = false;
 async function pushSchedule(force) {
   const s = pushSub(); if (!s || !pushBase() || pushBusy || !window.CentralitaPush) return;
+  // los eventos de Google/Outlook del próximo mes, para poder avisar de ellos aunque no abras esa semana
+  if (anyOnline()) { try { await fetchRange(T(), addDays(T(), 31)); } catch (e) { /* con lo que haya */ } }
   const items = pushItems(); const sig = JSON.stringify(items.map(i => [i.at, i.title, i.body]));
   if (!force && localStorage.getItem(PUSHSIG) === sig) return;
   pushBusy = true;
   try {
     const url = location.origin + location.pathname + '#hoy';
-    const enc = await Promise.all(items.map(async i => ({ at: i.at, body: CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title: i.title, body: i.body, url })) })));
+    const enc = await Promise.all(items.map(async i => ({ at: i.at, body: CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title: i.title, body: i.body, url: i.hash ? url.replace('#hoy', i.hash) : url })) })));
     await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, keys: s.keys, kinds: pushKinds(), items: enc });
     localStorage.setItem(PUSHSIG, sig);
   } catch (e) { /* lo reintenta más tarde */ }
@@ -3501,6 +3543,75 @@ function leadRow() {
 }
 function badgeRow() {
   return `<label class="srow check"><input type="checkbox" data-ch="set6" data-k="badge" ${db.settings.badge !== false ? 'checked' : ''}><span class="grow">Número en el icono de la app con lo que te queda para hoy <span class="small muted">${'setAppBadge' in navigator ? '(en Android, según el móvil, sale como número o como puntito)' : '(este navegador no lo permite; funciona con la app instalada en Chrome o Edge)'}</span></span></label>`;
+}
+function pushKindsCard() {
+  return `<section class="card"><h2>Qué te aviso</h2>${PUSH_KINDS.map(([k, n, h]) => `<label class="srow check"><input type="checkbox" data-ch="pkind" data-k="${k}" ${kindOn(k) ? 'checked' : ''}><span class="grow">${n}${h ? ` <span class="small muted">(${h})</span>` : ''}</span>${k === 'digest' ? `<input type="time" data-ch="digestAt" value="${esc(db.settings.digestAt || '08:00')}" aria-label="Hora del resumen" style="width:auto">` : ''}</label>`).join('')}
+    <div class="srow"><span class="grow"><b>Correo nuevo con la app cerrada</b> <span class="small muted">· un pequeño script en tu cuenta de Google mira tu Gmail cada 5 minutos y avisa a tu Worker. Incluye lo que te llega de Outlook por reenvío.</span></span><button class="btn sm" data-a="mailScript" ${pushCfg().url && pushCfg().token ? '' : 'disabled title="Primero configura el Worker"'}>Configurar</button></div></section>`;
+}
+function mailScriptCode() {
+  const c = pushCfg(); const names = {}; olfw().forEach(o => { names[o.tag] = o.name || o.addr; });
+  const app = location.origin + location.pathname + '#correo';
+  return `// Centralita · avisos de correo nuevo (pégalo en script.google.com)
+// Mira tu bandeja cada 5 minutos y, si hay correos nuevos sin leer, avisa a tu Worker.
+// Solo lee remitente, asunto y destinatario (permiso «metadatos»): nunca el contenido.
+const WORKER = ${JSON.stringify(pushBase())};
+const TOKEN = ${JSON.stringify(c.token)};
+const APP = ${JSON.stringify(app)};
+const CUENTAS = ${JSON.stringify(names)}; // tus Outlook por reenvío
+
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('revisar').timeBased().everyMinutes(5).create();
+  PropertiesService.getScriptProperties().setProperty('vistos', JSON.stringify(ids_()));
+  enviar_('Centralita', 'Listo: te avisaré de los correos nuevos.', 'mail-test');
+}
+function desinstalar() { ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t)); }
+
+function revisar() {
+  const p = PropertiesService.getScriptProperties();
+  const vistos = JSON.parse(p.getProperty('vistos') || '[]');
+  const ids = ids_();
+  const nuevos = ids.filter(i => vistos.indexOf(i) < 0);
+  p.setProperty('vistos', JSON.stringify(ids.concat(vistos.filter(v => ids.indexOf(v) < 0)).slice(0, 300)));
+  if (!nuevos.length) return;
+  const info = nuevos.slice(0, 5).map(datos_);
+  if (nuevos.length === 1) { const m = info[0]; enviar_(m.de + (m.cuenta ? ' · ' + m.cuenta : ''), m.asunto, 'mail-' + nuevos[0]); }
+  else enviar_(nuevos.length + ' correos nuevos', info.map(m => m.de + ': ' + m.asunto).join('\\n'), 'mail-varios');
+}
+function ids_() {
+  const r = Gmail.Users.Messages.list('me', { labelIds: ['INBOX', 'UNREAD'], maxResults: 30 });
+  return (r.messages || []).map(m => m.id);
+}
+function datos_(id) {
+  const m = Gmail.Users.Messages.get('me', id, { format: 'metadata', metadataHeaders: ['From', 'Subject', 'Delivered-To'] });
+  const h = n => ((m.payload.headers || []).find(x => x.name.toLowerCase() === n.toLowerCase()) || {}).value || '';
+  const de = h('From').replace(/<.*>/, '').replace(/"/g, '').trim() || h('From');
+  const tag = (h('Delivered-To').match(/\\+([a-z0-9]+)@/i) || [])[1];
+  return { de: de, asunto: h('Subject') || '(sin asunto)', cuenta: tag && CUENTAS[tag] ? CUENTAS[tag] : '' };
+}
+function enviar_(titulo, texto, tag) {
+  UrlFetchApp.fetch(WORKER + '/notify', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + TOKEN }, payload: JSON.stringify({ kind: 'mail', title: titulo, body: texto, url: APP, tag: tag }) });
+}
+`;
+}
+const MAIL_MANIFEST = JSON.stringify({ timeZone: 'Europe/Madrid', runtimeVersion: 'V8', exceptionLogging: 'STACKDRIVER',
+  dependencies: { enabledAdvancedServices: [{ userSymbol: 'Gmail', serviceId: 'gmail', version: 'v1' }] },
+  oauthScopes: ['https://www.googleapis.com/auth/gmail.metadata', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp'] }, null, 2);
+function mailScriptSheet() {
+  openSheet(`<h2>Avisos de correo nuevo</h2>
+    <p class="small muted" style="margin:0">Se monta una vez (unos 5 minutos), en tu propia cuenta de Google y gratis. Mejor desde el ordenador.</p>
+    <ol class="steps">
+      <li>Abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a> con tu cuenta de Gmail. Ponle de nombre «Centralita avisos».</li>
+      <li>En la rueda ⚙ <b>Configuración del proyecto</b>, marca <b>«Mostrar el archivo de manifiesto appsscript.json»</b>.</li>
+      <li>Vuelve al <b>Editor</b> (icono &lt;&gt;), abre <b>appsscript.json</b>, borra todo y pega esto:<div class="srow"><button class="btn sm" data-a="msCopy" data-k="manifest">Copiar el manifiesto</button></div></li>
+      <li>Abre <b>Código.gs</b>, borra todo y pega esto:<div class="srow"><button class="btn sm pri" data-a="msCopy" data-k="code">Copiar el código</button></div><p class="small muted" style="margin:4px 0 0">Lleva dentro la dirección de tu Worker y tu TOKEN: no lo compartas.</p></li>
+      <li>Guarda (💾). Arriba, elige la función <b>instalar</b> y pulsa <b>Ejecutar</b>.</li>
+      <li>Google pedirá permiso: <b>Revisar permisos</b> → tu cuenta → si sale «Google no ha verificado esta aplicación», pulsa <b>Configuración avanzada</b> → <b>Ir a Centralita avisos</b> → <b>Permitir</b>. Es tu propio script, por eso no está «verificado».</li>
+      <li>En unos segundos te llegará «Listo: te avisaré de los correos nuevos». Desde ahí, cada correo nuevo te avisa en los dispositivos donde activaste los avisos.</li>
+    </ol>
+    <p class="small muted" style="margin:0">Si cambias el TOKEN o añades una cuenta de Outlook por reenvío, vuelve a copiar el código y pégalo otra vez (no hace falta repetir el resto). Para pararlo: ejecuta <b>desinstalar</b> o borra el proyecto.</p>
+    <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Hecho</button></div>`);
 }
 function pushCard() {
   const c = pushCfg(); const s = pushSub();
@@ -3715,6 +3826,8 @@ document.addEventListener('change', e => {
   const t = e.target; const ch = t.dataset.ch;
   if (ch === 'pAskChk') { const p = byId('people', t.dataset.id); if (p && p.ask[+t.dataset.i]) { p.ask[+t.dataset.i].d = t.checked; save(); openPerson(p.id); } }
   else if (ch === 'axOnly') { ui.axOnly = t.checked; render(); }
+  else if (ch === 'pkind') { db.settings.pushKinds = Object.assign({}, db.settings.pushKinds, { [t.dataset.k]: t.checked }); commit(); localStorage.removeItem(PUSHSIG); pushSchedule(true); }
+  else if (ch === 'digestAt') { db.settings.digestAt = t.value || '08:00'; commit(); pushSchedule(true); }
   else if (ch === 'lead') { db.settings.lead = +t.value; commit(); toast('Aviso por defecto: ' + remLabel(+t.value)); }
   else if (ch === 'set6') { db.settings[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; commit(); }
   else if (ch === 'lockAuto') { CLock.setAuto(t.value); toast('Guardado'); }
@@ -3863,6 +3976,9 @@ document.addEventListener('click', e => {
     brokenSave: () => { const raw = localStorage.getItem(KEY + '.corrupt') || ''; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' })); a.download = 'centralita-datos-dañados.json'; a.click(); },
     brokenFresh: () => { if (!ui.brokenOk) { ui.brokenOk = true; toast('Pulsa otra vez para empezar de cero en este dispositivo'); return; } loadBroken = ''; db = Object.assign(fresh(), { isNew: true }); rebuildSnap(); persist(); render(); },
     importGo: () => importGo(b.dataset.k),
+    mailScript: () => mailScriptSheet(),
+    msCopy: () => copyText(b.dataset.k === 'manifest' ? MAIL_MANIFEST : mailScriptCode()),
+    micRetry: () => { closeSheet(); setTimeout(() => dictate(b.dataset.t), 150); },
     notifOn: async () => { db.settings.notify = true; if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); commit(); if (Notification.permission === 'granted') notify('Centralita', 'Así te avisaré antes de cada cosa.'); },
     olCopy: () => copyText(b.dataset.k),
     olHow: () => { const o = olfw().find(x => x.tag === b.dataset.k); if (o) { if (o.moved) { delete o.moved; commit(); } olHow(o); } },
@@ -3895,8 +4011,8 @@ document.addEventListener('click', e => {
       const m = mail(); if (!m) return; m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
       (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(er => toast(gErr(er)));
     },
-    mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailLink(m)})`, plan: T() }); },
-    mailOpen: () => { const m = mail(); if (m) window.open(mailLink(m), '_blank', 'noopener'); },
+    mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${m.ol ? OUTLOOK_WEB : mailLink(m)})`, plan: T() }); },
+    mailOpen: () => { const m = mail(); if (!m) return; if (m.ol && MOBILE_OS) location.href = mailLink(m); else window.open(mailLink(m), '_blank', 'noopener'); },
     mailView: () => { const m = mail(); if (m) mailView(m); },
     mailUnread: () => { const m = mail() || ui.mailCur; if (!m) return; m.unread = true; if (!GC.mail.includes(m)) GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); saveGC(); closeSheet(); render(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.unread(m.id) : gmailFor(m.src).modify(m.id, ['UNREAD'], [])).then(() => toast('Marcado como no leído'), er => toast(gErr(er))); },
     mailAllRead: () => { if (!ui.allReadArm) { ui.allReadArm = true; render(); setTimeout(() => { if (ui.allReadArm) { ui.allReadArm = false; render(); } }, 5000); return; } ui.allReadArm = false; markAllRead(); },
@@ -4141,7 +4257,7 @@ async function mailView(m) {
     ${f.files.length ? `<div class="mvfiles">${f.files.map(x => `<span class="pill">${ic('archivo', 12)} ${esc(x.name)} · ${esc(fileSize(x.size))}</span>`).join('')}</div>` : ''}
     ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a href="${esc(mailLink(m))}" target="_blank" rel="noopener">Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
     <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
-    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(OUTLOOK_WEB)}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
+    <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${/Android|iPhone|iPad/i.test(navigator.userAgent) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" href="${esc(mailLink(m))}" target="_blank" rel="noopener">${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
   if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
 }
 async function markAllRead() {
