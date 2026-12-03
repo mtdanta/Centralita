@@ -65,6 +65,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
+    // diagnóstico: dice qué ajustes ve el Worker (nunca sus valores)
+    if (url.pathname === '/estado') return json({ version: '6.12', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
     const want = String(env.TOKEN || '').trim();
     if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
     if (want.length < 16) return json({ error: 'No autorizado: el TOKEN del Worker es demasiado corto; usa el que genera la app' }, 401);
