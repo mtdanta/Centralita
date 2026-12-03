@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.13.2';
+const VERSION = '6.14.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -330,7 +330,8 @@ const ui = { tag: null, pview: 'lista', liHide: false, view: 'hoy', pid: null, w
 function route() {
   const pv = ui.view; const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
-  else ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy';
+  else if (h.startsWith('ajustes/')) { ui.view = 'ajustes'; ui.ajSec = h.slice(8); }
+  else { ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy'; if (h === 'ajustes') ui.ajSec = ''; }
   if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); } catch (e) { render(); } } else render();
   $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
@@ -368,7 +369,7 @@ function renderNav() {
 function syncChip() {
   const msDead = ms().clientId && ms().accounts.some(a => !MS.hasToken(a.id));
   if (gConnected() && !G.valid()) return `<button class="btn sm warn" data-a="gConnect">${ic('sync', 16)}Reconectar Google</button>`;
-  if (msDead) return `<a class="btn sm warn" href="#ajustes">${ic('sync', 16)}Reconectar Outlook</a>`;
+  if (msDead) return `<a class="btn sm warn" href="#ajustes/cuentas">${ic('sync', 16)}Reconectar Outlook</a>`;
   if (!anyOnline()) return '';
   const label = GC.status === 'busy' ? 'Sincronizando…' : GC.err ? 'Error al sincronizar' : GC.lastSync ? 'Sincronizado ' + ago(GC.lastSync) : 'Conectado';
   return `<button class="btn sm ghost syncchip ${GC.err ? 'err' : ''}" data-a="syncNow" title="${esc(GC.err || 'Sincronizar ahora')}">${ic('sync', 16)}${esc(label)}</button>`;
@@ -465,7 +466,7 @@ function vHoy() {
   const F = { paseo: pPaseo, habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${hoyBanners()}${barometer()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes">Elegir qué sale en Hoy</a>`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${hoyBanners()}${barometer()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>`;
 }
 const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask' }[k]);
 function agendaList(d, withNow) {
@@ -551,7 +552,7 @@ function sharedEvents(days) {
 function pPareja() {
   if (!pj().sharedCal && !pj().email && !db.dates.some(x => x.pareja)) return '';
   const p = pj();
-  if (!p.name && !p.sharedCal) return `<section class="card"><div class="card-h"><h2>${ic('corazon', 18)} Los dos</h2></div><p class="empty">Configura vuestro calendario compartido en <a href="#ajustes">Ajustes → Los dos</a>.</p></section>`;
+  if (!p.name && !p.sharedCal) return `<section class="card"><div class="card-h"><h2>${ic('corazon', 18)} Los dos</h2></div><p class="empty">Configura vuestro calendario compartido en <a href="#ajustes/cuentas">Ajustes → Los dos</a>.</p></section>`;
   const evs = sharedEvents(21).slice(0, 3); const dts = upcomingDates(120, x => x.pareja).slice(0, 3);
   return `<section class="card pareja"><div class="card-h"><h2>${ic('corazon', 18)} ${esc(p.name ? 'Tú y ' + p.name : 'Los dos')}</h2><button class="link" data-a="huecos">Buscar un hueco</button></div>
     ${evs.length ? `<div class="dates">${evs.map(e => `<button class="drow" data-a="editExt" data-id="${esc(evKey(e))}"><span class="dnum">${esc(fmt(e.date, { weekday: 'short', day: 'numeric' }))}</span><span class="grow">${md1(e.title)}</span><span class="small muted">${esc(e.start || 'todo el día')}</span></button>`).join('')}</div>` : `<p class="empty">${p.sharedCal ? 'Sin planes juntos en las próximas tres semanas.' : 'Elige vuestro calendario compartido en Ajustes.'}</p>`}
@@ -893,7 +894,14 @@ function parejaCard() {
     </form>
     <p class="small muted" style="margin:0">Para buscar huecos libres de los dos, ella tiene que compartir contigo su calendario con el permiso «Ver solo libre/ocupado». <a href="${REPO}GUIA-GOOGLE.md#8-ver-cuándo-está-libre-tu-novia" target="_blank" rel="noopener">Cómo se hace</a>.</p></section>`;
 }
-const AJ_GROUPS = [['cuentas', 'Cuentas'], ['dia', 'Tu día'], ['organizar', 'Organización'], ['avisos', 'Avisos'], ['privacidad', 'Seguridad'], ['aspecto', 'Apariencia'], ['datos', 'Datos y app']];
+const AJ_GROUPS = [
+  ['cuentas', 'Cuentas y sincronización', 'Google, Outlook, los dos, dónde se guardan los eventos', 'sync'],
+  ['dia', 'Tu día', 'Tu nombre, jornada, horario fijo, pantalla de inicio, secciones', 'hoy'],
+  ['organizar', 'Organización', 'Proyectos, plantillas, estudio', 'carpeta'],
+  ['avisos', 'Avisos y captura', 'Notificaciones, qué te aviso, Worker, correo', 'campana'],
+  ['privacidad', 'Privacidad y seguridad', 'PIN, contraseña, huella', 'lock'],
+  ['aspecto', 'Apariencia', 'Tema, color, densidad', 'luna'],
+  ['datos', 'Datos y app', 'Importar, copia de seguridad, instalar, acerca de', 'archivo']];
 /* ---------- registro de errores (solo en este dispositivo; nunca se envía a ningún sitio) ---------- */
 const ERRLOG = (() => { try { return JSON.parse(localStorage.getItem('centralita.errlog') || '[]'); } catch (e) { return []; } })();
 function logErr(m, where) {
@@ -921,6 +929,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.14', 'Ajustes por secciones', ['Ajustes ahora es una lista de secciones; al tocar una ves solo sus apartados. El buscador sigue encontrando cualquier ajuste']],
   ['6.13.2', 'PIN una sola vez', ['Al renovar la sesión de Google o de Outlook ya no se vuelve a pedir el PIN o la huella']],
   ['6.13.1', 'Colores en Google Calendar', ['Los eventos que guardas en Google Calendar pueden tener color (los 11 de Google) y se ven con él en la app']],
   ['6.13', 'Importar calendarios', ['Importar archivos .ics y .csv (Ajustes → Datos y app): tareas, plazos, eventos y decisiones, con vista previa y sin repetir lo ya importado']],
@@ -966,11 +975,16 @@ function keysSheet() {
   // una app que lleva días abierta también se entera de las versiones nuevas
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (ui.swCheck || 0) > 3600e3) { ui.swCheck = Date.now(); navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); } });
 })();
+// Ajustes en dos niveles: lista de secciones → cada sección con sus apartados (buscar enseña todo lo que coincida)
+const ajSecOk = () => AJ_GROUPS.some(g => g[0] === ui.ajSec) || ui.ajSec === 'todo' ? ui.ajSec : '';
 function ajIndex() {
-  return `<div class="ajtop"><input type="search" id="ajq" placeholder="Buscar en Ajustes…" aria-label="Buscar en Ajustes" autocomplete="off" value="${esc(ui.ajq || '')}">
-    <nav class="ajnav" aria-label="Apartados de Ajustes">${AJ_GROUPS.map(([id, n]) => `<a href="#ajustes" data-a="ajGo" data-k="${id}">${n}</a>`).join('')}</nav></div>`;
+  const sec = ajSecOk(); const g = AJ_GROUPS.find(x => x[0] === sec);
+  if (sec === 'todo' && !ui.ajq) return `<div class="ajtop"><a class="ajback" href="#ajustes">${ic('izq', 16)}Ajustes</a><h2 class="ajtitle">Todos los ajustes</h2></div>`;
+  if (sec && !ui.ajq) return `<div class="ajtop"><a class="ajback" href="#ajustes">${ic('izq', 16)}Ajustes</a><h2 class="ajtitle">${ic(g[3], 20)}${esc(g[1])}</h2></div>`;
+  return `<div class="ajtop"><input type="search" id="ajq" placeholder="Buscar en Ajustes…" aria-label="Buscar en Ajustes" autocomplete="off" value="${esc(ui.ajq || '')}"></div>
+    ${ui.ajq ? '' : `<nav class="ajlist" aria-label="Secciones de Ajustes">${AJ_GROUPS.map(([id, n, d, i]) => `<a class="ajitem" href="#ajustes/${id}"><span class="ajic">${ic(i, 20)}</span><span class="grow"><b>${esc(n)}</b><span class="small muted">${esc(d)}</span></span>${ic('up', 16)}</a>`).join('')}</nav><a class="small ajall" href="#ajustes/todo">Ver todos los ajustes en una página</a>`}`;
 }
-const ajGroup = (id, title, html) => html.trim() ? `<div class="sgroup" id="aj-${id}"><h2 class="sgh">${title}</h2><div class="settings">${html}</div></div>` : '';
+const ajGroup = (id, title, html) => !html.trim() ? '' : ui.ajq || ajSecOk() === 'todo' ? `<div class="sgroup" id="aj-${id}"><h2 class="sgh"><a href="#ajustes/${id}">${title}</a></h2><div class="settings">${html}</div></div>` : ajSecOk() === id ? `<div class="sgroup" id="aj-${id}"><div class="settings">${html}</div></div>` : '';
 function ajFilter() {
   const q = norm(($('#ajq') || {}).value || ''); ui.ajq = ($('#ajq') || {}).value || '';
   let any = false;
@@ -1834,7 +1848,7 @@ async function syncAll(manual, light) {
   if (syncing) { syncQueued = true; return; }
   const gOk = gOnline(); const accs = msLive();
   if (!gOk && !accs.length && !gxLive().length) {
-    if (manual) { if (gConnected() && !G.valid()) G.signIn({ clientId: gs().clientId, hint: gs().email }); else location.hash = '#ajustes'; }
+    if (manual) { if (gConnected() && !G.valid()) G.signIn({ clientId: gs().clientId, hint: gs().email }); else location.hash = '#ajustes/cuentas'; }
     return;
   }
   syncing = true; GC.status = 'busy'; GC.err = ''; if (manual) toast('Sincronizando…');
@@ -3497,7 +3511,13 @@ function ghostFor(v) {
   else if (x.start) { if (x.repeat === 'weekly' && (x.days || []).length) { const nd = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(T(), i)).find(d => x.days.includes(wd(d))); if (nd) s += ' el ' + WEEKDAYS[wd(nd)]; } s += ' a las ' + x.start; }
   return s;
 }
-document.addEventListener('input', e => { if (e.target.id === 'ajq') ajFilter(); });
+document.addEventListener('input', e => {
+  if (e.target.id !== 'ajq') return;
+  const had = !!ui.ajq; ui.ajq = e.target.value;
+  // al empezar o dejar de buscar se vuelve a pintar (lista de secciones ↔ resultados); el cursor sigue donde estaba
+  if (had !== !!ui.ajq) { const pos = e.target.selectionStart; render(); const q = $('#ajq'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }
+  ajFilter();
+});
 document.addEventListener('input', e => {
   if (e.target.id === 'pq') { ui.pq = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#pq'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } return; }
   if (e.target.id !== 'cap') return;
@@ -4094,10 +4114,10 @@ document.addEventListener('click', e => {
     },
     install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } },
     copyUri: () => { navigator.clipboard && navigator.clipboard.writeText(G.redirectUri()).then(() => toast('Copiado'), () => toast(G.redirectUri())); },
-    gConnect: () => { if (!gs().clientId) { location.hash = '#ajustes'; return; } G.signIn({ clientId: gs().clientId, hint: gs().email && gs().email.includes('@') ? gs().email : undefined }); },
+    gConnect: () => { if (!gs().clientId) { location.hash = '#ajustes/cuentas'; return; } G.signIn({ clientId: gs().clientId, hint: gs().email && gs().email.includes('@') ? gs().email : undefined }); },
     gForget: () => { gs().clientId = ''; gs().email = ''; G.signOut(); commit(); },
     gOut: () => { G.signOut(); gs().email = ''; for (const [k, ev] of GC.events) if (ev.src === 'g') GC.events.delete(k); GC.mail = GC.mail.filter(m => m.src !== 'g'); saveGC(); commit(); toast('Google desconectado'); },
-    msConnect: () => { if (!ms().clientId) { location.hash = '#ajustes'; return; } MS.signIn({ clientId: ms().clientId, hint: id || undefined }); },
+    msConnect: () => { if (!ms().clientId) { location.hash = '#ajustes/cuentas'; return; } MS.signIn({ clientId: ms().clientId, hint: id || undefined }); },
     msForget: () => { ms().accounts.forEach(x => MS.forget(x.id)); ms().clientId = ''; ms().accounts = []; commit(); },
     msRemove: () => { MS.forget(id); ms().accounts = ms().accounts.filter(x => x.id !== id); for (const [k, ev] of GC.events) if (ev.src === 'ms:' + id) GC.events.delete(k); GC.mail = GC.mail.filter(m => m.src !== 'ms:' + id); saveGC(); if ((db.settings.target || '').startsWith('ms:' + id)) db.settings.target = ''; commit(); toast('Cuenta quitada'); },
     msTodo: () => importTodo(id),
