@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.16.1';
+const VERSION = '6.16.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -942,6 +942,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.16.2', 'iPhone', ['Arreglada la parte de arriba en iPhone: el contenido ya no se mezcla con la hora y la batería']],
   ['6.16.1', 'Vincular trae los reenvíos de Outlook', ['Al vincular un dispositivo nuevo llegan también tus cuentas de Outlook por reenvío (antes, si habías usado la app antes de vincular, se quedaban vacías)']],
   ['6.16', 'Agendar clases', ['Desde cada alumno puedes agendar la próxima clase: se propone el mismo día y hora que la última', 'Al registrar una clase puedes agendar la siguiente en el mismo formulario, con lo pendiente en las notas', 'La tarjeta del alumno muestra su próxima clase y arriba ves las de los próximos 7 días', 'Si registras una clase que estaba agendada, se rellenan solas la fecha y la duración']],
   ['6.15', 'Compartir mejorado', ['Al compartir desde otra app puedes editar el título antes de guardar, y entiende fechas («mañana a las 10») como la captura', 'Los enlaces de arXiv traen solos el título y los autores', 'El enlace y el texto compartido quedan en las notas']],
