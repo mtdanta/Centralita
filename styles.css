@@ -742,3 +742,9 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
 .srow > .grow{min-width:6em}
 .srow .chips{flex-wrap:wrap;justify-content:flex-end}
 .ajall{display:inline-block;margin:12px 4px;color:var(--mute)}
+
+/* compartir */
+.shbtns{flex-wrap:wrap;gap:8px}
+.shbtns .btn{flex:1 1 auto}
+.shrest summary{cursor:pointer;color:var(--muted)}
+.shrest .md{max-height:30vh;overflow:auto}

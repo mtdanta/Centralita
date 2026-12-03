@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.14.0';
+const VERSION = '6.15.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -929,6 +929,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.15', 'Compartir mejorado', ['Al compartir desde otra app puedes editar el título antes de guardar, y entiende fechas («mañana a las 10») como la captura', 'Los enlaces de arXiv traen solos el título y los autores', 'El enlace y el texto compartido quedan en las notas']],
   ['6.14', 'Ajustes por secciones', ['Ajustes ahora es una lista de secciones; al tocar una ves solo sus apartados. El buscador sigue encontrando cualquier ajuste']],
   ['6.13.2', 'PIN una sola vez', ['Al renovar la sesión de Google o de Outlook ya no se vuelve a pedir el PIN o la huella']],
   ['6.13.1', 'Colores en Google Calendar', ['Los eventos que guardas en Google Calendar pueden tener color (los 11 de Google) y se ven con él en la app']],
@@ -1438,23 +1439,24 @@ function capParse(text) {
   if (ui.capAlt && p.alt) { const dur = p.end && p.time ? toMin(p.end) - toMin(p.time) : 60; p.time = p.alt; p.end = p.end ? addMinutes(p.alt, dur > 0 ? dur : 60) : null; }
   return p;
 }
-async function addFromText(text) {
+async function addFromText(text, extra) {
+  extra = extra || '';
   const p = capParse(text); ui.capAlt = false;
   if (!p.title) return false;
   let newProj = null;
   if (p.projectName && !p.project) { newProj = { id: uid(), name: p.projectName, color: COLORS[db.projects.length % COLORS.length], desc: '', links: [] }; db.projects.push(newProj); p.project = newProj.id; }
   if (newProj) setTimeout(() => toast(`Proyecto nuevo: «${newProj.name}»`, 'Deshacer', () => { db.tasks.forEach(t => { if (t.project === newProj.id) t.project = null; }); db.notes.forEach(n => { if (n.project === newProj.id) n.project = null; }); remove('projects', newProj.id); }), 1600);
   if (p.kind === 'event' && p.repeat && !['weekly', 'days', 'daily', 'weekdays'].includes(p.repeat)) p.kind = 'task';
-  if (p.kind === 'note') { db.notes.push({ id: uid(), text: cap(p.title), created: Date.now(), project: p.project || null }); commit(); toast('Añadido a la bandeja'); return; }
+  if (p.kind === 'note') { db.notes.push({ id: uid(), text: cap(p.title) + (extra ? '\n' + extra : ''), created: Date.now(), project: p.project || null }); commit(); toast('Añadido a la bandeja'); return; }
   if (p.kind === 'event') {
-    const ev = { title: p.title, date: p.date, start: p.time, end: p.end, allDay: !p.time, repeat: 'none', days: [], color: p.project ? proj(p.project).color : COLORS[0], place: '', notes: '' };
+    const ev = { title: p.title, date: p.date, start: p.time, end: p.end, allDay: !p.time, repeat: 'none', days: [], color: p.project ? proj(p.project).color : COLORS[0], place: '', notes: extra };
     if (p.repeat) { ev.repeat = 'weekly'; ev.days = p.repeat === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : p.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : (p.rdays && p.rdays.length ? p.rdays : [wd(p.date)]); ev.allDay = false; ev.color = '#64748b'; }
     const t = p.repeat ? null : targetCal();
     if (t && srcOnline(splitTarget(t).src)) { const { src, cal } = splitTarget(t); await gTry(async () => { const r = await calApi(src).create(cal, ev); putItem(r, src, cal); saveGC(); }, 'Añadido a ' + (src === 'g' ? 'Google Calendar' : 'Outlook'), () => { db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); }); commit(); return; }
     db.events.push(Object.assign({ id: uid(), created: Date.now() }, ev)); commit(); toast(t ? 'Añadido (sin conexión: se guarda solo aquí)' : 'Añadido a la agenda'); return;
   }
   if (p.kind === 'date') db.dates.push({ id: uid(), title: p.title, date: p.date, yearly: p.yearly, remind: 7, year: p._year || null });
-  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.time || p.repeat ? null : p.date, plan: p.time || p.repeat ? (p.date || T()) : null, time: p.time || null, est: p.minutes || (p.time && p.end ? toMin(p.end) - toMin(p.time) : null), prio: p.prio, project: p.project, repeat: p.repeat || null, rdays: p.rdays || null, rday: p.repeat === 'monthly' && p.date ? fromDs(p.date).getDate() : null, subtasks: [], notes: '', tags: p.tags || [] });
+  else db.tasks.push({ id: uid(), created: Date.now(), done: false, title: p.title, due: p.time || p.repeat ? null : p.date, plan: p.time || p.repeat ? (p.date || T()) : null, time: p.time || null, est: p.minutes || (p.time && p.end ? toMin(p.end) - toMin(p.time) : null), prio: p.prio, project: p.project, repeat: p.repeat || null, rdays: p.rdays || null, rday: p.repeat === 'monthly' && p.date ? fromDs(p.date).getDate() : null, subtasks: [], notes: extra, tags: p.tags || [] });
   commit(); toast('Añadido a ' + (p.kind === 'date' ? 'fechas importantes' : 'tareas') + (p.repeat ? ' · se repite' : ''));
   return true;
 }
@@ -2398,13 +2400,43 @@ function handleIncoming() {
   history.replaceState(null, '', location.pathname + (location.hash || '#hoy'));
   // un enlace externo no escribe nada por sí solo: deja el texto en la captura para que lo confirmes con Intro
   if (cap) { location.hash = '#hoy'; setTimeout(() => { const c = $('#cap'); if (c) { c.value = cap.slice(0, 500); c.focus(); preview(); toast('Revisa y pulsa Intro para añadirlo'); } }, 200); return; }
-  const url = (shared.match(/https?:\/\/\S+/) || [])[0];
-  const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i);
-  openSheet(`<h2>Compartido con la Centralita</h2><div class="md preview-md">${MD.render(shared)}</div>
-    <div class="row"><button class="btn" data-a="inNote">${ic('notas', 18)}A la bandeja</button><button class="btn" data-a="inTask">${ic('tareas', 18)}Como tarea</button>
-    ${arx ? `<button class="btn" data-a="inPaper">${ic('listas', 18)}A papers por leer</button>` : ''}${url ? `<button class="btn" data-a="inLink">${ic('web', 18)}Como acceso web</button>` : ''}</div>
-    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button></div>`, { kind: 'incoming', text: shared, url, arx: arx ? arx[1] : null });
+  shareSheet(shared, q.get('title'));
 }
+// lo que llega desde el menú «Compartir» de otra app: título editable (entiende fechas como la captura) y varios destinos
+function shareSheet(shared, given) {
+  const url = (shared.match(/https?:\/\/[^\s<>"]+/) || [])[0];
+  const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i);
+  const lines = shared.split('\n').map(x => x.replace(/https?:\/\/[^\s<>"]+/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const title = ((given || '').replace(/\s+/g, ' ').trim() || lines[0] || (url ? host(url) : '')).slice(0, 160);
+  let rest = shared; if (title) rest = rest.replace(title, ''); rest = rest.trim();
+  openSheet(`<h2>Compartido con la Centralita</h2>
+    <label class="f">Título<input class="big" id="shT" value="${esc(title)}" autocomplete="off" enterkeyhint="done"></label>
+    <div class="preview" id="shPrev" aria-live="polite"></div>
+    <p class="small muted" style="margin:0">Si escribes una fecha en el título («mañana a las 10», «el viernes»), se guarda con ella. ${url ? 'El enlace va en las notas.' : ''}</p>
+    ${rest ? `<details class="shrest"><summary class="small">Ver todo lo compartido</summary><div class="md preview-md">${MD.render(rest)}</div></details>` : ''}
+    <div class="row shbtns"><button class="btn pri" data-a="inSmart">${ic('mas1', 18)}Añadir</button><button class="btn" data-a="inTask">${ic('tareas', 18)}Con detalles…</button><button class="btn" data-a="inNote">${ic('notas', 18)}A la bandeja</button>
+    ${arx ? `<button class="btn" data-a="inPaper">${ic('listas', 18)}A papers por leer</button>` : ''}${url ? `<button class="btn" data-a="inLink">${ic('web', 18)}Como acceso web</button>` : ''}</div>
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button></div>`, { kind: 'incoming', text: shared, rest, url, arx: arx ? arx[1] : null, title });
+  shPrev();
+  if (arx) arxivMeta(arx[1]).then(m => {
+    if (!m || !sheetCtx || sheetCtx.kind !== 'incoming') return;
+    sheetCtx.authors = m.authors; const i = $('#shT');
+    if (i && i.value.trim() === sheetCtx.title) { i.value = m.title; sheetCtx.title = m.title; shPrev(); }
+  });
+}
+function shPrev() { const i = $('#shT'), el = $('#shPrev'); if (!i || !el) return; const v = i.value.trim(); el.innerHTML = v ? describe(capParse(v)) : ''; MD.typeset(el); }
+async function arxivMeta(id) {
+  try {
+    const r = await fetch('https://export.arxiv.org/api/query?id_list=' + encodeURIComponent(id));
+    if (!r.ok) return null;
+    const e = new DOMParser().parseFromString(await r.text(), 'application/xml').getElementsByTagName('entry')[0]; if (!e) return null;
+    const title = ((e.getElementsByTagName('title')[0] || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    const authors = [...e.getElementsByTagName('author')].map(a => ((a.getElementsByTagName('name')[0] || {}).textContent || '').trim()).filter(Boolean);
+    return title && title !== 'Error' ? { title, authors } : null;
+  } catch (e) { return null; }
+}
+const shTitle = () => { const i = $('#shT'); return ((i && i.value) || '').replace(/\s+/g, ' ').trim(); };
+const shNotes = c => [c.rest, c.url && !String(c.rest || '').includes(c.url) ? c.url : ''].filter(Boolean).join('\n');
 
 /* ---------- dictado por voz ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -2657,10 +2689,11 @@ document.addEventListener('click', e => {
   const a = b.dataset.a, id = b.dataset.id;
   const A = {
     mic: () => dictate(b.dataset.t),
-    inNote: () => { const c = sheetCtx; db.notes.push({ id: uid(), text: c.text, created: Date.now(), project: null }); closeSheet(); commit(); toast('Guardado en la bandeja'); },
-    inTask: () => { const c = sheetCtx; const first = c.text.split('\n')[0].slice(0, 120); closeSheet(); editTask(null, { title: first, notes: c.text }); },
-    inPaper: () => { const c = sheetCtx; let l = db.lists.find(x => x.kind === 'lectura') || db.lists[0]; if (!l) { l = { id: uid(), name: 'Papers por leer', kind: 'lectura', items: [] }; db.lists.push(l); } l.items = (l.items || []).concat([{ id: uid(), t: (c.text.split('\n')[0] || c.url).slice(0, 160), url: c.url, st: 'pendiente', d: false }]); closeSheet(); commit(); toast('Añadido a ' + l.name); },
-    inLink: () => { const c = sheetCtx; db.links.push({ id: uid(), name: (c.text.split('\n')[0] || host(c.url)).slice(0, 40), url: c.url }); closeSheet(); commit(); toast('Acceso añadido'); },
+    inSmart: async () => { const c = sheetCtx, t = shTitle(); if (!t) { toast('Escribe un título'); return; } closeSheet(); await addFromText(t, shNotes(c)); },
+    inNote: () => { const c = sheetCtx, t = shTitle(); db.notes.push({ id: uid(), text: [t, shNotes(c)].filter(Boolean).join('\n'), created: Date.now(), project: null }); closeSheet(); commit(); toast('Guardado en la bandeja'); },
+    inTask: () => { const c = sheetCtx, t = shTitle() || (c.url ? host(c.url) : 'Sin título'); closeSheet(); editTask(null, { title: t.slice(0, 160), notes: shNotes(c) }); },
+    inPaper: () => { const c = sheetCtx; let l = db.lists.find(x => x.kind === 'lectura') || db.lists[0]; if (!l) { l = { id: uid(), name: 'Papers por leer', kind: 'lectura', items: [] }; db.lists.push(l); } const a = c.authors || []; const t = (shTitle() || c.url) + (a.length ? ' — ' + a.slice(0, 3).join(', ') + (a.length > 3 ? ' et al.' : '') : ''); l.items = (l.items || []).concat([{ id: uid(), t: t.slice(0, 220), url: c.url, st: 'pendiente', d: false }]); closeSheet(); commit(); toast('Añadido a ' + l.name); },
+    inLink: () => { const c = sheetCtx; db.links.push({ id: uid(), name: (shTitle() || host(c.url)).slice(0, 40), url: c.url }); closeSheet(); commit(); toast('Acceso añadido'); },
     wa: () => { const x = byId('dates', id); if (x) window.open(waLink(x), '_blank', 'noopener'); },
     newStudent: () => editStudent(null), editStudent: () => editStudent(id),
     stuArchive: () => { const s = byId('students', sheetCtx.id); s.archived = !s.archived; closeSheet(); commit(); },
@@ -4221,6 +4254,7 @@ document.addEventListener('input', e => {
   // con muchos datos, la vista previa y la búsqueda esperan a que dejes de teclear un instante
   const big = db.tasks.length + db.notes.length > 1500;
   if (t.id === 'cap') { if (big) { clearTimeout(ui.capT); ui.capT = setTimeout(preview, 120); } else preview(); }
+  if (t.id === 'shT') shPrev();
   if (t.id === 'q') { if (big) { clearTimeout(ui.qT); ui.qT = setTimeout(() => runSearch(t.value), 150); } else runSearch(t.value); }
   if (t.id === 'ttitle') { const p = $('#tprev'); p.hidden = !MD.hasMath(t.value); p.innerHTML = md1(t.value); clearTimeout(prevT); prevT = setTimeout(() => MD.typeset(p), 250); }
   if (t.id === 'tnotes') { const p = $('#nprev'); p.hidden = !t.value.trim(); clearTimeout(prevT); prevT = setTimeout(() => { p.innerHTML = MD.render(t.value); MD.typeset(p); }, 300); }
@@ -4252,6 +4286,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!sheet.hidden) closeSheet(); openSearch(); }
   else if (e.key === 'Escape' && !sheet.hidden) { const f = panel.querySelector('form'); if (f && sheetDirty(f) && !ui.escTwice) { ui.escTwice = true; setTimeout(() => { ui.escTwice = false; }, 2500); toast('Tienes cambios sin guardar: pulsa Esc otra vez para descartarlos'); } else { ui.escTwice = false; closeSheet(); } }
   else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'nt') e.target.form.requestSubmit();
+  else if (e.key === 'Enter' && e.target.id === 'shT') { e.preventDefault(); const b = $('[data-a=inSmart]'); if (b) b.click(); }
   else if (e.key === 'Enter' && e.target.id === 'q') { e.preventDefault(); const r = $('#results .res'); if (r) r.click(); }
   else if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('subtxt')) { e.preventDefault(); if (e.target.value.trim()) addSubRow(); }
 });
