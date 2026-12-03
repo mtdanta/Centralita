@@ -7,6 +7,8 @@
     'https://www.googleapis.com/auth/tasks',
     'https://www.googleapis.com/auth/drive.appdata'
   ].join(' ');
+  // los 11 colores de evento de Google Calendar (colorId → color)
+  const GCOL = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
   const TK = 'centralita.gtoken';
   const ST = 'centralita.gstate';
   const redirectUri = () => location.origin + location.pathname;
@@ -112,13 +114,14 @@
       gid: e.id, cal: cal.id, calName: cal.name, title: e.summary || '(sin título)', allDay,
       date: allDay ? sd : localDate(e.start.dateTime), endDate: allDay ? ed : localDate(e.end.dateTime || e.start.dateTime),
       start: allDay ? '' : hm(e.start.dateTime), end: allDay ? '' : hm(e.end.dateTime), place: e.location || '', notes: e.description || '',
-      color: cal.color, recurring: !!e.recurringEventId, link: e.htmlLink || '', free: e.transparency === 'transparent',
+      color: e.colorId && GCOL[e.colorId] ? GCOL[e.colorId] : cal.color, colorId: e.colorId || '', recurring: !!e.recurringEventId, link: e.htmlLink || '', free: e.transparency === 'transparent',
       src: 'g', taskId: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.centralitaTask) || null
     };
   }
   const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
   function body(ev) {
-    const b = { summary: ev.title, location: ev.place || '', description: ev.notes || '' };
+    const colorB = ev.colorId !== undefined ? { colorId: ev.colorId || null } : {};
+    const b = Object.assign({ summary: ev.title, location: ev.place || '', description: ev.notes || '' }, colorB);
     const plus1 = x => { const d = new Date(x + 'T00:00:00'); d.setDate(d.getDate() + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const endDay = ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date;
     if (ev.allDay || !ev.start) {
@@ -228,7 +231,7 @@
   const main = make(null);
   const clients = {};
   const client = acct => clients[acct] || (clients[acct] = Object.assign({ email: acct, valid: () => valid(acct) }, make(acct)));
-  g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra,
+  g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra, GCOL,
     /** permisos que Google NO concedió (si en la pantalla de Google se desmarcó alguna casilla) */
     missing: () => { const t = tokFor(null); if (!t || !t.scope) return []; return SCOPES.split(' ').filter(x => !t.scope.split(' ').includes(x)).map(x => ({ calendar: 'Calendar', 'gmail.modify': 'Gmail', tasks: 'Tasks', 'drive.appdata': 'sincronización (Drive)' })[x.split('/').pop()] || x); } };
 })(window);

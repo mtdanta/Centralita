@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.13.0';
+const VERSION = '6.13.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -921,6 +921,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.13.1', 'Colores en Google Calendar', ['Los eventos que guardas en Google Calendar pueden tener color (los 11 de Google) y se ven con él en la app']],
   ['6.13', 'Importar calendarios', ['Importar archivos .ics y .csv (Ajustes → Datos y app): tareas, plazos, eventos y decisiones, con vista previa y sin repetir lo ya importado']],
   ['6.12.6', 'Enlaces en el CV', ['Las direcciones escritas tal cual (https://… o www.…) se convierten en enlace en el PDF del CV y en la web']],
   ['6.12', 'Avisos de todo', ['Avisos de correo nuevo con la app cerrada (script de Gmail + tu Worker), también de lo reenviado desde Outlook', 'Resumen de la mañana con tus tareas y eventos del día', 'Elige qué te avisa: correo, eventos, tareas, resumen, fechas, hábitos', 'Icono correcto en la barra de notificaciones de Android', 'En el móvil, «Abrir Outlook» abre la app de Outlook', 'Dictado: pide el permiso del micrófono y explica cómo desbloquearlo']],
@@ -1083,6 +1084,8 @@ function editEvent(id, preset = {}, ext) {
     <label class="check"><input type="checkbox" name="allDay" ${e.allDay ? 'checked' : ''}>Todo el día</label>
     ${calSelect(curCal)}
     <label class="f">Lugar<input name="place" value="${esc(e.place || '')}"></label>
+    <div class="f" data-cal-g ${/^gx?[:|]|^g\|/.test(curCal) ? '' : 'hidden'}>Color en Google Calendar<div class="chips"><label class="swatch swauto" title="El del calendario"><input type="radio" name="gcolor" value="" ${!(ext && ext.colorId) ? 'checked' : ''} aria-label="Color del calendario"></label>${Object.entries(G.GCOL || {}).map(([k, c]) => `<label class="swatch" style="background:${c}"><input type="radio" name="gcolor" value="${k}" ${ext && String(ext.colorId) === k ? 'checked' : ''} aria-label="Color ${k}"></label>`).join('')}</div></div>
+    <p class="small muted" data-cal-ms ${/^ms:/.test(curCal) ? '' : 'hidden'} style="margin:0">En Outlook, el color lo pone el calendario (o sus categorías, que se eligen en Outlook).</p>
     <div class="f" data-cal-local ${curCal !== 'local' ? 'hidden' : ''}>Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${e.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
     <label class="f">Notas<textarea name="notes">${esc(e.notes || '')}</textarea></label>
     ${ext && ext.link ? `<a class="small" href="${esc(ext.link)}" target="_blank" rel="noopener">Abrir en ${ext.src === 'g' ? 'Google Calendar' : 'Outlook'}</a>` : ''}
@@ -1255,6 +1258,7 @@ async function saveForm(f) {
     } else {
       const { src, cal } = splitTarget(target);
       const ev = Object.assign({}, data, { weekly: repeat === 'weekly' });
+      if (src === 'g' || src.startsWith('gx:')) { const gc = (f.querySelector('[name=gcolor]:checked') || {}).value || ''; if (!(ext && ext.src === src && (ext.colorId || '') === gc)) ev.colorId = gc; }
       if (repeat === 'weekly') ev.date = nextWeekday(data.date > T() ? data.date : T(), data.days);
       const isUpdate = ext && ext.src === src && ext.cal === cal;
       const btn = f.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
@@ -4203,7 +4207,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.name === 'repeat' && t.type === 'radio') { $$('[data-show]', panel).forEach(el => { el.hidden = el.dataset.show !== t.value; }); }
-  if (t.name === 'cal' && t.tagName === 'SELECT') { const el = $('[data-cal-local]', panel); if (el) el.hidden = t.value !== 'local'; }
+  if (t.name === 'cal' && t.tagName === 'SELECT') { const sh = (sel, on) => { const el = $(sel, panel); if (el) el.hidden = !on; }; sh('[data-cal-local]', t.value === 'local'); sh('[data-cal-g]', /^gx?[:|]/.test(t.value)); sh('[data-cal-ms]', /^ms:/.test(t.value)); }
   if (t.dataset.ch === 'panel') { const p = db.settings.panels.find(p => p.id === t.dataset.id); p.on = t.checked; commit(); }
   if (t.dataset.ch === 'accent') { db.settings.accent = t.value; applySettings(); commit(); }
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
