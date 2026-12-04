@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.18.2';
+const VERSION = '6.18.3';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -944,6 +944,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.18.3', 'Avisos de correo', ['Si un correo se avisa dos veces (la app y el script de Gmail), ya no se sustituye el primero: no desaparecen sus botones ni vuelve a sonar']],
   ['6.18.2', 'Avisos al momento', ['Lo que apuntas se manda al Worker en segundos (antes podía tardar hasta 2 minutos y perderse si cerrabas la app enseguida)', '«Comprobar» detecta si el Worker no está enviando los avisos (falta el Cron)']],
   ['6.18.1', 'Botones en los avisos (arreglo)', ['Los avisos que ya estaban programados se reprograman para llevar sus botones', 'Con la app abierta ya no sale un segundo aviso sin botones que tapaba el del Worker']],
   ['6.18', 'Botones en los avisos', ['Correo: «Marcar leído» y «Responder» desde la notificación', 'Tareas: «Hecha» y «En 10 min»; eventos: «Recuérdamelo en 10 min»', 'Funciona en Android y en el ordenador (el iPhone no admite botones en los avisos). Necesita el código nuevo del Worker y, para marcar leídos, volver a pegar el script de Gmail']],
@@ -2111,7 +2112,7 @@ function notify(title, body, tag, hash, d) {
     // botones (solo los que funcionan con la app abierta, sin pasar por el Worker)
     const actions = d && d.kind === 'task' ? [{ action: 'done', title: 'Hecha' }] : d && d.mid ? [{ action: 'read', title: 'Marcar leído' }, { action: 'reply', title: 'Responder' }] : [];
     const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: tag || 'centralita', data: { url, d: Object.assign({ url }, d || {}) }, actions };
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(async r => { if (/^mail-(?!varios)/.test(opt.tag)) { try { if ((await r.getNotifications({ tag: opt.tag })).length) return; } catch (e) { /* sin lista */ } } return r.showNotification(title, opt); }).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
     else new Notification(title, opt);
   } catch (e) { /* nada */ }
 }

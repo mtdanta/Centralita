@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.18.2';
+const CACHE = 'centralita-v6.18.3';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -26,8 +26,16 @@ const actionsFor = d => d.kind === 'task' ? [{ action: 'done', title: 'Hecha' },
 const show = d => self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge-96.png', data: { url: d.url || './', d }, tag: d.tag || (d.title || '') + (d.body || ''), renotify: d.tag === 'mail-varios' || !!d.snz, actions: actionsFor(d) });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Centralita', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(show(d));
+  e.waitUntil(showOnce(d));
 });
+// el mismo correo puede avisarse dos veces (la app y el script de Gmail): si ya está a la vista, no se sustituye
+// (así no desaparecen sus botones ni vuelve a sonar)
+async function showOnce(d) {
+  if (d.tag && /^mail-(?!varios)/.test(d.tag)) {
+    try { const ya = await self.registration.getNotifications({ tag: d.tag }); if (ya.length) return; } catch (e) { /* sin lista */ }
+  }
+  return show(d);
+}
 // cola para la app: lo que pulsas con la app cerrada («Hecha») se aplica en cuanto la abres
 const idb = () => new Promise((res, rej) => { const r = indexedDB.open('centralita-sw', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const queuePut = async x => { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('q', 'readwrite'); t.objectStore('q').add(x); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
