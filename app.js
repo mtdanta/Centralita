@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.17.0';
+const VERSION = '6.17.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -943,7 +943,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
-  ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.17.1', 'Móvil', ['Los avisos de la app (correo nuevo, versión nueva…) ya no salen estrechos ni cortados', 'Novedades y los demás paneles se abren por arriba', 'Modo escritorio y menú «Más» ajustados al móvil', 'Novedades, en orden: lo último arriba']],
   ['6.17', 'Avisos más fiables', ['Cada dispositivo programa los avisos de todos los demás: lo que apuntas en el ordenador te avisa también en el móvil aunque no lo abras (necesita actualizar el código del Worker)', 'En Ajustes → Avisos ves cuántos avisos hay programados y cuál es el próximo, y el botón Comprobar te dice qué le falta al Worker', 'Si los avisos fallan, te lo dice un aviso en Hoy', 'Si estás con la app abierta, el aviso no sale repetido', 'Móvil: los textos largos ya no se salen de los bloques (alumnos, temas, cabeceras) y en la vista de día los títulos usan varias líneas en vez de cortarse']],
   ['6.16.2', 'iPhone', ['Arreglada la parte de arriba en iPhone: el contenido ya no se mezcla con la hora y la batería']],
   ['6.16.1', 'Vincular trae los reenvíos de Outlook', ['Al vincular un dispositivo nuevo llegan también tus cuentas de Outlook por reenvío (antes, si habías usado la app antes de vincular, se quedaban vacías)']],
@@ -969,7 +969,8 @@ const CHANGELOG = [
   ['6.1', 'CV vivo', ['Tu CV y tu web se publican desde la app']]
 ];
 function newsSheet() {
-  openSheet(`<h2>Novedades</h2>${CHANGELOG.map(([v, t, items], i) => `<details class="news" ${i === 0 ? 'open' : ''}><summary><b>${esc(v)}</b> · ${esc(t)}</summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
+  const vk = v => v.split('.').map(n => String(+n).padStart(4, '0')).join('.');
+  openSheet(`<h2>Novedades</h2>${CHANGELOG.slice().sort((a, b) => vk(b[0]).localeCompare(vk(a[0]))).map(([v, t, items], i) => `<details class="news" ${i === 0 ? 'open' : ''}><summary><b>${esc(v)}</b> · ${esc(t)}</summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
     <div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Cerrar</button></div>`);
 }
 function keysSheet() {
@@ -1061,8 +1062,10 @@ function openSheet(html, ctx) {
   lastFocus = document.activeElement; sheetCtx = ctx || {};
   sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true);
   { const h = panel.querySelector('h2'); if (h) { h.id = 'sheetTitle'; panel.setAttribute('aria-labelledby', 'sheetTitle'); panel.removeAttribute('aria-label'); } else { panel.removeAttribute('aria-labelledby'); panel.setAttribute('aria-label', 'Buscar'); } } // el fondo no recibe foco mientras hay una hoja abierta
-  const f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,button');
-  if (f) setTimeout(() => f.focus(), 30);
+  // el foco va al primer control, pero sin desplazar: el panel siempre se abre por arriba (antes, en «Novedades» saltaba al botón Cerrar del final)
+  const f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,summary,button');
+  panel.scrollTop = 0;
+  if (f) setTimeout(() => { f.focus({ preventScroll: true }); panel.scrollTop = 0; if (f.matches('input,textarea,select')) f.scrollIntoView({ block: 'nearest' }); }, 30);
   MD.typeset(panel);
 }
 const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
@@ -1196,11 +1199,11 @@ function newChooser() {
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function moreMenu() {
-  openSheet(`<h2>Más</h2><div class="row">
+  openSheet(`<h2>Más</h2><div class="row moregrid">
     ${VIEWS.filter(([id]) => !['hoy', 'agenda', 'tareas', 'correo'].includes(id)).map(([id, n]) => `<a class="btn" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}
     <a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a><button class="btn" data-a="desk">${ic('reloj', 18)}Modo escritorio</button>
     <button class="btn" data-a="search">${ic('buscar', 18)}Buscar</button></div>
-    ${db.projects.length ? `<div class="sec">Proyectos</div><div class="row">${db.projects.map(p => `<a class="btn" href="#p-${esc(p.id)}" data-a="close"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</a>`).join('')}</div>` : ''}
+    ${db.projects.length ? `<div class="sec">Proyectos</div><div class="row moregrid">${db.projects.map(p => `<a class="btn" href="#p-${esc(p.id)}" data-a="close"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</a>`).join('')}</div>` : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function fixedList() {

@@ -777,3 +777,19 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);ba
 .dg-ev.short .dg-bell{position:static;margin-left:auto;flex:none}
 @container (max-width:120px){.dg-bell{display:none}.dg-ev b{padding-right:0}}
 .clsnext .small{flex:none}
+
+/* avisos de la app (correo nuevo, versión nueva…): de lado a lado en el móvil, sin cortarse */
+.toast{left:12px;right:12px;margin:0 auto;width:fit-content;max-width:min(560px,calc(100vw - 24px));transform:none;box-sizing:border-box}
+.toast span{min-width:0;overflow-wrap:anywhere}
+.toast button{flex:none;white-space:nowrap;padding:6px 2px}
+/* modo escritorio en el móvil */
+.desk{width:100%;box-sizing:border-box;overflow-x:hidden}
+@media (max-width:600px){.desk{padding:64px 16px 28px;justify-content:flex-start}.dcard{padding:14px}.dcard b{font-size:19px}}
+.dcard,.dtask span{min-width:0;overflow-wrap:anywhere}
+.dtask svg{flex:none;width:16px;height:16px}
+.desk .hchips{max-width:100%}
+.desk .hchip,.hchip{max-width:100%;overflow-wrap:anywhere}
+/* menú «Más»: los botones no se salen aunque el texto sea largo */
+.moregrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:8px}
+.moregrid .btn{min-width:0;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+.moregrid .btn svg,.moregrid .btn .dot{flex:none}
