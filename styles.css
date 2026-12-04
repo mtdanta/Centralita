@@ -856,3 +856,9 @@ h2.foldable{cursor:pointer;user-select:none}
 .seclist li{display:grid;grid-template-columns:28px minmax(0,1fr) repeat(4,36px);gap:6px;align-items:center}
 .seclist .mini:disabled{display:grid !important;visibility:visible !important;opacity:.25;cursor:default}
 .seclist li.off .eye{color:var(--mute)}
+/* «Ver mañana»: horas en columna y textos largos dentro de la pantalla */
+.sitem{min-width:0}
+.sitem > span,.sitem .md{min-width:0;overflow-wrap:anywhere}
+.sitem .btn{flex:none}
+.sitem.sag{display:grid;grid-template-columns:5.6em minmax(0,1fr);align-items:baseline;gap:12px}
+.sitem.sag b{font-variant-numeric:tabular-nums;line-height:1.25}

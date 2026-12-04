@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.22.0';
+const VERSION = '6.22.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -463,10 +463,12 @@ function icsView(e) {
 }
 
 /* ---------- consultas ---------- */
+// un evento de una sola fecha que termina antes de empezar (23:00 → 02:00) acaba al día siguiente
+const crossEnd = e => !e.allDay && e.repeat !== 'weekly' && !e.endDate && e.start && e.end && e.end <= e.start ? addDays(e.date, 1) : null;
+const evEnd = e => e.endDate || crossEnd(e);
 function eventsOn(d) {
-  return db.events.filter(e => e.repeat === 'weekly'
-    ? (e.days || []).includes(wd(d)) && (!e.date || e.date <= d) && (!e.until || d <= e.until) && !(e.skip || []).includes(d)
-    : (e.date === d || (e.endDate && e.date < d && (d < e.endDate || (d === e.endDate && e.end > '00:00')))));
+  return db.events.filter(e => { if (e.repeat === 'weekly') return (e.days || []).includes(wd(d)) && (!e.date || e.date <= d) && (!e.until || d <= e.until) && !(e.skip || []).includes(d);
+    const ed = evEnd(e); return e.date === d || (ed && e.date < d && (d < ed || (d === ed && e.end > '00:00'))); });
 }
 function extEventsOn(d) {
   const out = [];
@@ -480,18 +482,21 @@ function extEventsOn(d) {
 }
 function agendaOn(d) {
   const span = (e, base) => {
-    const multi = !e.allDay && e.endDate && e.endDate > e.date && e.repeat !== 'weekly';
+    const eEnd = e.allDay ? e.endDate : evEnd(e);
+    const multi = !e.allDay && eEnd && eEnd > e.date && e.repeat !== 'weekly';
     if (e.allDay) { const many = e.endDate && daysBetween(e.date, e.endDate) > 1; const free = !many && (e.free || !e.src); /* un «todo el día» de un solo día (cumpleaños, recordatorio) no ocupa la agenda; uno de varios días (congreso, viaje) sí */ return Object.assign(base, { start: '', end: '', bs: free ? null : 0, be: free ? null : 1440 }); }
     if (!multi) return Object.assign(base, { bs: base.start ? toMin(base.start) : null, be: base.end ? toMin(base.end) : null });
-    if (d === e.date) return Object.assign(base, { end: '', sub: ['hasta el ' + fmt(e.endDate, { weekday: 'short', day: 'numeric' }) + ' ' + e.end, base.sub].filter(Boolean).join(' · '), bs: toMin(e.start), be: 1440 });
-    if (d === e.endDate) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
+    if (d === e.date) return Object.assign(base, { end: '', sub: [(daysBetween(e.date, eEnd) === 1 ? 'hasta mañana a las ' : 'hasta el ' + fmt(eEnd, { weekday: 'short', day: 'numeric' }) + ' a las ') + e.end, base.sub].filter(Boolean).join(' · '), bs: toMin(e.start), be: 1440 });
+    if (d === eEnd) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
     return Object.assign(base, { start: '', end: '', sub: ['continúa · todo el día', base.sub].filter(Boolean).join(' · '), bs: 0, be: 1440 });
   };
   const items = eventsOn(d).map(e => span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
   for (const e of extEventsOn(d)) items.push(span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal, free: !!(e.ics && e.free), pareja: !!e.pareja, ics: !!e.ics }));
   for (const t of db.tasks) if (t.plan === d && t.time) {
     const p = proj(t.project);
-    items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: addMinutes(t.time, t.est || 60), bs: toMin(t.time), be: toMin(addMinutes(t.time, t.est || 60)), color: p ? p.color : COLORS[1], sub: (t.repeat ? 'tarea que se repite' : 'tarea') + (p ? ' · ' + p.name : ''), done: t.done });
+    const em = toMin(t.time) + (t.est || 60); const late = em > 1440;
+    const endT = late ? pad(Math.floor((em - 1440) / 60)) + ':' + pad((em - 1440) % 60) : addMinutes(t.time, t.est || 60);
+    items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: late ? '' : endT, bs: toMin(t.time), be: Math.min(1440, em), color: p ? p.color : COLORS[1], sub: [late ? 'hasta mañana a las ' + endT : '', (t.repeat ? 'tarea que se repite' : 'tarea') + (p ? ' · ' + p.name : '')].filter(Boolean).join(' · '), done: t.done });
   }
   return items.sort((a, b) => (a.start || '00').localeCompare(b.start || '00'));
 }
@@ -717,8 +722,9 @@ function agendaList(d, withNow) {
   let out = ''; let nowShown = !withNow;
   for (const it of items) {
     if (!nowShown && it.start && it.start > now) { out += `<li class="now"><time style="padding:0;color:inherit">${now}</time><i></i>ahora</li>`; nowShown = true; }
-    const past = withNow && it.end && it.end < now;
-    out += `<li class="${past ? 'past' : ''}"><time>${esc(it.start || 'Todo el día')}</time><button class="blk" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}">
+    const past = withNow && !it.done && it.be != null && it.be < 1440 && it.be <= toMin(now) && !(it.bs === 0 && it.be === 1440) || (withNow && it.done);
+    const lbl = it.start || (it.bs === 0 && it.be != null && it.be < 1440 ? 'Desde ayer' : 'Todo el día');
+    out += `<li class="${past ? 'past' : ''}"><time>${esc(lbl)}</time><button class="blk" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}">
       <b style="${it.done ? 'text-decoration:line-through' : ''}">${md1(it.title)}</b><span>${esc([it.end ? 'hasta ' + it.end : '', it.sub].filter(Boolean).join(' · '))}</span></button></li>`;
   }
   if (!nowShown) out += `<li class="now"><time style="padding:0;color:inherit">${now}</time><i></i>ahora</li>`;
@@ -1172,6 +1178,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.22.1', 'Agenda de hoy y mañana', ['Los eventos que cruzan la medianoche salen también al día siguiente («Desde ayer · termina a las 01:30»)', 'Lo que termina mañana ya no sale atenuado como si hubiera pasado', 'Las tareas que acaban pasadas las 00:00 dicen «hasta mañana a las…»', '«Ver mañana»: horas en columna, «hasta las 02:00» en vez de «Todo el día», y los títulos largos ya no echan el botón fuera de la pantalla']],
   ['6.22', 'A tu manera', ['Ajustes → Apariencia → Secciones: ordénalas, oculta las que no uses y elige con ★ cuáles van en la barra de abajo del móvil (hasta 4)', 'Toca el título de cualquier bloque para plegarlo; se recuerda en cada dispositivo', '«Personalizar esta pantalla», al final de cada sección: oculta los bloques que no quieras ver']],
   ['6.21.1', 'Vista previa del CV en el móvil', ['La vista previa del CV se ve como un PDF: la hoja entera a escala, sin textos montados']],
   ['6.21', 'Abre más rápido', ['La app se abre al instante desde lo guardado en el móvil, sin esperar a internet', 'Las versiones nuevas se descargan en segundo plano y te sale «Hay una versión nueva · Actualizar»']],
@@ -3972,7 +3979,8 @@ function openStories(day) {
   cards.push(`<p class="sk">${day === addDays(T(), 1) ? 'Mañana' : 'Hoy'}</p><h2 class="sbig">${esc(cap(fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })))}</h2><p>${[ag.length ? ag.length + ' en la agenda' : '', ts.length ? ts.length + ' tareas' : '', hs.length ? hs.length + ' hábitos' : ''].filter(Boolean).join(' · ') || 'Un día libre'}</p>`);
   const first = db.tasks.find(t => !t.done && t.first === day) || ts[0];
   if (first) cards.push(`<p class="sk">Empiezas con</p><h2 class="md">${md1(first.title)}</h2>${first.resume ? `<p class="md">↪ ${md1(first.resume)}</p>` : ''}${first.est ? `<p>${esc(minLabel(estReal(first)))}</p>` : ''}`);
-  if (ag.length) cards.push(`<p class="sk">Agenda</p>${ag.slice(0, 7).map(i => `<div class="sitem"><b>${esc(i.start || 'Todo el día')}</b><span class="md">${md1(i.title)}</span></div>`).join('')}`);
+  const agLbl = i => i.start || (i.bs === 0 && i.be != null && i.be < 1440 ? 'hasta ' + pad(Math.floor(i.be / 60)) + ':' + pad(i.be % 60) : 'Todo el día');
+  if (ag.length) cards.push(`<p class="sk">Agenda</p>${ag.slice(0, 8).map(i => `<div class="sitem sag"><b>${esc(agLbl(i))}</b><span class="md grow" style="${i.done ? 'text-decoration:line-through;opacity:.6' : ''}">${md1(i.title)}</span></div>`).join('')}${ag.length > 8 ? `<p class="small" style="opacity:.7">y ${ag.length - 8} más</p>` : ''}`);
   if (ts.length) cards.push(`<p class="sk">Tareas</p>${ts.slice(0, 7).map(t => `<div class="sitem"><span class="md grow">${md1(t.title)}</span><button class="btn sm" data-a="storyLater" data-id="${esc(t.id)}">Otro día</button></div>`).join('')}`);
   const fd = upcomingDates(7); if (fd.length) cards.push(`<p class="sk">Esta semana</p>${fd.slice(0, 6).map(x => `<div class="sitem"><b>${esc(inDays(daysBetween(T(), x.next)))}</b><span>${esc(x.title)}</span></div>`).join('')}`);
   if (hs.length) cards.push(`<p class="sk">Hábitos</p>${hs.map(h => `<div class="sitem"><i class="dot" style="background:${esc(h.color || '#0f8a5f')}"></i><span>${esc(h.title)}</span><em>${streakInfo(h).n ? streakInfo(h).n + ' días' : ''}</em></div>`).join('')}`);
