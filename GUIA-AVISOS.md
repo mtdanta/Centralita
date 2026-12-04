@@ -45,6 +45,13 @@ En el Worker, entra en **Settings** → **Trigger Events** (o **Triggers**) → 
 ## 6. Avisos de correo nuevo (opcional)
 En la Centralita: **Ajustes → Avisos → Qué te aviso → Correo nuevo con la app cerrada → Configurar**. La app te da un pequeño script ya preparado (con tu Worker y tu clave) para pegar en [script.google.com](https://script.google.com): mira tu Gmail cada minuto y, si llega algo nuevo sin leer, avisa a tu Worker, que te lo manda a todos tus dispositivos. Solo lee remitente, asunto y destinatario (nunca el contenido), e incluye lo que te llega de Outlook por reenvío, con el nombre de esa cuenta.
 
+**Botones en los avisos** (Android y ordenador; el iPhone no los admite):
+- Correo: **Marcar leído** (el script lo marca en Gmail en menos de un minuto) y **Responder** (abre ese correo en la Centralita, con el botón para responder en Gmail u Outlook).
+- Tarea: **Hecha** (se apunta al abrir la app) y **En 10 min**.
+- Evento: **Recuérdamelo en 10 min**.
+
+Si ya tenías el script, vuelve a copiar el código y el manifiesto (`appsscript.json`), pégalos y ejecuta **instalar**: pedirá permiso para marcar correos como leídos.
+
 ## Límites y dudas
 - **Coste:** el plan gratuito de Cloudflare sobra para una persona. El Worker lee los avisos una vez por minuto y solo escribe cuando cambian.
 - **Qué se programa:** el próximo mes (cada evento con su aviso). La app lo actualiza sola cada vez que la abres o la cierras; si cambias algo, abre la app para que el Worker se entere.

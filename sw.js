@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.17.1';
+const CACHE = 'centralita-v6.18.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -16,12 +16,39 @@ self.addEventListener('fetch', e => {
   }
 });
 
-/* Avisos push: llegan cifrados desde el Worker y se muestran aunque la app esté cerrada */
+/* Avisos push: llegan cifrados desde el Worker y se muestran aunque la app esté cerrada.
+   Botones: correo → «Marcar leído» / «Responder»; tarea → «Hecha» / «En 10 min»; evento → «En 10 min».
+   (Android y ordenador. En iPhone los avisos no admiten botones: al tocarlo se abre la app.) */
+try { importScripts('./push.js'); } catch (e) { /* sin cifrado: no habrá «En 10 min» */ }
+const actionsFor = d => d.kind === 'task' ? [{ action: 'done', title: 'Hecha' }, ...(d.dev ? [{ action: 'snooze', title: 'En 10 min' }] : [])]
+  : d.kind === 'event' && d.dev ? [{ action: 'snooze', title: 'Recuérdamelo en 10 min' }]
+  : d.mid ? [{ action: 'read', title: 'Marcar leído' }, { action: 'reply', title: 'Responder' }] : [];
+const show = d => self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge-96.png', data: { url: d.url || './', d }, tag: d.tag || (d.title || '') + (d.body || ''), renotify: d.tag === 'mail-varios' || !!d.snz, actions: actionsFor(d) });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Centralita', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge-96.png', data: { url: d.url || './' }, tag: d.tag || (d.title || '') + (d.body || ''), renotify: d.tag === 'mail-varios' }));
+  e.waitUntil(show(d));
 });
+// cola para la app: lo que pulsas con la app cerrada («Hecha») se aplica en cuanto la abres
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('centralita-sw', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const queuePut = async x => { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction('q', 'readwrite'); t.objectStore('q').add(x); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+const tell = async msg => { const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); cs.forEach(c => c.postMessage(msg)); return cs.length; };
+const openUrl = url => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { for (const c of cs) if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } return self.clients.openWindow(url); });
+async function snooze(d) {
+  const sub = await self.registration.pushManager.getSubscription(); if (!sub || !self.CentralitaPush) return;
+  const P = self.CentralitaPush; const s = { keys: { p256dh: P.b64u.enc(sub.getKey('p256dh')), auth: P.b64u.enc(sub.getKey('auth')) } };
+  const body = P.b64u.enc(await P.encrypt(s, Object.assign({}, d, { snz: 1, body: (d.body || '').replace(/^(Recordatorio · )?/, 'Recordatorio · ') })));
+  await fetch(d.w + '/snooze', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ dev: d.dev, sig: d.dsig, at: Date.now() + 600000, body }) });
+}
 self.addEventListener('notificationclick', e => {
-  e.notification.close(); const url = (e.notification.data && e.notification.data.url) || './';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { for (const c of cs) if ('focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); } return self.clients.openWindow(url); }));
+  const n = e.notification; n.close();
+  const url = (n.data && n.data.url) || './'; const d = (n.data && n.data.d) || {};
+  if (e.action === 'read' && d.mid) {
+    e.waitUntil(Promise.all([
+      d.w && d.ack ? fetch(d.w + '/ack', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mid: d.mid, ack: d.ack }) }).catch(() => null) : null,
+      tell({ t: 'read', mid: d.mid })
+    ]));
+  } else if (e.action === 'reply' && d.mid) e.waitUntil(openUrl(url.replace(/#.*$/, '') + '#correo/' + encodeURIComponent(d.mid)));
+  else if (e.action === 'done' && d.id) e.waitUntil(queuePut({ t: 'done', id: d.id, at: Date.now() }).then(() => tell({ t: 'q' })));
+  else if (e.action === 'snooze') e.waitUntil(snooze(d).catch(() => null));
+  else e.waitUntil(openUrl(url));
 });

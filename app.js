@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.17.1';
+const VERSION = '6.18.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -344,6 +344,7 @@ function route() {
   const pv = ui.view; const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
   else if (h.startsWith('ajustes/')) { ui.view = 'ajustes'; ui.ajSec = h.slice(8); }
+  else if (h.startsWith('correo/')) { ui.view = 'correo'; const mid = h.slice(7); history.replaceState(null, '', '#correo'); setTimeout(() => openMailById(mid), 300); }
   else { ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy'; if (h === 'ajustes') ui.ajSec = ''; }
   if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { const vt = document.startViewTransition(() => render()); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } catch (e) { render(); } } else render();
   $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
@@ -943,6 +944,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.18', 'Botones en los avisos', ['Correo: «Marcar leído» y «Responder» desde la notificación', 'Tareas: «Hecha» y «En 10 min»; eventos: «Recuérdamelo en 10 min»', 'Funciona en Android y en el ordenador (el iPhone no admite botones en los avisos). Necesita el código nuevo del Worker y, para marcar leídos, volver a pegar el script de Gmail']],
   ['6.17.1', 'Móvil', ['Los avisos de la app (correo nuevo, versión nueva…) ya no salen estrechos ni cortados', 'Novedades y los demás paneles se abren por arriba', 'Modo escritorio y menú «Más» ajustados al móvil', 'Novedades, en orden: lo último arriba']],
   ['6.17', 'Avisos más fiables', ['Cada dispositivo programa los avisos de todos los demás: lo que apuntas en el ordenador te avisa también en el móvil aunque no lo abras (necesita actualizar el código del Worker)', 'En Ajustes → Avisos ves cuántos avisos hay programados y cuál es el próximo, y el botón Comprobar te dice qué le falta al Worker', 'Si los avisos fallan, te lo dice un aviso en Hoy', 'Si estás con la app abierta, el aviso no sale repetido', 'Móvil: los textos largos ya no se salen de los bloques (alumnos, temas, cabeceras) y en la vista de día los títulos usan varias líneas en vez de cortarse']],
   ['6.16.2', 'iPhone', ['Arreglada la parte de arriba en iPhone: el contenido ya no se mezcla con la hora y la batería']],
@@ -2100,14 +2102,41 @@ function closeSeg() { if (FS && FS.phase === 'work' && FS.seg) { logFocus(FS.tas
 function beep() {
   try { const ac = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.25, 0.5].forEach(t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.2, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.2); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.22); }); } catch (e) { /* sin audio */ }
 }
-function notify(title, body, tag, hash) {
+function notify(title, body, tag, hash, d) {
   try {
     if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: tag || 'centralita', data: { url: location.origin + location.pathname + (hash || '#hoy') } };
+    const url = location.origin + location.pathname + (hash || '#hoy');
+    // botones (solo los que funcionan con la app abierta, sin pasar por el Worker)
+    const actions = d && d.kind === 'task' ? [{ action: 'done', title: 'Hecha' }] : d && d.mid ? [{ action: 'read', title: 'Marcar leído' }, { action: 'reply', title: 'Responder' }] : [];
+    const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: tag || 'centralita', data: { url, d: Object.assign({ url }, d || {}) }, actions };
     if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(title, opt)).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
     else new Notification(title, opt);
   } catch (e) { /* nada */ }
 }
+/* Botones de los avisos: lo que pulsas en una notificación */
+async function openMailById(mid) {
+  let m = GC.mail.find(x => x.id === mid);
+  if (!m && anyOnline()) { try { await refreshMail(true); } catch (e) { /* con lo que haya */ } m = GC.mail.find(x => x.id === mid); }
+  if (!m && gOnline()) m = { id: mid, src: 'g', subject: 'Correo', from: '', date: Date.now(), unread: true };
+  if (m) mailView(m); else toast('No encuentro ese correo: ¿está conectada tu cuenta de Google?');
+}
+async function swQueue() {
+  let db0; try { db0 = await new Promise((res, rej) => { const r = indexedDB.open('centralita-sw', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { return; }
+  const items = await new Promise(res => { const t = db0.transaction('q', 'readwrite'); const st = t.objectStore('q'); const g = st.getAll(); g.onsuccess = () => { st.clear(); res(g.result || []); }; g.onerror = () => res([]); });
+  let n = 0;
+  for (const x of items) if (x.t === 'done') { const t = byId('tasks', x.id); if (t && !t.done) { completeTask(t, true); n++; } }
+  if (n) { commit(); toast(n === 1 ? 'Tarea marcada como hecha desde el aviso' : n + ' tareas marcadas como hechas desde los avisos'); }
+}
+function mailReadFromNotif(mid) {
+  const m = GC.mail.find(x => x.id === mid); const src = m ? m.src : 'g';
+  if (m) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); render(); }
+  if (src.startsWith('ms:')) msApi(src.slice(3)).mail.read(mid).catch(() => null);
+  else if (src === 'g' ? gOnline() : true) gmailFor(src).modify(mid, [], ['UNREAD']).catch(() => null);
+}
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { const m = e.data || {}; if (m.t === 'q') swQueue(); else if (m.t === 'read' && m.mid) mailReadFromNotif(m.mid); });
+setTimeout(swQueue, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) swQueue(); });
+
 /* Avisos de correo nuevo (con la app abierta o en segundo plano) */
 const MSEEN = 'centralita.mailseen';
 function mailNotifyCheck() {
@@ -2119,7 +2148,7 @@ function mailNotifyCheck() {
   if (!fresh.length || db.settings.mailNotify === false) return 0;
   if (document.hidden) {
     // misma etiqueta que el aviso del script de Gmail: si llegan los dos, se queda uno solo
-    if (fresh.length === 1) notify(fresh[0].from || 'Correo nuevo', fresh[0].subject, 'mail-' + fresh[0].id, '#correo');
+    if (fresh.length === 1) notify(fresh[0].from || 'Correo nuevo', fresh[0].subject, 'mail-' + fresh[0].id, '#correo', { mid: fresh[0].id, msrc: fresh[0].src });
     else notify(`${fresh.length} correos nuevos`, fresh.slice(0, 3).map(m => `${m.from}: ${m.subject}`).join('\n'), 'mail-varios', '#correo');
   } else toast(fresh.length === 1 ? `Correo nuevo de ${fresh[0].from}` : `${fresh.length} correos nuevos`, 'Ver', () => { location.hash = '#correo'; });
   return fresh.length;
@@ -2246,7 +2275,7 @@ setInterval(() => {
   for (const d of [T(), addDays(T(), 1)]) for (const it of agendaOn(d)) {
     if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue;
     const at = fromDs(d).getTime() + toMin(it.start) * 60000 - m * 60000; const k = d + it.id + '|' + m;
-    if (now >= at && now - at < 15 * 60000 && !notified.has(k)) { notified.add(k); notify(it.title, `${m ? 'A las' : 'Ahora, a las'} ${it.start}${d !== T() ? ' (mañana)' : ''}${it.sub ? ' · ' + it.sub : ''}`, 'ag-' + it.id); }
+    if (now >= at && now - at < 15 * 60000 && !notified.has(k)) { notified.add(k); notify(it.title, `${m ? 'A las' : 'Ahora, a las'} ${it.start}${d !== T() ? ' (mañana)' : ''}${it.sub ? ' · ' + it.sub : ''}`, 'ag-' + it.id, '#hoy', { kind: it.k === 'task' ? 'task' : 'event', id: it.id }); }
   }
 }, 30000);
 
@@ -3743,7 +3772,7 @@ function pushItems() {
   for (let i = 0; i < 31; i++) {
     const d = addDays(T(), i);
     if (kindOn('digest')) { const g = digestFor(d, i); if (g) out.push(Object.assign({ at: at(d, db.settings.digestAt || '08:00'), hash: '#hoy' }, g)); }
-    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, tag: 'ag-' + it.id, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
+    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, tag: 'ag-' + it.id, kind: it.k === 'task' ? 'task' : 'event', id: it.id, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
     if (kindOn('dates')) for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
     if (i < 2 && kindOn('habits')) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
   }
@@ -3766,10 +3795,21 @@ let pushBusy = false, pushAgain = false;
 const PUSHST = 'centralita.pushstat';
 const pushStat = () => { try { return JSON.parse(localStorage.getItem(PUSHST) || 'null'); } catch (e) { return null; } };
 const pushCache = new Map();
+// firma corta (igual que la del Worker): permite al aviso pedir «En 10 min» sin llevar la clave
+async function sigOf(token, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)))].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const devSig = new Map();
 async function pushEnc(dev, i, url) {
   const k = dev.device + '|' + i.at + '|' + (i.tag || '') + '|' + i.title + '|' + i.body;
   let v = pushCache.get(k);
-  if (!v) { v = CentralitaPush.b64u.enc(await CentralitaPush.encrypt(dev, { title: i.title, body: i.body, tag: i.tag || '', url: i.hash ? url.replace('#hoy', i.hash) : url })); if (pushCache.size > 5000) pushCache.clear(); pushCache.set(k, v); }
+  if (!v) {
+    if (!devSig.has(dev.device)) devSig.set(dev.device, await sigOf(pushCfg().token.trim(), 'dev:' + dev.device));
+    const extra = i.kind ? { kind: i.kind, id: i.id, dev: dev.device, dsig: devSig.get(dev.device), w: pushBase() } : {};
+    v = CentralitaPush.b64u.enc(await CentralitaPush.encrypt(dev, Object.assign({ title: i.title, body: i.body, tag: i.tag || '', url: i.hash ? url.replace('#hoy', i.hash) : url }, extra)));
+    if (pushCache.size > 5000) pushCache.clear(); pushCache.set(k, v);
+  }
   return v;
 }
 // Programa los avisos de TODOS tus dispositivos con lo que sabe este (cifrados para cada uno: el Worker no los lee).
@@ -3810,7 +3850,7 @@ async function pushCheck() {
   let st;
   try { st = await (await fetch(pushBase() + '/estado')).json(); } catch (e) { openSheet(`<h2>Comprobar el Worker</h2><p>No llego a <code>${esc(pushBase())}</code>. Revisa la dirección.</p><div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Vale</button></div>`); return; }
   const row = (ok, t, fix) => `<div class="srow"><span>${ok ? '✅' : '❌'}</span><span class="grow">${t}${ok ? '' : `<br><span class="small muted">${fix}</span>`}</span></div>`;
-  const old = !st.version || st.version < '6.17';
+  const old = !st.version || st.version < '6.18';
   await pushSchedule(true); const ps = pushStat();
   openSheet(`<h2>Comprobar el Worker</h2>
     ${row(st.TOKEN, 'Clave (TOKEN)', 'Settings → Variables and Secrets → añade el secreto <b>TOKEN</b>')}
@@ -3852,7 +3892,8 @@ function mailScriptCode() {
   const app = location.origin + location.pathname + '#correo';
   return `// Centralita · avisos de correo nuevo (pégalo en script.google.com)
 // Mira tu bandeja cada minuto y, si hay correos nuevos sin leer, avisa a tu Worker.
-// Solo lee remitente, asunto y destinatario (permiso «metadatos»): nunca el contenido.
+// Solo lee remitente, asunto y destinatario: nunca el contenido. También marca como leídos
+// los correos en los que pulses «Marcar leído» desde el aviso (por eso pide permiso para modificar).
 const WORKER = ${JSON.stringify(pushBase())};
 const TOKEN = ${JSON.stringify(c.token)};
 const APP = ${JSON.stringify(app)};
@@ -3867,6 +3908,7 @@ function instalar() {
 function desinstalar() { ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t)); }
 
 function revisar() {
+  leidos_();
   const p = PropertiesService.getScriptProperties();
   const vistos = JSON.parse(p.getProperty('vistos') || '[]');
   const ids = ids_();
@@ -3874,7 +3916,7 @@ function revisar() {
   p.setProperty('vistos', JSON.stringify(ids.concat(vistos.filter(v => ids.indexOf(v) < 0)).slice(0, 300)));
   if (!nuevos.length) return;
   const info = nuevos.slice(0, 5).map(datos_);
-  if (nuevos.length === 1) { const m = info[0]; enviar_(m.de + (m.cuenta ? ' · ' + m.cuenta : ''), m.asunto, 'mail-' + nuevos[0]); }
+  if (nuevos.length === 1) { const m = info[0]; enviar_(m.de + (m.cuenta ? ' · ' + m.cuenta : ''), m.asunto, 'mail-' + nuevos[0], nuevos[0]); }
   else enviar_(nuevos.length + ' correos nuevos', info.map(m => m.de + ': ' + m.asunto).join('\\n'), 'mail-varios');
 }
 function ids_() {
@@ -3888,15 +3930,21 @@ function datos_(id) {
   const tag = (h('Delivered-To').match(/\\+([a-z0-9]+)@/i) || [])[1];
   return { de: de, asunto: h('Subject') || '(sin asunto)', cuenta: tag && CUENTAS[tag] ? CUENTAS[tag] : '' };
 }
-function enviar_(titulo, texto, tag) {
+// los que marcaste como leídos desde un aviso
+function leidos_() {
+  const r = UrlFetchApp.fetch(WORKER + '/readq', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + TOKEN }, payload: '{}' });
+  if (r.getResponseCode() !== 200) return;
+  (JSON.parse(r.getContentText()).ids || []).forEach(id => { try { Gmail.Users.Messages.modify({ removeLabelIds: ['UNREAD'] }, 'me', id); } catch (e) { /* ya no existe */ } });
+}
+function enviar_(titulo, texto, tag, mid) {
   UrlFetchApp.fetch(WORKER + '/notify', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { Authorization: 'Bearer ' + TOKEN }, payload: JSON.stringify({ kind: 'mail', title: titulo, body: texto, url: APP, tag: tag }) });
+    headers: { Authorization: 'Bearer ' + TOKEN }, payload: JSON.stringify({ kind: 'mail', title: titulo, body: texto, url: APP, tag: tag, mid: mid || '' }) });
 }
 `;
 }
 const MAIL_MANIFEST = JSON.stringify({ timeZone: 'Europe/Madrid', runtimeVersion: 'V8', exceptionLogging: 'STACKDRIVER',
   dependencies: { enabledAdvancedServices: [{ userSymbol: 'Gmail', serviceId: 'gmail', version: 'v1' }] },
-  oauthScopes: ['https://www.googleapis.com/auth/gmail.metadata', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp'] }, null, 2);
+  oauthScopes: ['https://www.googleapis.com/auth/gmail.metadata', 'https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/script.external_request', 'https://www.googleapis.com/auth/script.scriptapp'] }, null, 2);
 function mailScriptSheet() {
   openSheet(`<h2>Avisos de correo nuevo</h2>
     <p class="small muted" style="margin:0">Se monta una vez (unos 5 minutos), en tu propia cuenta de Google y gratis. Mejor desde el ordenador.</p>

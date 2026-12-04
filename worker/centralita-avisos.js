@@ -6,6 +6,9 @@
    - POST /test      → envía un aviso de prueba al momento              (requiere TOKEN)
    - POST /notify    → aviso inmediato a todos tus dispositivos, p. ej. «correo nuevo»
                        desde tu script de Google (requiere TOKEN). Este sí lo cifra el Worker.
+   - POST /ack       → «Marcar leído» desde un aviso de correo (firmado; sin TOKEN). Lo apunta para el script de Gmail.
+   - POST /snooze    → «Recuérdamelo en 10 min» desde un aviso (firmado por dispositivo; sin TOKEN)
+   - POST /readq     → el script de Gmail recoge los correos que marcaste como leídos (requiere TOKEN)
    - Cron (cada minuto) → envía los avisos que tocan.
    Variables: VAPID_PUBLIC, VAPID_PRIVATE (JWK), TOKEN, SUBJECT (opcional, mailto:…), ORIGIN (opcional)
    Enlace KV: KV
@@ -24,6 +27,7 @@ async function vapidJWT(env, aud) {
   return h + '.' + p + '.' + b64uEnc(sig);
 }
 const cat = (...xs) => { const o = new Uint8Array(xs.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of xs) { o.set(x, p); p += x.length; } return o; };
+const sigOf = async (token, msg) => [...await hmac(enc.encode(token), enc.encode(msg))].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
 async function hmac(key, data) { const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC', k, data)); }
 // RFC 8291 (aes128gcm), igual que en la app
 async function encryptFor(keys, payload) {
@@ -69,12 +73,27 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
     // diagnóstico: dice qué ajustes ve el Worker (nunca sus valores)
-    if (url.pathname === '/estado') return json({ version: '6.17', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
+    if (url.pathname === '/estado') return json({ version: '6.18', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
+    // botones de los avisos: llegan del propio móvil (sin la clave), con una firma que solo pudo hacer quien tiene el TOKEN
+    if (req.method === 'POST' && (url.pathname === '/ack' || url.pathname === '/snooze')) {
+      const tk = String(env.TOKEN || '').trim(); if (!tk || !env.KV) return json({ error: 'Worker sin configurar' }, 400);
+      let b = {}; try { b = JSON.parse(await req.text()); } catch (e) { return json({ error: 'Formato' }, 400); }
+      if (url.pathname === '/ack') {
+        if (!b.mid || b.ack !== await sigOf(tk, 'read:' + b.mid)) return json({ error: 'Firma' }, 403);
+        const q = JSON.parse(await env.KV.get('readq') || '[]'); if (!q.includes(b.mid)) q.push(String(b.mid));
+        await env.KV.put('readq', JSON.stringify(q.slice(-200))); return json({ ok: true });
+      }
+      if (!b.dev || b.sig !== await sigOf(tk, 'dev:' + b.dev) || !b.body || String(b.body).length > 6000) return json({ error: 'Firma' }, 403);
+      const all = JSON.parse(await env.KV.get('all') || '{}'); const d = all[b.dev]; if (!d) return json({ error: 'Dispositivo' }, 404);
+      const at = Math.min(Math.max(+b.at || 0, Date.now() + 60000), Date.now() + 86400000);
+      d.items = (d.items || []).concat([{ at, body: String(b.body), snz: 1 }]).sort((x, y) => x.at - y.at).slice(0, 400);
+      await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, at });
+    }
     const want = String(env.TOKEN || '').trim();
     if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
     if (want.length < 16) return json({ error: 'No autorizado: el TOKEN del Worker es demasiado corto; usa el que genera la app' }, 401);
     if ((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '').trim() !== want) return json({ error: 'No autorizado: la clave de la app no coincide con el TOKEN del Worker' }, 401);
-    if (!env.KV && ['/schedule', '/notify', '/devices'].includes(url.pathname)) return json({ error: 'Al Worker le falta el KV: Settings → Bindings → Add → KV namespace, con nombre exactamente KV' }, 500);
+    if (!env.KV && ['/schedule', '/notify', '/devices', '/readq'].includes(url.pathname)) return json({ error: 'Al Worker le falta el KV: Settings → Bindings → Add → KV namespace, con nombre exactamente KV' }, 500);
     if (req.method === 'POST' && url.pathname === '/devices') {
       const all = JSON.parse(await env.KV.get('all') || '{}');
       return json({ devices: Object.entries(all).filter(([, d]) => d.keys && d.endpoint).map(([device, d]) => ({ device, endpoint: d.endpoint, keys: d.keys, ver: d.ver || 0 })) });
@@ -88,17 +107,23 @@ export default {
         if (x.off) { delete all[x.device]; return; }
         const o = all[x.device] || {};
         if (ver && o.ver && (ver < o.ver || (ver === o.ver && (q || 0) < (o.q || 0))) && Date.now() - (o.t || 0) < 12 * 3600e3) { stale.push(x.device); return; }
-        all[x.device] = { endpoint: x.endpoint, keys: x.keys || o.keys, kinds: x.kinds || o.kinds || [], items: (x.items || []).slice(0, 400), ver: ver || o.ver || 0, q: q || 0, t: Date.now() }; n++;
+        // los «recuérdamelo en 10 min» pendientes se conservan aunque la app reprograme
+        const snz = (o.items || []).filter(i => i.snz && i.at > Date.now());
+        all[x.device] = { endpoint: x.endpoint, keys: x.keys || o.keys, kinds: x.kinds || o.kinds || [], items: (x.items || []).concat(snz).sort((p, q) => p.at - q.at).slice(0, 400), ver: ver || o.ver || 0, q: q || 0, t: Date.now() }; n++;
       };
       if (Array.isArray(b.list)) b.list.forEach(x => put(x, b.ver, b.q)); else if (b.device && b.endpoint) put(b, b.ver, b.q); else return json({ error: 'Faltan datos' }, 400);
       await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n, stale });
     }
+    if (req.method === 'POST' && url.pathname === '/readq') {
+      const q = JSON.parse(await env.KV.get('readq') || '[]'); if (q.length) await env.KV.put('readq', '[]'); return json({ ids: q });
+    }
     if (req.method === 'POST' && url.pathname === '/notify') {
       const b = await req.json(); const kind = b.kind || 'mail';
+      const extra = b.mid ? { mid: String(b.mid), ack: await sigOf(want, 'read:' + b.mid), w: url.origin } : {};
       const all = JSON.parse(await env.KV.get('all') || '{}'); let sent = 0, gone = false;
       for (const [dev, d] of Object.entries(all)) {
         if (!d.keys || !d.endpoint || (d.kinds && d.kinds.length && !d.kinds.includes(kind))) continue;
-        const r = await sendPush(env, d.endpoint, await encryptFor(d.keys, { title: String(b.title || 'Centralita').slice(0, 120), body: String(b.body || '').slice(0, 240), url: b.url || '', tag: b.tag || '' }));
+        const r = await sendPush(env, d.endpoint, await encryptFor(d.keys, { title: String(b.title || 'Centralita').slice(0, 120), body: String(b.body || '').slice(0, 240), url: b.url || '', tag: b.tag || '', ...extra }));
         if (r.status === 404 || r.status === 410) { delete all[dev]; gone = true; } else if (r.ok) sent++;
       }
       if (gone) await env.KV.put('all', JSON.stringify(all));
