@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.22.1';
+const CACHE = 'centralita-v6.23.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 // «reload»: al instalar una versión, baja los archivos del servidor (no una copia vieja del navegador)
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
         return hit;
       }
       try { const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; }
-      catch (err) { return (await c.match('./index.html')) || Response.error(); }
+      catch (err) { return (req.mode === 'navigate' && await c.match('./index.html')) || Response.error(); }
     }));
   } else if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com') || url.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })));

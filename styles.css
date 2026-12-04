@@ -862,3 +862,58 @@ h2.foldable{cursor:pointer;user-select:none}
 .sitem .btn{flex:none}
 .sitem.sag{display:grid;grid-template-columns:5.6em minmax(0,1fr);align-items:baseline;gap:12px}
 .sitem.sag b{font-variant-numeric:tabular-nums;line-height:1.25}
+
+/* ---------- 6.23: comité ---------- */
+/* Hoy: rituales en una línea, «Mañana» pulsable */
+.ritrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-4px 0 0}
+.ritrow .chip{height:34px;font-weight:600}
+.tmline{display:flex;align-items:center;gap:8px;width:100%;border:0;background:var(--soft);color:var(--ink);border-radius:10px;padding:10px 12px;margin-top:10px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.tmline .small{color:var(--accent-ink);font-weight:600;white-space:nowrap}
+.tmline svg{flex:none;opacity:.7}
+.barolab{flex-wrap:wrap;gap:4px 10px}
+@media (max-width:640px){
+  .hoybaro{display:none}
+  .bw{height:38px}
+  .banner{padding:10px 12px;gap:8px}
+  .banner.rit .muted{display:none}
+  .top{gap:10px}
+}
+@media (max-width:420px){
+  .newbtn span{display:none}
+  .newbtn{padding:0;width:44px;justify-content:center}
+  h1{font-size:24px}
+}
+/* Añadir: lo demás plegado */
+.moreadd summary{cursor:pointer;color:var(--accent-ink);font-weight:600;font-size:14px;padding:8px 0;list-style:none}
+.moreadd summary::-webkit-details-marker{display:none}
+.moreadd summary::before{content:"+ "}
+.moreadd[open] summary::before{content:"− "}
+/* Agenda: menú «⋯» en el móvil, títulos sin cortes raros */
+.agmore{display:none}
+@media (max-width:900px){
+  .agextra{display:none}
+  .agmore{display:inline-grid}
+}
+.ev b{overflow-wrap:break-word;word-break:normal;hyphens:auto}
+/* Correo: deslizar */
+.mail{transition:transform .15s ease,background .15s}
+.mail.swl{background:color-mix(in srgb,var(--danger) 14%,var(--card))}
+.mail.swr{background:color-mix(in srgb,var(--accent) 14%,var(--card))}
+#main{overflow-x:clip}
+/* Foco: visible también en oscuro, y sin anillo cuando no viene del teclado */
+:focus-visible{outline-color:var(--accent-ink)}
+:focus:not(:focus-visible){outline:none}
+#panel:focus,#focus:focus{outline:none}
+.capture:focus-within{border-color:var(--accent-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+/* Casillas: zona de toque más grande sin cambiar el dibujo */
+.chk{position:relative}
+.chk::before{content:"";position:absolute;inset:-11px}
+/* iPhone: sin zoom al escribir; el aviso no tapa la barra de abajo */
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (max-width:900px){.toast{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* bloqueo: PIN y botón a la misma altura */
+.lockbox input,.lockbox .btn{height:52px}
+/* movimiento reducido */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+@media (max-width:640px){.barolab > span:first-child .small{display:none}}

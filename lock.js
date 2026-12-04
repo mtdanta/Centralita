@@ -12,7 +12,7 @@
   const b64 = u => { let s = ''; const a = new Uint8Array(u); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
-  const isSecret = k => k === 'centralita.v1' || k === 'centralita.gcache' || k === 'centralita.gh' || k.startsWith('centralita.gtoken') || k.startsWith('centralita.mstok.') || k === 'centralita.pushsub' || k === 'centralita.synckey' || k === 'centralita.icscache';
+  const isSecret = k => k === 'centralita.v1' || k === 'centralita.v1.corrupt' || k === 'centralita.gcache' || k === 'centralita.gh' || k.startsWith('centralita.gtoken') || k.startsWith('centralita.mstok.') || k === 'centralita.pushsub' || k === 'centralita.synckey' || k === 'centralita.icscache';
   const cfg = () => { try { return JSON.parse(localStorage.getItem(CFG) || 'null'); } catch (e) { return null; } };
   let dek = null, rawDek = null; const mem = new Map(); const pending = new Map(); const bad = new Set(); let flushT = null;
 
@@ -164,7 +164,8 @@
     try { rawDek = unb64(h.k); await unlockWith(rawDek); return true; } catch (e) { rawDek = null; dek = null; return false; }
   }
 
-  function boot() { let i = 0; const next = () => { if (i >= SCRIPTS.length) return; const s = document.createElement('script'); s.src = SCRIPTS[i++]; s.async = false; s.onload = next; s.onerror = next; document.body.appendChild(s); }; next(); }
+  // todos a la vez: bajan en paralelo y, con async=false, se ejecutan en orden
+  function boot() { for (const src of SCRIPTS) { const s = document.createElement('script'); s.src = src; s.async = false; document.body.appendChild(s); } }
   g.CStore = store;
   g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, setBioAuto, lockNow, bioSupported, cfg, handoff, get unlocked() { return !!dek; } };
   if (cfg()) takeHandoff().then(ok => ok ? boot() : lockScreen(boot)); else { sessionStorage.removeItem(HO); boot(); }
