@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.19.1';
+const VERSION = '6.19.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -945,6 +945,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.19.2', 'Móvil: textos de botones', ['En «Añadir», las plantillas, los menús y los pies de los formularios, los textos largos pasan a dos líneas en vez de salirse del botón', 'Formularios más ordenados en el móvil: campos alineados y Cancelar/Guardar juntos']],
   ['6.19.1', 'Elegir PIN o huella', ['Al abrir ya no salta la huella sola: eliges tú, el PIN o el botón de la huella', 'Si prefieres que la pida nada más abrir, actívalo en Ajustes → Privacidad']],
   ['6.19', 'Tocar un aviso te lleva a lo suyo', ['Al tocar un aviso se abre directamente esa tarea, ese evento o ese correo', 'En la tarea: «Hecha», «Recuérdamelo en 10 min» y «Ver o cambiar»; en el evento, lo mismo sin «Hecha». En iPhone, que no admite botones en los avisos, es la forma de hacerlo', 'Los botones de los avisos siguen igual en Android y en el ordenador']],
   ['6.18.3', 'Avisos de correo', ['Si un correo se avisa dos veces (la app y el script de Gmail), ya no se sustituye el primero: no desaparecen sus botones ni vuelve a sonar']],

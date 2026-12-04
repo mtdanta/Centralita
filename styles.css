@@ -795,3 +795,14 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);ba
 .moregrid .btn svg,.moregrid .btn .dot{flex:none}
 .nqbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}.nqbtns .btn{min-width:0;white-space:normal;line-height:1.2;justify-content:center;text-align:center}.nqbtns .btn svg{flex:none}
 #lbio{justify-content:center;width:100%}
+
+/* botones con texto largo (Añadir, plantillas, menús, pies de los paneles): pasan a dos líneas en vez de salirse */
+.row > .btn,.row > a.btn,.foot .btn{min-width:0;max-width:100%;white-space:normal;height:auto;min-height:44px;line-height:1.2;padding-top:8px;padding-bottom:8px;overflow-wrap:anywhere}
+.row > .btn{text-align:left}
+.row > .btn svg,.foot .btn svg,.row > .btn .dot{flex:none}
+.foot .btn.sm,.row > .btn.sm{min-height:34px;padding-top:6px;padding-bottom:6px}
+.foot{flex-wrap:wrap}
+/* pie de los formularios en el móvil: el botón secundario largo («Guardar como plantilla»…) va en su línea y Cancelar/Guardar quedan juntos a la derecha */
+@media (max-width:600px){.foot > .btn.ghost:first-child,.foot > button.ghost:first-child{flex-basis:100%;justify-content:flex-start}}
+/* campos en fila con etiquetas de distinta altura: alineados por abajo */
+.panel .row:has(> label.f){align-items:end}
