@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.20.2';
+const VERSION = '6.20.3';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1127,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.20.3', 'Atrás cierra', ['El botón o gesto de «atrás» del móvil cierra el panel abierto (si tienes cambios sin guardar, te avisa: atrás otra vez para descartarlos)', 'Fechas y horas centradas en su campo']],
   ['6.20.1', 'iPhone: formularios', ['Los campos de fecha y hora ya no se montan unos encima de otros en iPhone']],
   ['6.20', 'Calendarios por enlace', ['Añade calendarios de otros con su enlace .ics (universidad, festivos, el de iCloud de tu pareja…): Ajustes → Cuentas → Calendarios por enlace', 'Se ven en la agenda con su color, solo lectura; repeticiones, excepciones y cambios de hora incluidos. Puedes copiar un evento a tu calendario', 'Eliges cómo cuenta cada uno: tuyo (ocupa tu tiempo), de tu pareja (solo para «Hueco juntos») o solo para verlo', 'Seguro: se descargan a través de tu Worker (solo https, sin direcciones internas, con límite de tamaño) y se guardan cifrados si tienes PIN', 'Los avisos se quitan solos al marcar el correo como leído (en la app, desde otro dispositivo o en Gmail) o la tarea como hecha']],
   ['6.19.3', 'Avisos que te llevan', ['Al tocar un aviso con la app cerrada o bloqueada, te lleva a esa tarea, evento o correo en cuanto desbloqueas (también en iPhone)']],
@@ -1252,7 +1253,14 @@ function vAjustes() {
 const sheet = $('#sheet'), panel = $('#panel');
 let sheetCtx = null, lastFocus = null, sheetCtxPreset = null;
 function sheetDirty(f) { return [...f.elements].some(el => (el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked : el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected) : ('defaultValue' in el && el.value !== el.defaultValue)); }
+// «Atrás» (botón o gesto del móvil) cierra el panel abierto: cada panel deja una entrada en el historial
+let sheetHist = 0, ignorePop = false;
 function openSheet(html, ctx) {
+  const wasOpen = !sheet.hidden;
+  if (!wasOpen) {
+    if (history.state && history.state.csheet && !sheetHist) sheetHist = history.state.csheet; // se cerró uno y se abre otro: reutiliza su entrada
+    else if (!sheetHist) { sheetHist = Date.now(); try { history.pushState({ csheet: sheetHist }, ''); } catch (e) { sheetHist = 0; } }
+  }
   lastFocus = document.activeElement; sheetCtx = ctx || {};
   sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true);
   { const h = panel.querySelector('h2'); if (h) { h.id = 'sheetTitle'; panel.setAttribute('aria-labelledby', 'sheetTitle'); panel.removeAttribute('aria-label'); } else { panel.removeAttribute('aria-labelledby'); panel.setAttribute('aria-label', 'Buscar'); } } // el fondo no recibe foco mientras hay una hoja abierta
@@ -1263,7 +1271,24 @@ function openSheet(html, ctx) {
   MD.typeset(panel);
 }
 const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
-function closeSheet() { bgInert(false); sheet.classList.remove('search', 'wide'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus(); }
+function closeSheet(fromBack) {
+  bgInert(false); sheet.classList.remove('search', 'wide'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
+  const id = sheetHist; sheetHist = 0;
+  // cerrado con un botón: se quita su entrada del historial (salvo que enseguida se abra otro panel, que la aprovecha)
+  if (!fromBack && id) setTimeout(() => { if (!sheet.hidden) return; if (history.state && history.state.csheet === id) { ignorePop = true; history.back(); } }, 0);
+}
+window.addEventListener('popstate', () => {
+  if (ignorePop) { ignorePop = false; return; }
+  if (sheet.hidden) return;
+  const f = panel.querySelector('form');
+  if (f && sheetDirty(f) && !ui.backTwice) {
+    ui.backTwice = true; setTimeout(() => { ui.backTwice = false; }, 2500);
+    toast('Tienes cambios sin guardar: vuelve atrás otra vez para descartarlos');
+    try { sheetHist = sheetHist || Date.now(); history.pushState({ csheet: sheetHist }, ''); } catch (e) { /* sin historial */ }
+    return;
+  }
+  ui.backTwice = false; sheetHist = 0; closeSheet(true);
+});
 const sheetFoot = (del, extra) => `<div class="foot">${del ? '<button type="button" class="btn danger" data-a="sheetDel">Eliminar</button>' : ''}${extra || ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div>`;
 const opt = (v, cur, label) => `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
 

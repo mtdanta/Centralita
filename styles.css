@@ -818,7 +818,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);ba
 /* iPhone (Safari): los campos de fecha y hora traen un ancho mínimo propio y, en una fila de dos, se montaban uno encima de otro */
 .f{min-width:0}
 .row > *{min-width:0}
-.f input[type=date],.f input[type=time],.f input[type=datetime-local],.f input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:44px;line-height:normal;text-align:left;box-sizing:border-box}
-.f input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.2em}
+.f input[type=date],.f input[type=time],.f input[type=datetime-local],.f input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:44px;min-height:44px;line-height:42px;padding-top:0;padding-bottom:0;text-align:left;box-sizing:border-box}
+.f input::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.2em;line-height:42px}
 .f input::-webkit-datetime-edit{padding:0}
 .f select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px;min-width:0}
