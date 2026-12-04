@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.20.0';
+const VERSION = '6.20.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1127,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.20.1', 'iPhone: formularios', ['Los campos de fecha y hora ya no se montan unos encima de otros en iPhone', 'El título se ve como un campo, con su borde, en vez de confundirse con el fondo']],
   ['6.20', 'Calendarios por enlace', ['Añade calendarios de otros con su enlace .ics (universidad, festivos, el de iCloud de tu pareja…): Ajustes → Cuentas → Calendarios por enlace', 'Se ven en la agenda con su color, solo lectura; repeticiones, excepciones y cambios de hora incluidos. Puedes copiar un evento a tu calendario', 'Eliges cómo cuenta cada uno: tuyo (ocupa tu tiempo), de tu pareja (solo para «Hueco juntos») o solo para verlo', 'Seguro: se descargan a través de tu Worker (solo https, sin direcciones internas, con límite de tamaño) y se guardan cifrados si tienes PIN', 'Los avisos se quitan solos al marcar el correo como leído (en la app, desde otro dispositivo o en Gmail) o la tarea como hecha']],
   ['6.19.3', 'Avisos que te llevan', ['Al tocar un aviso con la app cerrada o bloqueada, te lleva a esa tarea, evento o correo en cuanto desbloqueas (también en iPhone)']],
   ['6.19.2', 'Móvil: textos de botones', ['En «Añadir», las plantillas, los menús y los pies de los formularios, los textos largos pasan a dos líneas en vez de salirse del botón', 'Formularios más ordenados en el móvil: campos alineados y Cancelar/Guardar juntos']],
