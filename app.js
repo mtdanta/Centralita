@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.19.0';
+const VERSION = '6.19.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -945,6 +945,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.19.1', 'Elegir PIN o huella', ['Al abrir ya no salta la huella sola: eliges tú, el PIN o el botón de la huella', 'Si prefieres que la pida nada más abrir, actívalo en Ajustes → Privacidad']],
   ['6.19', 'Tocar un aviso te lleva a lo suyo', ['Al tocar un aviso se abre directamente esa tarea, ese evento o ese correo', 'En la tarea: «Hecha», «Recuérdamelo en 10 min» y «Ver o cambiar»; en el evento, lo mismo sin «Hecha». En iPhone, que no admite botones en los avisos, es la forma de hacerlo', 'Los botones de los avisos siguen igual en Android y en el ordenador']],
   ['6.18.3', 'Avisos de correo', ['Si un correo se avisa dos veces (la app y el script de Gmail), ya no se sustituye el primero: no desaparecen sus botones ni vuelve a sonar']],
   ['6.18.2', 'Avisos al momento', ['Lo que apuntas se manda al Worker en segundos (antes podía tardar hasta 2 minutos y perderse si cerrabas la app enseguida)', '«Comprobar» detecta si el Worker no está enviando los avisos (falta el Cron)']],
@@ -4025,6 +4026,7 @@ function lockCard() {
     <div class="foot"><span class="grow"></span><button class="btn pri" type="submit">Activar el bloqueo</button></div></form></section>`;
   return `<section class="card"><h2>Bloqueo de la app</h2><p class="small" style="margin:0;color:var(--ok)">Activado: tus datos están cifrados en este dispositivo.</p>
     <div class="srow"><span class="grow">Huella o cara</span>${c.bio ? '<span class="small" style="color:var(--ok)">Activada</span><button class="btn sm ghost" data-a="lockBioOff">Quitar</button>' : CLock.bioSupported() ? '<button class="btn sm" data-a="lockBio">Activar</button>' : '<span class="small muted">No disponible en este navegador</span>'}</div>
+    ${c.bio ? `<label class="srow check"><input type="checkbox" data-ch="lockBioAuto" ${c.bioAuto ? 'checked' : ''}><span class="grow">Pedir la huella nada más abrir <span class="small muted">(si no, al abrir eliges tú: PIN o huella)</span></span></label>` : ''}
     <label class="f">Bloquear al volver tras<select data-ch="lockAuto">${[[1, '1 minuto'], [5, '5 minutos'], [15, '15 minutos'], [60, '1 hora'], [480, '8 horas']].map(([v, n]) => opt(v, c.auto || 5, n)).join('')}</select></label>
     <form data-f="lockPin" autocomplete="off"><div class="row"><label class="f">Cambiar ${localStorage.getItem('centralita.lockkind') === 'pass' ? 'contraseña' : 'PIN'} <span class="small muted">(PIN de 6+ cifras o contraseña de 10+)</span><input name="p1" type="password" minlength="6" placeholder="Nueva" autocomplete="new-password"></label><label class="f">Repítela<input name="p2" type="password" minlength="6" autocomplete="new-password"></label></div>
     <div class="foot"><button type="button" class="btn ghost" data-a="lockOff">${ui.lockOffArm ? 'Pulsa otra vez para quitar el bloqueo' : 'Quitar el bloqueo'}</button><span class="grow"></span><button type="button" class="btn" data-a="lockNow">Bloquear ahora</button><button class="btn pri" type="submit">Cambiar PIN</button></div></form></section>`;
@@ -4228,6 +4230,7 @@ document.addEventListener('change', e => {
   else if (ch === 'lead') { db.settings.lead = +t.value; commit(); toast('Aviso por defecto: ' + remLabel(+t.value)); }
   else if (ch === 'set6') { db.settings[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; commit(); }
   else if (ch === 'lockAuto') { CLock.setAuto(t.value); toast('Guardado'); }
+  else if (ch === 'lockBioAuto') { CLock.setBioAuto(t.checked); toast(t.checked ? 'Se pedirá la huella al abrir' : 'Al abrir eliges: PIN o huella'); }
   else if (ch === 'set6g') { gs()[t.dataset.k] = t.checked; commit(); }
 });
 

@@ -794,3 +794,4 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);ba
 .moregrid .btn{min-width:0;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
 .moregrid .btn svg,.moregrid .btn .dot{flex:none}
 .nqbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}.nqbtns .btn{min-width:0;white-space:normal;line-height:1.2;justify-content:center;text-align:center}.nqbtns .btn svg{flex:none}
+#lbio{justify-content:center;width:100%}

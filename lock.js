@@ -86,6 +86,7 @@
     for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(ENC)) localStorage.removeItem(k); }
     localStorage.removeItem(CFG); localStorage.removeItem(FAILS); dek = null; mem.clear(); rawDek = null;
   }
+  function setBioAuto(on) { const c = cfg(); if (c) { c.bioAuto = !!on; localStorage.setItem(CFG, JSON.stringify(c)); } }
   function setAuto(min) { const c = cfg(); if (c) { c.auto = +min; localStorage.setItem(CFG, JSON.stringify(c)); } }
 
   /* ---------- huella / cara (WebAuthn con la extensión PRF) ---------- */
@@ -117,7 +118,7 @@
   function lockScreen(onOk) {
     const c = cfg();
     const el = document.createElement('div'); el.id = 'lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Centralita bloqueada');
-    el.innerHTML = `<div class="lockbox"><div class="logo">C</div><h1>Centralita</h1><p class="lmsg" id="lmsg">Introduce tu PIN para abrir tus datos</p>
+    el.innerHTML = `<div class="lockbox"><div class="logo">C</div><h1>Centralita</h1><p class="lmsg" id="lmsg">${c.bio ? 'Abre con tu PIN o con tu huella' : 'Introduce tu PIN para abrir tus datos'}</p>
       <form id="lform" autocomplete="off"><input id="lpin" type="password" ${localStorage.getItem('centralita.lockkind') === 'pass' ? '' : 'inputmode="numeric"'} autocomplete="off" aria-label="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" placeholder="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" autofocus><button class="btn pri" type="submit">Abrir</button></form>
       ${c.bio ? '<button class="btn" id="lbio" type="button">Usar huella o cara</button>' : ''}
       <button class="link lforgot" id="lforgot" type="button">He olvidado el PIN</button></div>`;
@@ -132,7 +133,8 @@
       catch (err) { f.n++; if (f.n >= 5) f.until = Date.now() + 30000 * Math.pow(2, f.n - 5); localStorage.setItem(FAILS, JSON.stringify(f)); el.querySelector('#lpin').value = ''; msg(f.n >= 5 ? `PIN incorrecto. Espera ${Math.round(30 * Math.pow(2, f.n - 5))} s antes de volver a probar.` : 'PIN incorrecto', true); }
     });
     const tryBio = async () => { try { msg('Esperando a tu huella o cara…'); const out = await bioSecret(c.bio.id, c.bio.salt); await done(await open(await aesKey(new Uint8Array(out).slice(0, 32)), c.bio.dek)); } catch (err) { msg('No se pudo con la huella. Usa el PIN.', true); } };
-    if (c.bio) { el.querySelector('#lbio').addEventListener('click', tryBio); if (!/iPhone|iPad|Macintosh/.test(navigator.userAgent)) setTimeout(tryBio, 300); }
+    // la huella se pide solo si la tocas (o si elegiste «pedirla nada más abrir» en Ajustes); si no, eliges tú: PIN o huella
+    if (c.bio) { el.querySelector('#lbio').addEventListener('click', tryBio); if (c.bioAuto && !/iPhone|iPad|Macintosh/.test(navigator.userAgent)) setTimeout(tryBio, 300); }
     let armed = false;
     el.querySelector('#lforgot').addEventListener('click', e => {
       if (!armed) { armed = true; e.target.textContent = 'Pulsa otra vez para borrar los datos de este dispositivo'; msg('Sin el PIN no se pueden leer los datos guardados aquí. Puedes borrarlos y recuperarlos desde tu copia de Google Drive al volver a conectar Google.', true); return; }
@@ -164,6 +166,6 @@
 
   function boot() { let i = 0; const next = () => { if (i >= SCRIPTS.length) return; const s = document.createElement('script'); s.src = SCRIPTS[i++]; s.async = false; s.onload = next; s.onerror = next; document.body.appendChild(s); }; next(); }
   g.CStore = store;
-  g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, lockNow, bioSupported, cfg, handoff, get unlocked() { return !!dek; } };
+  g.CLock = { enable, disable, changePin, enrollBio, removeBio, setAuto, setBioAuto, lockNow, bioSupported, cfg, handoff, get unlocked() { return !!dek; } };
   if (cfg()) takeHandoff().then(ok => ok ? boot() : lockScreen(boot)); else { sessionStorage.removeItem(HO); boot(); }
 })(window);
