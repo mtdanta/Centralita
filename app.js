@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.18.0';
+const VERSION = '6.18.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -944,6 +944,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.18.1', 'Botones en los avisos (arreglo)', ['Los avisos que ya estaban programados se reprograman para llevar sus botones', 'Con la app abierta ya no sale un segundo aviso sin botones que tapaba el del Worker']],
   ['6.18', 'Botones en los avisos', ['Correo: «Marcar leído» y «Responder» desde la notificación', 'Tareas: «Hecha» y «En 10 min»; eventos: «Recuérdamelo en 10 min»', 'Funciona en Android y en el ordenador (el iPhone no admite botones en los avisos). Necesita el código nuevo del Worker y, para marcar leídos, volver a pegar el script de Gmail']],
   ['6.17.1', 'Móvil', ['Los avisos de la app (correo nuevo, versión nueva…) ya no salen estrechos ni cortados', 'Novedades y los demás paneles se abren por arriba', 'Modo escritorio y menú «Más» ajustados al móvil', 'Novedades, en orden: lo último arriba']],
   ['6.17', 'Avisos más fiables', ['Cada dispositivo programa los avisos de todos los demás: lo que apuntas en el ordenador te avisa también en el móvil aunque no lo abras (necesita actualizar el código del Worker)', 'En Ajustes → Avisos ves cuántos avisos hay programados y cuál es el próximo, y el botón Comprobar te dice qué le falta al Worker', 'Si los avisos fallan, te lo dice un aviso en Hoy', 'Si estás con la app abierta, el aviso no sale repetido', 'Móvil: los textos largos ya no se salen de los bloques (alumnos, temas, cabeceras) y en la vista de día los títulos usan varias líneas en vez de cortarse']],
@@ -2271,6 +2272,8 @@ function kMove(id, k) {
 const notified = new Set();
 setInterval(() => {
   if (!db.settings.notify || !('Notification' in window) || Notification.permission !== 'granted') return;
+  // si este dispositivo recibe los avisos del Worker (y funcionan), esos ya llevan sus botones: no se duplican aquí
+  const ps = pushSub() && pushStat(); if (ps && ps.ok && ps.multi !== undefined && Date.now() - ps.t < 6 * 3600e3) return;
   const now = Date.now();
   for (const d of [T(), addDays(T(), 1)]) for (const it of agendaOn(d)) {
     if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue;
@@ -3792,6 +3795,7 @@ function digestFor(d, i) {
   return { title: 'Hoy: ' + bits, body: first ? 'Lo primero, a las ' + first.start + ': ' + first.title : ts.length ? 'Empieza por: ' + ts.sort(taskSort)[0].title : 'Ánimo con el día' };
 }
 let pushBusy = false, pushAgain = false;
+const PUSH_FMT = 2; // súbelo si cambia lo que lleva dentro cada aviso, para reprogramarlos todos
 const PUSHST = 'centralita.pushstat';
 const pushStat = () => { try { return JSON.parse(localStorage.getItem(PUSHST) || 'null'); } catch (e) { return null; } };
 const pushCache = new Map();
@@ -3826,7 +3830,7 @@ async function pushSchedule(force) {
     try { const r = await pushPost('/devices', {}); devs = r.devices || []; } catch (e) { if (!/404|No encontrado|encuentro/.test(e.message)) throw e; }
     const mine = { device: s.device, endpoint: s.endpoint, keys: s.keys };
     const all = devs ? [mine].concat(devs.filter(d => d.device !== s.device && d.endpoint !== s.endpoint)) : [mine];
-    const sig = JSON.stringify([hlcMax, q, all.map(d => d.device).sort(), items.map(i => [i.at, i.title, i.body])]);
+    const sig = JSON.stringify([PUSH_FMT, hlcMax, q, all.map(d => d.device).sort(), items.map(i => [i.at, i.title, i.body])]);
     if (!force && localStorage.getItem(PUSHSIG) === sig) { pushBusy = false; return; }
     const url = location.origin + location.pathname + '#hoy';
     const list = [];
