@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.19.2';
+const VERSION = '6.19.3';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -344,8 +344,9 @@ function route() {
   const pv = ui.view; const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
   else if (h.startsWith('ajustes/')) { ui.view = 'ajustes'; ui.ajSec = h.slice(8); }
-  else if (h.startsWith('tarea/') || h.startsWith('evento/')) { const k = h.startsWith('tarea/') ? 'task' : 'event'; const id = h.slice(h.indexOf('/') + 1); ui.view = 'hoy'; history.replaceState(null, '', '#hoy'); setTimeout(() => notifItem(k, id), 300); }
-  else if (h.startsWith('correo/')) { ui.view = 'correo'; const mid = h.slice(7); history.replaceState(null, '', '#correo'); setTimeout(() => openMailById(mid), 300); }
+  else if ((h.startsWith('tarea/') || h.startsWith('evento/') || h.startsWith('correo/')) && ui.lastGo && ui.lastGo.h === h && Date.now() - ui.lastGo.t < 15000 && !sheet.hidden) { ui.view = h.startsWith('correo/') ? 'correo' : 'hoy'; history.replaceState(null, '', '#' + ui.view); }
+  else if (h.startsWith('tarea/') || h.startsWith('evento/')) { ui.lastGo = { h, t: Date.now() }; const k = h.startsWith('tarea/') ? 'task' : 'event'; const id = h.slice(h.indexOf('/') + 1); ui.view = 'hoy'; history.replaceState(null, '', '#hoy'); setTimeout(() => notifItem(k, id), 300); }
+  else if (h.startsWith('correo/')) { ui.lastGo = { h, t: Date.now() }; ui.view = 'correo'; const mid = h.slice(7); history.replaceState(null, '', '#correo'); setTimeout(() => openMailById(mid), 300); }
   else { ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy'; if (h === 'ajustes') ui.ajSec = ''; }
   if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { const vt = document.startViewTransition(() => render()); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } catch (e) { render(); } } else render();
   $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
@@ -945,6 +946,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.19.3', 'Avisos que te llevan', ['Al tocar un aviso con la app cerrada o bloqueada, te lleva a esa tarea, evento o correo en cuanto desbloqueas (también en iPhone)']],
   ['6.19.2', 'Móvil: textos de botones', ['En «Añadir», las plantillas, los menús y los pies de los formularios, los textos largos pasan a dos líneas en vez de salirse del botón', 'Formularios más ordenados en el móvil: campos alineados y Cancelar/Guardar juntos']],
   ['6.19.1', 'Elegir PIN o huella', ['Al abrir ya no salta la huella sola: eliges tú, el PIN o el botón de la huella', 'Si prefieres que la pida nada más abrir, actívalo en Ajustes → Privacidad']],
   ['6.19', 'Tocar un aviso te lleva a lo suyo', ['Al tocar un aviso se abre directamente esa tarea, ese evento o ese correo', 'En la tarea: «Hecha», «Recuérdamelo en 10 min» y «Ver o cambiar»; en el evento, lo mismo sin «Hecha». En iPhone, que no admite botones en los avisos, es la forma de hacerlo', 'Los botones de los avisos siguen igual en Android y en el ordenador']],
@@ -2159,6 +2161,9 @@ async function swQueue() {
   let db0; try { db0 = await new Promise((res, rej) => { const r = indexedDB.open('centralita-sw', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { return; }
   const items = await new Promise(res => { const t = db0.transaction('q', 'readwrite'); const st = t.objectStore('q'); const g = st.getAll(); g.onsuccess = () => { st.clear(); res(g.result || []); }; g.onerror = () => res([]); });
   let n = 0;
+  // destino de un aviso que tocaste (se aplica al abrir, también si había que desbloquear)
+  const go = items.filter(x => x.t === 'go' && Date.now() - x.at < 5 * 60000).pop();
+  if (go && !(ui.lastGo && '#' + ui.lastGo.h === go.hash && Date.now() - ui.lastGo.t < 15000 && !sheet.hidden)) location.hash = go.hash;
   for (const x of items) if (x.t === 'done') { const t = byId('tasks', x.id); if (t && !t.done) { completeTask(t, true); n++; } }
   if (n) { commit(); toast(n === 1 ? 'Tarea marcada como hecha desde el aviso' : n + ' tareas marcadas como hechas desde los avisos'); }
 }
