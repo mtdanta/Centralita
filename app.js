@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.21.0';
+const VERSION = '6.21.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1127,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.21.1', 'Vista previa del CV en el móvil', ['La vista previa del CV se ve como un PDF: la hoja entera a escala, sin textos montados']],
   ['6.21', 'Abre más rápido', ['La app se abre al instante desde lo guardado en el móvil, sin esperar a internet', 'Las versiones nuevas se descargan en segundo plano y te sale «Hay una versión nueva · Actualizar»']],
   ['6.20.5', 'Desmarcar tareas', ['Al desmarcar una tarea hecha ya no vuelve a marcarse sola (pasaba con las que están en Google Tasks)', 'Si la completas o la reabres en Google Tasks, también se refleja aquí']],
   ['6.20.4', 'Tildes en los correos', ['Los correos mal etiquetados ya no salen con «Ã¡» o «�» en vez de tildes y eñes', 'Las vistas previas ya no muestran «&#39;», «&quot;» o «&amp;»', 'Asuntos que llegaban codificados (=?UTF-8?…?=) se ven normales']],
@@ -3349,15 +3350,22 @@ function cvPreviewHtml(cv, l) {
   }).join('');
   return `<!DOCTYPE html><html lang="${l}"><head><meta charset="utf-8"><style>
     body{margin:0;background:#e9e9e4;font:11pt/1.35 "Palatino Linotype","Book Antiqua",Palatino,"TeX Gyre Pagella",serif;color:#111}
-    .pg{background:#fff;max-width:794px;margin:16px auto;padding:46px 58px;box-shadow:0 2px 14px rgba(0,0,0,.18)}
+    .pg{background:#fff;width:794px;box-sizing:border-box;margin:16px auto;padding:46px 58px;box-shadow:0 2px 14px rgba(0,0,0,.18)}
     header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:18px}
     header h1{font-size:25pt;margin:0;font-weight:700} header div{text-align:right;font-size:12pt}
     h3{font-variant:small-caps;color:#008B72;font-size:14.5pt;border-bottom:1px solid #008B72;margin:14px 0 6px;padding-bottom:1px}
     .cvp-e{display:flex;justify-content:space-between;gap:12px;margin-top:5px} .cvp-e i{white-space:nowrap}
     p{margin:2px 0} ul{margin:2px 0 2px 1.1em;padding:0} ul.c2{columns:2;font-size:10pt} .sep{text-align:center;margin:4px 0;color:#444}
     .pubs{list-style:none;margin-left:0} .refs{display:grid;gap:12px;font-size:9.5pt} a{color:#073528}
-    .note{max-width:794px;margin:12px auto 0;font:12px system-ui,sans-serif;color:#555;text-align:center}
+    .note{width:794px;margin:12px auto 0;font:12px system-ui,sans-serif;color:#555;text-align:center} body{min-width:826px}
   </style></head><body><p class="note">Vista previa aproximada. El PDF definitivo (con tu plantilla LaTeX) se genera al publicar.</p><div class="pg"><header><h1>${esc(H('name'))}</h1><div>${contact}</div></header>${secs}</div></body></html>`;
+}
+// el CV es una hoja A4: en pantallas estrechas se ve entera, reducida, en vez de apretarse
+function prevDoc(i) {
+  const p = ui.ghPrev && ui.ghPrev[i]; if (!p) return '';
+  if (!p.l.startsWith('cv-')) return p.doc;
+  const f = $('#panel .prevframe'); const w = f ? f.clientWidth : 900; const z = Math.min(1, Math.max(0.3, (w - 6) / 830));
+  return z < 1 ? p.doc.replace('</head>', `<style>html{zoom:${z.toFixed(3)}}</style></head>`) : p.doc;
 }
 async function ghPreview() {
   const c = ghCfg(); const cv = cvData(); if (!cv) return;
@@ -3390,9 +3398,10 @@ async function ghPreview() {
     openSheet(`<h2>Vista previa</h2>
       <p class="small" style="margin:0">${changes.length ? `Cambia${changes.length > 1 ? 'n' : ''} <b>${changes.length}</b> apartado${changes.length > 1 ? 's' : ''} de tu web (marcado${changes.length > 1 ? 's' : ''} en naranja): ${esc(changes.join(', '))}.` : pages.length ? 'Tu web se queda igual; solo se regeneran los PDF del CV.' : 'Así quedará tu CV. Cuando conectes tu web, aquí verás también cómo queda la página y qué apartados cambian.'}</p>
       <div class="seg" role="tablist">${tabs}</div>
-      <iframe class="prevframe" title="Vista previa" sandbox referrerpolicy="no-referrer" srcdoc="${esc(ui.ghPrev[0].doc)}"></iframe>
+      <iframe class="prevframe" title="Vista previa" sandbox referrerpolicy="no-referrer"></iframe>
       <div class="foot"><button class="btn" data-a="close">Cerrar</button><span class="grow"></span>${c.token ? `<button class="btn pri" data-a="ghPublishGo">${ic('web', 15)}Publicar así</button>` : `<button class="btn pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web para publicar</button>`}</div>`);
     sheet.classList.add('wide');
+    { const f = $('#panel .prevframe'); if (f) f.srcdoc = prevDoc(0); }
   } catch (e) { openSheet(`<h2>Vista previa</h2><p class="small">${esc(e.status === 401 ? 'El permiso de GitHub ha caducado: vuelve a conectar tu web.' : 'No se ha podido preparar: ' + (e.message || e))}</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="ghPublishGo">Publicar igualmente</button></div>`); }
 }
 async function ghPublish() {
@@ -4323,7 +4332,7 @@ document.addEventListener('click', e => {
     cvSecUp: () => { const ss = cvData().sections; const i = ss.findIndex(x => x.id === id); if (i > 0) { [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]]; cvSave(); commit(); } },
     cvSecDel: () => { const c = sheetCtx; cvData().sections = cvData().sections.filter(x => x.id !== c.id); cvSave(); closeSheet(); commit(); },
     ghConnect: () => ghConnectSheet(), ghPublish: () => ghPreview(), ghPublishGo: () => { sheet.classList.remove('wide'); ghPublish(); }, ghPreview: () => ghPreview(),
-    ghPrevTab: () => { const i = +b.dataset.k; const f = $('#panel .prevframe'); if (f && ui.ghPrev) { f.srcdoc = ui.ghPrev[i].doc; panel.querySelectorAll('[data-a=ghPrevTab]').forEach((x, j) => x.classList.toggle('on', j === i)); } }, ghForget: () => { LS.remove(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
+    ghPrevTab: () => { const i = +b.dataset.k; const f = $('#panel .prevframe'); if (f && ui.ghPrev) { f.srcdoc = prevDoc(i); panel.querySelectorAll('[data-a=ghPrevTab]').forEach((x, j) => x.classList.toggle('on', j === i)); } }, ghForget: () => { LS.remove(GHK); closeSheet(); render(); toast('Web desconectada en este dispositivo'); },
     aneca: () => { const t = anecaText(); openSheet(`<h2>Resumen por apartados</h2><p class="small muted" style="margin:0">Orientativo, con los apartados de la ANECA. Para solicitudes oficiales hará falta el CVN de la FECYT, pero tendrás todo a mano.</p><textarea readonly rows="14" id="anecat">${esc(t || 'Sin méritos todavía.')}</textarea><div class="foot"><button class="btn" data-a="anecaDl">Descargar .txt</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="anecaCopy">Copiar</button></div>`); },
     anecaCopy: () => copyText(anecaText()), anecaDl: () => dl('meritos-aneca.txt', anecaText()),
     callFollow: () => { const c = CALLS.find(x => x[0] === b.dataset.k); if (c) editApp(null, { uni: c[2], program: c[1], kind: 'beca', yearly: true, call: c[0], notes: c[3], docs: [] }); },
