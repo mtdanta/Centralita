@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.21.1';
+const VERSION = '6.22.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -36,6 +36,7 @@ const host = u => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, 
 const I = {
   campana: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  ojoNo: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.7 8.6 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -553,14 +554,22 @@ addEventListener('resize', () => { clearTimeout(ui.fitT); ui.fitT = setTimeout(f
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { clearTimeout(ui.fitT); ui.fitT = setTimeout(fitSide, 100); });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitSide());
 addEventListener('orientationchange', () => setTimeout(fitSide, 300));
+// orden de las secciones (el tuyo) y las que van en la barra de abajo del móvil (máx. 4; «Más» siempre)
+const BOTTOM0 = ['hoy', 'agenda', 'tareas', 'correo'];
+function navViews() {
+  const ord = Array.isArray(db.settings.navOrder) ? db.settings.navOrder : [];
+  const by = new Map(VIEWS.map(v => [v[0], v]));
+  return ord.filter(id => by.has(id)).map(id => by.get(id)).concat(VIEWS.filter(v => !ord.includes(v[0])));
+}
+const bottomIds = () => (Array.isArray(db.settings.bottomNav) ? db.settings.bottomNav : BOTTOM0).filter(id => VIEWS.some(v => v[0] === id) && (id === 'hoy' || !db.settings.hiddenViews.includes(id))).slice(0, 4);
 function renderNav() {
   const cur = ui.view === 'proyecto' ? 'tareas' : ui.view;
-  $('#sidenav').innerHTML = VIEWS.filter(([id]) => !db.settings.hiddenViews.includes(id) || id === cur).map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}" title="${n}">${ic(id)}<span>${n}</span></a>`).join('')
+  $('#sidenav').innerHTML = navViews().filter(([id]) => !db.settings.hiddenViews.includes(id) || id === cur).map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}" aria-label="${n}" title="${n}">${ic(id)}<span>${n}</span></a>`).join('')
     + `<button class="nav navmore" data-a="more" hidden aria-label="Más secciones" title="Más">${ic('mas')}<span>Más</span></button><span class="spacer"></span><a class="nav navset ${cur === 'ajustes' ? 'on' : ''}" href="#ajustes" aria-label="Ajustes" title="Ajustes">${ic('ajustes')}<span>Ajustes</span></a>`;
   fitSide();
-  const more = !['hoy', 'agenda', 'tareas', 'correo'].includes(cur);
-  $('#bottomnav').innerHTML = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo']]
-    .map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}">${ic(id, 22)}${n}</a>`).join('')
+  const bot = bottomIds(); const more = !bot.includes(cur);
+  $('#bottomnav').innerHTML = navViews().filter(([id]) => bot.includes(id))
+    .map(([id, n]) => `<a class="nav ${cur === id ? 'on' : ''}" href="#${id}">${ic(I[id] ? id : 'lista', 22)}${n}</a>`).join('')
     + `<button class="nav ${more ? 'on' : ''}" data-a="more">${ic('mas', 22)}Más</button>`;
 }
 function syncChip() {
@@ -603,6 +612,41 @@ function brokenBanner() {
   return `<div class="banner bad" role="alert"><b>No he podido leer tus datos de este dispositivo${loadBroken === 'cifrado' ? ' (no se han podido descifrar)' : ''}.</b> Para no estropear nada, no se guarda ningún cambio hasta que elijas qué hacer. Tus datos originales siguen guardados.
     <div class="chips" style="margin-top:8px">${gOnline() ? '<button class="btn sm pri" data-a="brokenDrive">Recuperar desde Google Drive</button>' : ''}${loadBroken === 'formato' ? '<button class="btn sm" data-a="brokenSave">Descargar los datos dañados</button>' : ''}<button class="btn sm" data-a="tmOpen">Máquina del tiempo</button><button class="btn sm ghost" data-a="brokenFresh">Empezar de cero aquí</button></div></div>`;
 }
+// Bloques de cada pantalla: se pliegan tocando su título (en este dispositivo) y se pueden ocultar («Personalizar esta pantalla», en todos)
+const FOLDK = 'centralita.folds';
+const foldsGet = () => { try { return JSON.parse(localStorage.getItem(FOLDK) || '{}'); } catch (e) { return {}; } };
+const foldsSet = o => { try { localStorage.setItem(FOLDK, JSON.stringify(o)); } catch (e) { /* sin sitio */ } };
+const cardKey = (view, title) => view + ':' + title.toLowerCase().replace(/\(\s*\d+\s*\)|\d+/g, '').replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+function decorateCards() {
+  const main = $('#main'); if (!main || ['ajustes', 'escritorio'].includes(ui.view)) return;
+  const view = ui.view === 'proyecto' ? 'p-' + (ui.pid || '') : ui.view === 'carrera' ? 'carrera-' + (ui.ctab || 'meritos') : ui.view;
+  const folds = foldsGet(), hidden = db.settings.hiddenCards || {}; const editing = ui.editCards === view;
+  let n = 0, nh = 0; const seen = new Set();
+  for (const sec of main.querySelectorAll('section.card')) {
+    if (sec.closest('.sheet') || sec.parentElement.closest('section.card')) continue;
+    let head = sec.querySelector(':scope > .card-h'); let h2 = head ? head.querySelector('h2') : sec.querySelector(':scope > h2');
+    if (!h2) continue;
+    const title = (h2.textContent || '').trim(); if (!title) continue;
+    let key = cardKey(view, title); if (seen.has(key)) continue; seen.add(key); n++;
+    if (!head) { head = document.createElement('div'); head.className = 'card-h'; h2.replaceWith(head); head.appendChild(h2); }
+    sec.dataset.ck = key;
+    const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'foldbtn'; fb.dataset.a = 'fold'; fb.dataset.k = key;
+    fb.setAttribute('aria-expanded', String(!folds[key])); fb.setAttribute('aria-label', (folds[key] ? 'Desplegar' : 'Plegar') + ' «' + title + '»'); fb.innerHTML = ic('down', 16);
+    head.appendChild(fb);
+    if (!h2.querySelector('a,button,input')) { h2.dataset.a = 'fold'; h2.dataset.k = key; h2.classList.add('foldable'); }
+    if (folds[key]) sec.classList.add('folded');
+    if (hidden[key]) { nh++; sec.classList.add(editing ? 'cardoff' : 'cardhide'); }
+    if (editing) {
+      const eb = document.createElement('button'); eb.type = 'button'; eb.className = 'cardeye'; eb.dataset.a = 'cardHide'; eb.dataset.k = key;
+      eb.setAttribute('aria-pressed', String(!hidden[key])); eb.setAttribute('aria-label', (hidden[key] ? 'Mostrar' : 'Ocultar') + ' «' + title + '»');
+      eb.innerHTML = ic(hidden[key] ? 'ojoNo' : 'ojo', 16) + `<span>${hidden[key] ? 'Oculto' : 'Visible'}</span>`;
+      head.insertBefore(eb, fb);
+    }
+  }
+  if ((n < 2 && !nh) || view === 'hoy') return; // en Hoy ya está «Elegir qué sale en Hoy»
+  if (editing) main.insertAdjacentHTML('afterbegin', `<div class="banner editbar"><span class="grow"><b>Personalizando esta pantalla.</b> Toca el ojo para ocultar o mostrar cada bloque; los ocultos se ven atenuados solo mientras editas.</span><button class="btn sm pri" data-a="cardsEdit">Listo</button></div>`);
+  else main.insertAdjacentHTML('beforeend', `<p class="custlink"><button class="link" data-a="cardsEdit">${ic('lapiz', 14)} Personalizar esta pantalla${nh ? ` <span class="muted">(${nh} ${nh === 1 ? 'bloque oculto' : 'bloques ocultos'})</span>` : ''}</button></p>`);
+}
 function render() {
   renderNav();
   const v = { hoy: vHoy, agenda: vAgenda, tareas: vTareas, correo: vCorreo, fechas: vFechas, notas: vNotas, web: vWeb, ajustes: vAjustes, proyecto: vProyecto, habitos: vHabitos, listas: vListas, clases: vClases, candidaturas: vCandidaturas, resumen: vResumen, escritorio: vEscritorio, carrera: vCarrera, personas: vPersonas }[ui.view];
@@ -613,6 +657,7 @@ function render() {
   appBadge();
   if (ui.ajq && $('#ajq')) ajFilter();
   if (['cap', 'nt'].includes(focusId) && $('#' + focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
+  decorateCards();
   MD.typeset($('#main'));
   ensureVisibleRange(); badge();
 }
@@ -1127,6 +1172,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.22', 'A tu manera', ['Ajustes → Apariencia → Secciones: ordénalas, oculta las que no uses y elige con ★ cuáles van en la barra de abajo del móvil (hasta 4)', 'Toca el título de cualquier bloque para plegarlo; se recuerda en cada dispositivo', '«Personalizar esta pantalla», al final de cada sección: oculta los bloques que no quieras ver']],
   ['6.21.1', 'Vista previa del CV en el móvil', ['La vista previa del CV se ve como un PDF: la hoja entera a escala, sin textos montados']],
   ['6.21', 'Abre más rápido', ['La app se abre al instante desde lo guardado en el móvil, sin esperar a internet', 'Las versiones nuevas se descargan en segundo plano y te sale «Hay una versión nueva · Actualizar»']],
   ['6.20.5', 'Desmarcar tareas', ['Al desmarcar una tarea hecha ya no vuelve a marcarse sola (pasaba con las que están en Google Tasks)', 'Si la completas o la reabres en Google Tasks, también se refleja aquí']],
@@ -1230,14 +1276,13 @@ function vAjustes() {
   ${ajGroup('dia', 'Tu día', `<section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>` + jornadaCard() + `<section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
     ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section><section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
     ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
-      <button class="mini" data-a="panelUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="panelDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button></div>`).join('')}</section><section class="card"><h2>Secciones</h2><p class="small muted" style="margin:0">Elige qué secciones salen en la barra lateral. Las ocultas siguen en «Más».</p>
-    <div class="chips">${VIEWS.filter(([id]) => id !== 'hoy').map(([id, n]) => `<button class="chip ${db.settings.hiddenViews.includes(id) ? '' : 'on'}" data-a="toggleView" data-k="${id}" aria-pressed="${!db.settings.hiddenViews.includes(id)}">${n}</button>`).join('')}</div></section>`)}
+      <button class="mini" data-a="panelUp" data-i="${i}" aria-label="Subir">${ic('up')}</button><button class="mini" data-a="panelDown" data-i="${i}" aria-label="Bajar">${ic('down')}</button></div>`).join('')}</section>`)}
   ${ajGroup('organizar', 'Organización', `<section class="card"><div class="card-h"><h2>Proyectos</h2><button class="link" data-a="newProject">+ Añadir</button></div>
     ${db.projects.map(p => `<div class="srow"><i class="dot" style="background:${esc(p.color)};width:12px;height:12px"></i><a class="grow" href="#p-${esc(p.id)}">${esc(p.name)}</a><button class="btn sm" data-a="editProject" data-id="${esc(p.id)}">Editar</button></div>`).join('') || '<p class="empty">Sin proyectos.</p>'}</section><section class="card"><div class="card-h"><h2>Plantillas</h2><button class="link" data-a="newTpl">+ Añadir</button></div>
     ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>` + studyCard())}
   ${ajGroup('avisos', 'Avisos y captura', `<section class="card"><h2>Avisos</h2>${leadRow()}${notifRow()}${badgeRow()}</section>` + pushKindsCard() + pushCard() + inboxCard())}
   ${ajGroup('privacidad', 'Privacidad y seguridad', lockCard())}
-  ${ajGroup('aspecto', 'Apariencia', `<section class="card"><h2>Apariencia</h2>
+  ${ajGroup('aspecto', 'Apariencia', seccionesCard() + `<section class="card"><h2>Apariencia</h2>
     <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
     <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
     <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>`)}
@@ -1421,11 +1466,29 @@ function newChooser() {
     <p class="small muted" style="margin:0">Truco: en Hoy escribe directamente «cena el viernes a las 9» o «entregar reseña mañana !».</p>
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
+function seccionesCard() {
+  const bot = bottomIds(); const list = navViews(); const hv = db.settings.hiddenViews;
+  const hc = Object.keys(db.settings.hiddenCards || {}); const byView = {};
+  for (const k of hc) { const v = k.slice(0, k.indexOf(':')); byView[v] = (byView[v] || 0) + 1; }
+  const nf = Object.keys(foldsGet()).length;
+  return `<section class="card seccard"><div class="card-h"><h2>Secciones</h2><button class="link" data-a="secReset">Restaurar</button></div>
+    <p class="small muted" style="margin:0">Ordénalas con las flechas, oculta las que no uses y marca con ★ las que quieres a mano en la barra de abajo del móvil (hasta 4; el resto, en «Más»).</p>
+    <ol class="seclist">${list.map(([id, n], i) => { const on = !hv.includes(id); const st = bot.includes(id); return `<li class="${on ? '' : 'off'}">
+      <span class="secic">${ic(I[id] ? id : 'lista', 18)}</span><span class="grow">${esc(n)}</span>
+      <button class="mini star ${st ? 'on' : ''}" data-a="secStar" data-k="${id}" aria-pressed="${st}" aria-label="${st ? 'Quitar de' : 'Poner en'} la barra de abajo: ${esc(n)}" ${!st && (bot.length >= 4 || !on) ? 'disabled' : ''}>★</button>
+      <button class="mini eye" data-a="secVis" data-k="${id}" aria-pressed="${on}" aria-label="${on ? 'Ocultar' : 'Mostrar'} ${esc(n)}" ${id === 'hoy' ? 'disabled' : ''}>${ic(on ? 'ojo' : 'ojoNo', 16)}</button>
+      <button class="mini" data-a="secMove" data-k="${id}" data-d="-1" aria-label="Subir ${esc(n)}" ${i === 0 ? 'disabled' : ''}>${ic('up')}</button><button class="mini" data-a="secMove" data-k="${id}" data-d="1" aria-label="Bajar ${esc(n)}" ${i === list.length - 1 ? 'disabled' : ''}>${ic('down')}</button></li>`; }).join('')}</ol>
+    <p class="small muted" style="margin:0">Ajustes siempre está a mano, aunque ocultes todo lo demás.</p>
+    <div class="srow"><span class="grow">Bloques ocultos ${hc.length ? '<span class="small muted">· ' + Object.entries(byView).map(([v, c]) => esc((VIEWS.find(x => x[0] === v) || [v, v])[1]) + ' (' + c + ')').join(', ') + '</span>' : '<span class="small muted">· ninguno</span>'}</span>${hc.length ? '<button class="btn sm" data-a="cardsShowAll">Mostrar todo</button>' : ''}</div>
+    <div class="srow"><span class="grow">Bloques plegados en este dispositivo <span class="small muted">· ${nf || 'ninguno'}</span></span>${nf ? '<button class="btn sm" data-a="foldsOpenAll">Desplegar todo</button>' : ''}</div>
+    <p class="small muted" style="margin:0">Para plegar un bloque, toca su título. Para ocultar bloques, abre la sección y pulsa «Personalizar esta pantalla», al final.</p></section>`;
+}
 function moreMenu() {
   openSheet(`<h2>Más</h2><div class="row moregrid">
-    ${VIEWS.filter(([id]) => !['hoy', 'agenda', 'tareas', 'correo'].includes(id)).map(([id, n]) => `<a class="btn" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}
+    ${navViews().filter(([id]) => !bottomIds().includes(id) && !db.settings.hiddenViews.includes(id)).map(([id, n]) => `<a class="btn" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}
     <a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a><button class="btn" data-a="desk">${ic('reloj', 18)}Modo escritorio</button>
     <button class="btn" data-a="search">${ic('buscar', 18)}Buscar</button></div>
+    ${(() => { const h = navViews().filter(([id]) => db.settings.hiddenViews.includes(id) && !bottomIds().includes(id)); return h.length ? `<div class="sec">Secciones ocultas</div><div class="row moregrid">${h.map(([id, n]) => `<a class="btn ghost" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}</div>` : ''; })()}
     ${db.projects.length ? `<div class="sec">Proyectos</div><div class="row moregrid">${db.projects.map(p => `<a class="btn" href="#p-${esc(p.id)}" data-a="close"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</a>`).join('')}</div>` : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
 }
@@ -3099,6 +3162,15 @@ document.addEventListener('click', e => {
     deskExit: () => { wakeOff(); location.hash = '#hoy'; },
     readCycle: () => { const l = byId('lists', id); const x = l && l.items.find(x => x.id === b.dataset.i); if (!x) return; const order = ST_READ.map(s => s[0]); x.st = order[(order.indexOf(x.st || 'pendiente') + 1) % 3]; x.d = x.st === 'leido'; commit(); },
     newRoutine: () => { const h = { id: uid(), title: 'Rutina de mañana', days: [], log: {}, color: COLORS[db.habits.length % COLORS.length], steps: ['Hacer la cama', 'Desayunar', 'Mirar la agenda del día'] }; db.habits.push(h); commit(); editHabit(h.id); },
+    fold: () => { const k = b.dataset.k; const f = foldsGet(); if (f[k]) delete f[k]; else f[k] = 1; foldsSet(f); const sec = $(`#main section.card[data-ck="${CSS.escape(k)}"]`); if (sec) { sec.classList.toggle('folded', !!f[k]); const fb = sec.querySelector('.foldbtn'); if (fb) { fb.setAttribute('aria-expanded', String(!f[k])); fb.setAttribute('aria-label', (f[k] ? 'Desplegar' : 'Plegar') + fb.getAttribute('aria-label').replace(/^(Plegar|Desplegar)/, '')); } } },
+    cardHide: () => { const k = b.dataset.k; const h = Object.assign({}, db.settings.hiddenCards); if (h[k]) delete h[k]; else h[k] = 1; db.settings.hiddenCards = h; commit(); setTimeout(() => { const x = $(`[data-a=cardHide][data-k="${CSS.escape(k)}"]`); if (x) x.focus(); }, 30); },
+    cardsEdit: () => { const view = ui.view === 'proyecto' ? 'p-' + (ui.pid || '') : ui.view === 'carrera' ? 'carrera-' + (ui.ctab || 'meritos') : ui.view; ui.editCards = ui.editCards === view ? null : view; render(); if (ui.editCards) window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    secMove: () => { const ids = navViews().map(v => v[0]); const i = ids.indexOf(b.dataset.k), j = i + +b.dataset.d; if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; db.settings.navOrder = ids; commit(); setTimeout(() => { const x = $(`[data-a=secMove][data-k="${b.dataset.k}"][data-d="${b.dataset.d}"]`); if (x && !x.disabled) x.focus(); }, 30); },
+    secStar: () => { const k = b.dataset.k; const cur = bottomIds(); db.settings.bottomNav = cur.includes(k) ? cur.filter(x => x !== k) : cur.concat([k]).slice(0, 4); commit(); },
+    secVis: () => { const k = b.dataset.k; if (k === 'hoy') return; const hv = db.settings.hiddenViews; db.settings.hiddenViews = hv.includes(k) ? hv.filter(x => x !== k) : hv.concat([k]); if (db.settings.hiddenViews.includes(k)) db.settings.bottomNav = bottomIds().filter(x => x !== k); commit(); },
+    secReset: () => { db.settings.navOrder = []; db.settings.bottomNav = BOTTOM0.slice(); db.settings.hiddenViews = []; commit(); toast('Secciones como al principio'); },
+    cardsShowAll: () => { db.settings.hiddenCards = {}; commit(); toast('Todos los bloques visibles'); },
+    foldsOpenAll: () => { foldsSet({}); render(); toast('Todo desplegado'); },
     toggleView: () => { const hv = db.settings.hiddenViews; const k = b.dataset.k; db.settings.hiddenViews = hv.includes(k) ? hv.filter(x => x !== k) : hv.concat([k]); commit(); }
   };
   if (A[a]) A[a]();
