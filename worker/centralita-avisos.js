@@ -57,8 +57,9 @@ export async function run(env, now = Date.now()) {
     changed = true; let gone = false;
     for (const it of due) {
       if (now - it.at > 3600000) continue; // demasiado antiguo
-      const r = await sendPush(env, d.endpoint, it.body);
-      if (r.status === 404 || r.status === 410) { gone = true; break; } sent++;
+      // un fallo con un dispositivo no frena los avisos de los demás
+      let r; try { r = await sendPush(env, d.endpoint, it.body); } catch (e) { continue; }
+      if (r.status === 404 || r.status === 410) { gone = true; break; } if (r.ok) sent++;
     }
     if (gone) delete all[dev]; else d.items = d.items.filter(i => i.at > now + 30000);
   }
@@ -73,7 +74,12 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
     // diagnóstico: dice qué ajustes ve el Worker (nunca sus valores)
-    if (url.pathname === '/estado') return json({ version: '6.18', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
+    // avisos que ya deberían haber salido y siguen ahí: señal de que el Cron (cada minuto) no está funcionando
+    if (url.pathname === '/estado') {
+      let atrasados = 0, masAntiguo = 0, programados = 0;
+      if (env.KV) { const all = JSON.parse(await env.KV.get('all') || '{}'); const now = Date.now(); for (const d of Object.values(all)) for (const i of d.items || []) { programados++; if (i.at < now - 120000) { atrasados++; masAntiguo = Math.max(masAntiguo, Math.round((now - i.at) / 60000)); } } }
+      return json({ version: '6.18.2', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
+    }
     // botones de los avisos: llegan del propio móvil (sin la clave), con una firma que solo pudo hacer quien tiene el TOKEN
     if (req.method === 'POST' && (url.pathname === '/ack' || url.pathname === '/snooze')) {
       const tk = String(env.TOKEN || '').trim(); if (!tk || !env.KV) return json({ error: 'Worker sin configurar' }, 400);

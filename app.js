@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.18.1';
+const VERSION = '6.18.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -206,7 +206,7 @@ function stamp() {
 function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
-function commit() { save(); render(); }
+function commit() { save(); render(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); }, 1500); }
 rebuildSnap();
 try {
   if (!localStorage.getItem('centralita.fix-olfw')) {
@@ -944,6 +944,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.18.2', 'Avisos al momento', ['Lo que apuntas se manda al Worker en segundos (antes podía tardar hasta 2 minutos y perderse si cerrabas la app enseguida)', '«Comprobar» detecta si el Worker no está enviando los avisos (falta el Cron)']],
   ['6.18.1', 'Botones en los avisos (arreglo)', ['Los avisos que ya estaban programados se reprograman para llevar sus botones', 'Con la app abierta ya no sale un segundo aviso sin botones que tapaba el del Worker']],
   ['6.18', 'Botones en los avisos', ['Correo: «Marcar leído» y «Responder» desde la notificación', 'Tareas: «Hecha» y «En 10 min»; eventos: «Recuérdamelo en 10 min»', 'Funciona en Android y en el ordenador (el iPhone no admite botones en los avisos). Necesita el código nuevo del Worker y, para marcar leídos, volver a pegar el script de Gmail']],
   ['6.17.1', 'Móvil', ['Los avisos de la app (correo nuevo, versión nueva…) ya no salen estrechos ni cortados', 'Novedades y los demás paneles se abren por arriba', 'Modo escritorio y menú «Más» ajustados al móvil', 'Novedades, en orden: lo último arriba']],
@@ -3818,19 +3819,20 @@ async function pushEnc(dev, i, url) {
 }
 // Programa los avisos de TODOS tus dispositivos con lo que sabe este (cifrados para cada uno: el Worker no los lee).
 // Así, si apuntas algo en el ordenador, el aviso suena también en el móvil aunque no lo abras.
-async function pushSchedule(force) {
+async function pushSchedule(force, quick) {
   const s = pushSub(); if (!s || !pushBase() || !window.CentralitaPush) return;
   if (pushBusy) { pushAgain = true; return; }
   pushBusy = true;
   try {
-    if (anyOnline()) { try { await fetchRange(T(), addDays(T(), 31)); } catch (e) { /* con lo que haya */ } }
+    if (!quick && anyOnline()) { try { await fetchRange(T(), addDays(T(), 31)); } catch (e) { /* con lo que haya */ } }
     const items = pushItems(); seeClock();
     const q = (gOnline() ? 1 : 0) + gxLive().length + msLive().length;
     let devs = null;
     try { const r = await pushPost('/devices', {}); devs = r.devices || []; } catch (e) { if (!/404|No encontrado|encuentro/.test(e.message)) throw e; }
     const mine = { device: s.device, endpoint: s.endpoint, keys: s.keys };
     const all = devs ? [mine].concat(devs.filter(d => d.device !== s.device && d.endpoint !== s.endpoint)) : [mine];
-    const sig = JSON.stringify([PUSH_FMT, hlcMax, q, all.map(d => d.device).sort(), items.map(i => [i.at, i.title, i.body])]);
+    // sin la versión de los datos: si los avisos no cambian, no se reenvían (el plan gratuito de Cloudflare permite 1000 escrituras al día)
+    const sig = JSON.stringify([PUSH_FMT, q, all.map(d => d.device).sort(), items.map(i => [i.at, i.title, i.body])]);
     if (!force && localStorage.getItem(PUSHSIG) === sig) { pushBusy = false; return; }
     const url = location.origin + location.pathname + '#hoy';
     const list = [];
@@ -3854,13 +3856,14 @@ async function pushCheck() {
   let st;
   try { st = await (await fetch(pushBase() + '/estado')).json(); } catch (e) { openSheet(`<h2>Comprobar el Worker</h2><p>No llego a <code>${esc(pushBase())}</code>. Revisa la dirección.</p><div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Vale</button></div>`); return; }
   const row = (ok, t, fix) => `<div class="srow"><span>${ok ? '✅' : '❌'}</span><span class="grow">${t}${ok ? '' : `<br><span class="small muted">${fix}</span>`}</span></div>`;
-  const old = !st.version || st.version < '6.18';
+  const old = !st.version || st.version < '6.18.2';
   await pushSchedule(true); const ps = pushStat();
   openSheet(`<h2>Comprobar el Worker</h2>
     ${row(st.TOKEN, 'Clave (TOKEN)', 'Settings → Variables and Secrets → añade el secreto <b>TOKEN</b>')}
     ${row(st.VAPID_PUBLIC && st.VAPID_PRIVATE, 'Claves de los avisos (VAPID)', 'Añade los secretos <b>VAPID_PUBLIC</b> y <b>VAPID_PRIVATE</b>')}
     ${row(st.KV, 'Almacén KV enlazado', 'Sin esto no se puede programar ningún aviso. Worker → <b>Bindings</b> → <b>Add binding</b> → <b>KV namespace</b>, Variable name <b>KV</b>')}
     ${row(!old, 'Código al día' + (st.version ? ' (' + esc(st.version) + ')' : ''), 'Worker → <b>Edit code</b>, pega el código nuevo de <a href="https://raw.githubusercontent.com/mtdanta/Centralita/main/worker/centralita-avisos.js" target="_blank" rel="noopener">este enlace</a> y pulsa <b>Deploy</b>. Así el móvil recibe también lo que apuntas en otros dispositivos.')}
+    ${st.atrasados == null ? '' : row(!st.atrasados, st.atrasados ? `El Worker no está enviando: ${st.atrasados} ${st.atrasados === 1 ? 'aviso atrasado' : 'avisos atrasados'} (hasta ${st.minutosDeRetraso} min)` : 'El Worker envía a su hora', 'Falta el Cron. Worker → <b>Settings</b> → <b>Trigger Events</b> → <b>Add</b> → <b>Cron Triggers</b>, escribe <b>* * * * *</b> y guarda.')}
     ${row(ps && ps.ok, ps && ps.ok ? `Avisos programados: ${ps.n} para ${ps.devs} ${ps.devs === 1 ? 'dispositivo' : 'dispositivos'}` : 'Programar los avisos', esc(ps && ps.err || ''))}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="pushTest">Enviar prueba</button><button class="btn pri" data-a="close">Vale</button></div>`);
 }
@@ -4203,7 +4206,7 @@ setInterval(() => {
   }
 }, 30000);
 setInterval(tmDaily, 3600e3); setInterval(() => pushSchedule(), 120000); setInterval(pullInbox, 300000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pushSchedule(); else { clipCheck(false); pullInbox(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pushSchedule(false, true); else { clipCheck(false); pullInbox(); } });
 
 /* ---------- deslizar la agenda ---------- */
 function agShift(dir) {
