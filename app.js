@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.20.3';
+const VERSION = '6.20.4';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1127,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.20.4', 'Tildes en los correos', ['Los correos mal etiquetados ya no salen con «Ã¡» o «�» en vez de tildes y eñes', 'Las vistas previas ya no muestran «&#39;», «&quot;» o «&amp;»', 'Asuntos que llegaban codificados (=?UTF-8?…?=) se ven normales']],
   ['6.20.3', 'Atrás cierra', ['El botón o gesto de «atrás» del móvil cierra el panel abierto (si tienes cambios sin guardar, te avisa: atrás otra vez para descartarlos)', 'Fechas y horas centradas en su campo']],
   ['6.20.1', 'iPhone: formularios', ['Los campos de fecha y hora ya no se montan unos encima de otros en iPhone']],
   ['6.20', 'Calendarios por enlace', ['Añade calendarios de otros con su enlace .ics (universidad, festivos, el de iCloud de tu pareja…): Ajustes → Cuentas → Calendarios por enlace', 'Se ven en la agenda con su color, solo lectura; repeticiones, excepciones y cambios de hora incluidos. Puedes copiar un evento a tu calendario', 'Eliges cómo cuenta cada uno: tuyo (ocupa tu tiempo), de tu pareja (solo para «Hueco juntos») o solo para verlo', 'Seguro: se descargan a través de tu Worker (solo https, sin direcciones internas, con límite de tamaño) y se guardan cifrados si tienes PIN', 'Los avisos se quitan solos al marcar el correo como leído (en la app, desde otro dispositivo o en Gmail) o la tarea como hecha']],

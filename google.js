@@ -1,6 +1,30 @@
 /* Centralita — conexión con Google (Calendar, Gmail, Tasks y Drive para sincronizar) */
 (function (g) {
   'use strict';
+
+  /* ---- texto de los correos: tildes y eñes bien aunque el correo venga mal etiquetado ---- */
+  // 1) si los bytes son UTF-8 válido, es UTF-8 (aunque diga «iso-8859-1»: así se evita «Ã¡» en vez de «á»)
+  // 2) si no, la codificación que declara la parte o la página (<meta charset>), y si no hay, windows-1252 (la habitual en español)
+  function bytesText(u, charset) {
+    let hasHigh = false; for (let i = 0; i < u.length; i++) if (u[i] > 127) { hasHigh = true; break; }
+    if (!hasHigh) return new TextDecoder('utf-8').decode(u);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch (e) { /* no es UTF-8 */ }
+    let cs = (charset || '').toLowerCase();
+    if (!cs || /utf-?8/.test(cs)) { const head = new TextDecoder('windows-1252').decode(u.subarray(0, 4096)); cs = ((head.match(/<meta[^>]+charset=["']?([\w-]+)/i) || [])[1] || '').toLowerCase(); if (!cs || /utf-?8/.test(cs)) cs = 'windows-1252'; }
+    try { return new TextDecoder(cs).decode(u); } catch (e) { return new TextDecoder('windows-1252').decode(u); }
+  }
+  // «&#39;», «&quot;», «&amp;»… de las vistas previas de Gmail, como texto normal
+  const unEnt = t => /&(#\d+|#x[\da-f]+|[a-z]+);/i.test(t) ? (new DOMParser().parseFromString('<!doctype html><body>' + t.replace(/</g, '&lt;'), 'text/html').body.textContent || t) : t;
+  // asuntos y nombres que llegan aún codificados (=?UTF-8?Q?…?=) o con tildes rotas (Ã¡)
+  function fixText(t) {
+    t = String(t || '');
+    if (/=\?[\w-]+\?[QB]\?/i.test(t)) t = t.replace(/=\?([\w-]+)\?([QB])\?([^?]*)\?=\s*(?==\?)?/gi, (m, cs, e, x) => {
+      try { const bytes = e.toUpperCase() === 'B' ? Uint8Array.from(atob(x), c => c.charCodeAt(0)) : Uint8Array.from(x.replace(/_/g, ' ').replace(/=([\da-f]{2})/gi, (q, h) => String.fromCharCode(parseInt(h, 16))), c => c.charCodeAt(0)); return bytesText(bytes, cs); } catch (err) { return m; }
+    });
+    if (/[ÃÂ][\u0080-¿]/.test(t)) { try { const u = Uint8Array.from(t, c => c.charCodeAt(0) & 255); const r = new TextDecoder('utf-8', { fatal: true }).decode(u); if (r.length < t.length) t = r; } catch (e) { /* no era eso */ } }
+    return t;
+  }
+
   const SCOPES = [
     'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/gmail.modify',
@@ -193,7 +217,7 @@
       const msgs = await Promise.all(ids.map(id => api(`gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`).catch(() => null)));
       return msgs.filter(Boolean).map(m => {
         const from = header(m, 'From');
-        return { id: m.id, thread: m.threadId, subject: header(m, 'Subject') || '(sin asunto)', from: from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from, fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], date: +m.internalDate, snippet: m.snippet || '', unread: (m.labelIds || []).includes('UNREAD') };
+        return { id: m.id, thread: m.threadId, subject: fixText(header(m, 'Subject')) || '(sin asunto)', from: fixText(from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from), fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], date: +m.internalDate, snippet: fixText(unEnt(m.snippet || '')), unread: (m.labelIds || []).includes('UNREAD') };
       });
     },
     modify: (id, add, remove) => api(`gmail/v1/users/me/messages/${id}/modify`, { method: 'POST', body: J({ addLabelIds: add || [], removeLabelIds: remove || [] }) }),
@@ -201,7 +225,7 @@
     async get(id) {
       const m = await api(`gmail/v1/users/me/messages/${enc(id)}?format=full`);
       let html = '', text = ''; const files = [];
-      const dec = (data, charset) => { const b = atob(data.replace(/-/g, '+').replace(/_/g, '/')); const u = Uint8Array.from(b, c => c.charCodeAt(0)); try { return new TextDecoder(charset || 'utf-8').decode(u); } catch (e) { return new TextDecoder().decode(u); } };
+      const dec = (data, charset) => bytesText(Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), charset);
       const walk = p => {
         if (!p) return; const ct = (header({ payload: p }, 'Content-Type') || p.mimeType || '').toLowerCase(); const cs = (ct.match(/charset="?([\w-]+)/) || [])[1];
         if (p.filename) files.push({ name: p.filename, size: (p.body && p.body.size) || 0 });
@@ -211,7 +235,7 @@
       };
       walk(m.payload);
       const from = header(m, 'From');
-      return { id: m.id, thread: m.threadId, subject: header(m, 'Subject') || '(sin asunto)', from: from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from, fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], to: header(m, 'To'), cc: header(m, 'Cc'), date: +m.internalDate, html, text, files, unread: (m.labelIds || []).includes('UNREAD') };
+      return { id: m.id, thread: m.threadId, subject: fixText(header(m, 'Subject')) || '(sin asunto)', from: fixText(from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || from), fromAddr: (from.match(/<([^>]+)>/) || [, from])[1], to: header(m, 'To'), cc: header(m, 'Cc'), date: +m.internalDate, html, text, files, unread: (m.labelIds || []).includes('UNREAD') };
     },
     async unreadIds(q) {
       let ids = [], page = '';
@@ -232,6 +256,7 @@
   const main = make(null);
   const clients = {};
   const client = acct => clients[acct] || (clients[acct] = Object.assign({ email: acct, valid: () => valid(acct) }, make(acct)));
+  g.CentralitaText = { bytesText, fixText, unEnt };
   g.CentralitaGoogle = { freeBusy: main.freeBusy, signIn, signOut, handleRedirect, valid, has, api: main.api, drive: main.drive, cal: main.cal, tasks: main.tasks, gmail: main.gmail, redirectUri, token: () => tok, client, addExtra, GCOL,
     /** permisos que Google NO concedió (si en la pantalla de Google se desmarcó alguna casilla) */
     missing: () => { const t = tokFor(null); if (!t || !t.scope) return []; return SCOPES.split(' ').filter(x => !t.scope.split(' ').includes(x)).map(x => ({ calendar: 'Calendar', 'gmail.modify': 'Gmail', tasks: 'Tasks', 'drive.appdata': 'sincronización (Drive)' })[x.split('/').pop()] || x); } };
