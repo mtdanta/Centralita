@@ -1,16 +1,28 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.20.5';
+const CACHE = 'centralita-v6.21.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+// «reload»: al instalar una versión, baja los archivos del servidor (no una copia vieja del navegador)
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+const SHELL_PATHS = new Set(SHELL.map(u => new URL(u, self.location).pathname));
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    // Red primero (para recibir actualizaciones), caché si no hay conexión
-    // «no-cache»: pregunta siempre al servidor si hay versión nueva (sin esperar a que caduque la caché del navegador)
-    e.respondWith(fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' })).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return r; }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
+    // La app se abre al instante desde lo guardado en el teléfono. Las versiones nuevas llegan aparte:
+    // el navegador comprueba este archivo, instala la nueva en segundo plano y la app ofrece «Actualizar».
+    const shell = req.mode === 'navigate' || SHELL_PATHS.has(url.pathname);
+    e.respondWith(caches.open(CACHE).then(async c => {
+      const hit = (await c.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await c.match('./index.html') : null);
+      if (hit) {
+        // lo que no es de la app en sí (imágenes de la web…): se usa lo guardado y se refresca para la próxima vez
+        if (!shell) e.waitUntil(fetch(req).then(r => r.ok ? c.put(req, r) : null).catch(() => null));
+        return hit;
+      }
+      try { const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; }
+      catch (err) { return (await c.match('./index.html')) || Response.error(); }
+    }));
   } else if (url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com') || url.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); return res; })));
   }
