@@ -806,3 +806,11 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);ba
 @media (max-width:600px){.foot > .btn.ghost:first-child,.foot > button.ghost:first-child{flex-basis:100%;justify-content:flex-start}}
 /* campos en fila con etiquetas de distinta altura: alineados por abajo */
 .panel .row:has(> label.f){align-items:end}
+
+/* calendarios por enlace */
+.icsrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.icsrow .grow{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.icsrow .dot,.panel p .dot{width:12px;height:12px;flex:none;border-radius:99px;display:inline-block;vertical-align:-1px}
+.icsnotes{white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.5;background:var(--soft);padding:10px 12px;border-radius:10px;max-height:40vh;overflow:auto;overflow-wrap:anywhere;margin:0}
+.icshelp summary{cursor:pointer;color:var(--accent-ink)}
+.icshelp ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}

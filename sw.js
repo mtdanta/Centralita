@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.19.3';
+const CACHE = 'centralita-v6.20.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -52,11 +52,12 @@ self.addEventListener('notificationclick', e => {
   const url = (n.data && n.data.url) || './'; const d = (n.data && n.data.d) || {};
   if (e.action === 'read' && d.mid) {
     e.waitUntil(Promise.all([
+      self.registration.getNotifications({ tag: n.tag }).then(ns => ns.forEach(x => x.close())).catch(() => null),
       d.w && d.ack ? fetch(d.w + '/ack', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ mid: d.mid, ack: d.ack }) }).catch(() => null) : null,
       tell({ t: 'read', mid: d.mid })
     ]));
   } else if (e.action === 'reply' && d.mid) e.waitUntil(openUrl(url.replace(/#.*$/, '') + '#correo/' + encodeURIComponent(d.mid)));
-  else if (e.action === 'done' && d.id) e.waitUntil(queuePut({ t: 'done', id: d.id, at: Date.now() }).then(() => tell({ t: 'q' })));
+  else if (e.action === 'done' && d.id) e.waitUntil(self.registration.getNotifications({ tag: n.tag }).then(ns => ns.forEach(x => x.close())).catch(() => null).then(() => queuePut({ t: 'done', id: d.id, at: Date.now() })).then(() => tell({ t: 'q' })));
   else if (e.action === 'snooze') e.waitUntil(snooze(d).catch(() => null));
   // tocar el aviso (sin botón): abre directamente esa tarea, ese evento o ese correo
   else {

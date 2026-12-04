@@ -8,6 +8,7 @@
                        desde tu script de Google (requiere TOKEN). Este sí lo cifra el Worker.
    - POST /ack       → «Marcar leído» desde un aviso de correo (firmado; sin TOKEN). Lo apunta para el script de Gmail.
    - POST /snooze    → «Recuérdamelo en 10 min» desde un aviso (firmado por dispositivo; sin TOKEN)
+   - POST /ics       → descarga un calendario por enlace (.ics) para la app, que no puede pedirlo directamente (requiere TOKEN)
    - POST /readq     → el script de Gmail recoge los correos que marcaste como leídos (requiere TOKEN)
    - Cron (cada minuto) → envía los avisos que tocan.
    Variables: VAPID_PUBLIC, VAPID_PRIVATE (JWK), TOKEN, SUBJECT (opcional, mailto:…), ORIGIN (opcional)
@@ -78,7 +79,7 @@ export default {
     if (url.pathname === '/estado') {
       let atrasados = 0, masAntiguo = 0, programados = 0;
       if (env.KV) { const all = JSON.parse(await env.KV.get('all') || '{}'); const now = Date.now(); for (const d of Object.values(all)) for (const i of d.items || []) { programados++; if (i.at < now - 120000) { atrasados++; masAntiguo = Math.max(masAntiguo, Math.round((now - i.at) / 60000)); } } }
-      return json({ version: '6.18.2', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
+      return json({ version: '6.20', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
     }
     // botones de los avisos: llegan del propio móvil (sin la clave), con una firma que solo pudo hacer quien tiene el TOKEN
     if (req.method === 'POST' && (url.pathname === '/ack' || url.pathname === '/snooze')) {
@@ -119,6 +120,22 @@ export default {
       };
       if (Array.isArray(b.list)) b.list.forEach(x => put(x, b.ver, b.q)); else if (b.device && b.endpoint) put(b, b.ver, b.q); else return json({ error: 'Faltan datos' }, 400);
       await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n, stale });
+    }
+    // calendarios por enlace: solo https, sin direcciones internas, tamaño y tiempo limitados, y solo si parece un .ics
+    if (req.method === 'POST' && url.pathname === '/ics') {
+      const b = await req.json().catch(() => ({}));
+      let u; try { u = new URL(String(b.url || '').trim().replace(/^webcals?:\/\//i, 'https://')); } catch (e) { return json({ error: 'El enlace no es válido' }, 400); }
+      const bad = h => /^(localhost|.*\.(local|internal|lan|home|arpa))$/i.test(h) || /^[\d.]+$/.test(h) || h.includes(':') || h.includes('[');
+      if (u.protocol !== 'https:' || bad(u.hostname) || u.username || u.password) return json({ error: 'Solo enlaces https a un servidor público' }, 400);
+      let r;
+      try { r = await fetch(u.toString(), { headers: { 'User-Agent': 'Centralita (calendario por enlace)', Accept: 'text/calendar, text/plain;q=0.8, */*;q=0.1' }, redirect: 'follow', signal: AbortSignal.timeout(15000) }); }
+      catch (e) { return json({ error: 'No pude descargarlo (el servidor no responde)' }, 502); }
+      try { const fin = new URL(r.url || u.toString()); if (fin.protocol !== 'https:' || bad(fin.hostname)) return json({ error: 'El enlace redirige a un sitio no permitido' }, 400); } catch (e) { /* sin URL final */ }
+      if (!r.ok) return json({ error: r.status === 404 ? 'Ese calendario no existe (404). ¿Has copiado el enlace entero?' : r.status === 401 || r.status === 403 ? 'Ese calendario es privado: hace falta su enlace secreto o público' : 'El servidor del calendario respondió ' + r.status }, 502);
+      const buf = await r.arrayBuffer(); if (buf.byteLength > 4e6) return json({ error: 'El calendario es demasiado grande (más de 4 MB)' }, 413);
+      const text = new TextDecoder().decode(buf);
+      if (!/BEGIN:VCALENDAR/.test(text)) return json({ error: 'Eso no parece un calendario .ics (quizá es la página web del calendario, no su enlace iCal)' }, 422);
+      return new Response(text, { headers: { ...cors, 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
     if (req.method === 'POST' && url.pathname === '/readq') {
       const q = JSON.parse(await env.KV.get('readq') || '[]'); if (q.length) await env.KV.put('readq', '[]'); return json({ ids: q });

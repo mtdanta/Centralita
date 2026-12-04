@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.19.3';
+const VERSION = '6.20.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -206,7 +206,7 @@ function stamp() {
 function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
-function commit() { save(); render(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); }, 1500); }
+function commit() { save(); render(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); notifSweep(); }, 1500); }
 rebuildSnap();
 try {
   if (!localStorage.getItem('centralita.fix-olfw')) {
@@ -281,6 +281,186 @@ function putItem(raw, src, calId) {
   const it = calApi(src).toItem(raw, c); it.src = src; GC.events.set(evKey(it), it); return it;
 }
 
+
+/* ---------- Calendarios por enlace (.ics): solo lectura, a través de tu Worker ---------- */
+// El enlace de un calendario privado funciona como una contraseña: va en tus ajustes (cifrados si cifras Drive)
+// y los eventos descargados se guardan en este dispositivo (cifrados si tienes PIN).
+const ICSK = 'centralita.icscache';
+const icsSubs = () => (Array.isArray(db.settings.ics) ? db.settings.ics : []);
+const icsSub = id => icsSubs().find(x => x.id === id);
+let ICS = (() => { try { return JSON.parse(LS.get(ICSK) || '{}'); } catch (e) { return {}; } })();
+const icsSave = () => { try { LS.set(ICSK, JSON.stringify(ICS)); } catch (e) { /* sin sitio */ } };
+// lectura completa de un .ics: repeticiones (RRULE), excepciones (EXDATE) y cambios sueltos (RECURRENCE-ID)
+function icsRaw(txt) {
+  const lines = txt.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+  const un = v => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+  const dt = v => {
+    const m = String(v).trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/); if (!m) return null;
+    if (!m[4]) return { d: `${m[1]}-${m[2]}-${m[3]}` };
+    const x = m[7] ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    return { d: ds(x), t: pad(x.getHours()) + ':' + pad(x.getMinutes()) };
+  };
+  const dur = v => { const m = String(v).match(/^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/); return m ? ((+m[1] || 0) * 7 * 1440) + ((+m[2] || 0) * 1440) + ((+m[3] || 0) * 60) + (+m[4] || 0) : 0; };
+  const out = []; let cur = null, depth = 0; let calName = '';
+  for (const ln of lines) {
+    if (ln === 'BEGIN:VEVENT') { cur = { ex: [] }; depth = 0; continue; }
+    if (ln === 'END:VEVENT') { if (cur) out.push(cur); cur = null; continue; }
+    if (!cur) { if (ln.startsWith('X-WR-CALNAME:')) calName = un(ln.slice(13)).trim(); continue; }
+    if (ln.startsWith('BEGIN:')) { depth++; continue; } if (ln.startsWith('END:')) { depth--; continue; } if (depth > 0) continue;
+    const i = ln.indexOf(':'); if (i < 0) continue;
+    const key = ln.slice(0, i).split(';')[0].toUpperCase(); const val = ln.slice(i + 1);
+    if (key === 'UID') cur.uid = val.trim();
+    else if (key === 'SUMMARY') cur.title = un(val).trim();
+    else if (key === 'DESCRIPTION') cur.notes = un(val).trim().slice(0, 4000);
+    else if (key === 'LOCATION') cur.place = un(val).trim().slice(0, 300);
+    else if (key === 'URL') cur.url = val.trim();
+    else if (key === 'DTSTART') cur.s = dt(val);
+    else if (key === 'DTEND') cur.e = dt(val);
+    else if (key === 'DURATION') cur.dur = dur(val);
+    else if (key === 'RRULE') cur.rr = val.trim();
+    else if (key === 'EXDATE') val.split(',').forEach(v => { const x = dt(v); if (x) cur.ex.push(x.d); });
+    else if (key === 'RECURRENCE-ID') { const x = dt(val); if (x) cur.rid = x.d; }
+    else if (key === 'STATUS') cur.status = val.trim().toUpperCase();
+    else if (key === 'TRANSP') cur.transp = val.trim().toUpperCase();
+  }
+  const evs = out.filter(e => e.s && e.status !== 'CANCELLED').map(e => {
+    const allDay = !e.s.t;
+    let len = 0; // minutos (con hora) o días (todo el día)
+    if (allDay) len = e.e && e.e.d ? Math.max(1, daysBetween(e.s.d, e.e.d)) : Math.max(1, Math.round((e.dur || 1440) / 1440));
+    else if (e.e && e.e.t) len = Math.max(0, daysBetween(e.s.d, e.e.d) * 1440 + toMin(e.e.t) - toMin(e.s.t)); else len = e.dur || 60;
+    return { uid: e.uid || (e.title + e.s.d), title: (e.title || '(sin título)').slice(0, 300), d: e.s.d, t: e.s.t || '', allDay, len, rr: e.rr || '', ex: e.ex, rid: e.rid || '', place: e.place || '', notes: e.notes || '', url: e.url || '', free: e.transp === 'TRANSPARENT' };
+  });
+  return { name: calName, evs };
+}
+const DOWK = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+// fechas en las que cae un evento, entre from y to (incluidas)
+function icsDates(e, from, to) {
+  if (!e.rr) return e.d >= addDays(from, -(e.allDay ? e.len : 1)) && e.d <= to ? [e.d] : [];
+  const R = {}; e.rr.split(';').forEach(p => { const [k, v] = p.split('='); if (k) R[k.toUpperCase()] = (v || '').toUpperCase(); });
+  const iv = Math.max(1, +R.INTERVAL || 1), cnt = +R.COUNT || 0;
+  const until = R.UNTIL ? (R.UNTIL.slice(0, 4) + '-' + R.UNTIL.slice(4, 6) + '-' + R.UNTIL.slice(6, 8)) : '9999-12-31';
+  const end = until < to ? until : to; const ex = new Set(e.ex); const out = []; let n = 0;
+  const push = d => { if (d < e.d) return true; n++; if (cnt && n > cnt) return false; if (d > end) return false; if (d >= addDays(from, -(e.allDay ? e.len : 1)) && !ex.has(d)) out.push(d); return true; };
+  const byday = (R.BYDAY || '').split(',').filter(Boolean);
+  const f = R.FREQ; let guard = 0;
+  if (f === 'DAILY') { for (let d = e.d; guard++ < 3000; d = addDays(d, iv)) if (!push(d)) break; }
+  else if (f === 'WEEKLY') {
+    const days = byday.length ? byday.map(x => DOWK[x.slice(-2)]).filter(x => x != null).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)) : [wd(e.d)];
+    let wk = addDays(e.d, -((wd(e.d) + 6) % 7));
+    outer: for (; guard++ < 1500; wk = addDays(wk, 7 * iv)) { for (const x of days) { const d = addDays(wk, (x + 6) % 7); if (!push(d)) break outer; } if (wk > end) break; }
+  } else if (f === 'MONTHLY' || f === 'YEARLY') {
+    const [y0, m0, d0] = e.d.split('-').map(Number); const step = f === 'YEARLY' ? 12 * iv : iv;
+    const bmd = R.BYMONTHDAY ? R.BYMONTHDAY.split(',').map(Number) : null;
+    for (let k = 0; guard++ < 600; k += step) {
+      const y = y0 + Math.floor((m0 - 1 + k) / 12), m = (m0 - 1 + k) % 12; const last = new Date(y, m + 1, 0).getDate();
+      let ds_ = [];
+      if (byday.length && f === 'MONTHLY') {
+        for (const b of byday) { const mm = b.match(/^([+-]?\d+)?([A-Z]{2})$/); if (!mm) continue; const want = DOWK[mm[2]]; const all = []; for (let dd = 1; dd <= last; dd++) if (new Date(y, m, dd).getDay() === want) all.push(dd); const o = +mm[1] || 0; const pick = o > 0 ? [all[o - 1]] : o < 0 ? [all[all.length + o]] : all; pick.filter(Boolean).forEach(dd => ds_.push(dd)); }
+      } else ds_ = (bmd || [d0]).map(x => x < 0 ? last + 1 + x : x).filter(x => x >= 1 && x <= last);
+      let stop = false; for (const dd of ds_.sort((a, b) => a - b)) { if (!push(`${y}-${pad(m + 1)}-${pad(dd)}`)) { stop = true; break; } } if (stop || `${y}-${pad(m + 1)}-01` > end) break;
+    }
+  } else return e.d >= from && e.d <= to ? [e.d] : [];
+  return out;
+}
+// eventos de los calendarios por enlace, por día (se recalcula al cambiar algo)
+let icsMemo = null;
+function icsByDay() {
+  const key = icsSubs().map(x => x.id + (x.on !== false) + x.color + x.uso + x.name).join() + '|' + T() + '|' + Object.values(ICS).map(c => c.t).join();
+  if (icsMemo && icsMemo.key === key) return icsMemo.map;
+  const map = {}; const from = addDays(T(), -62), to = addDays(T(), 400);
+  for (const sub of icsSubs()) {
+    if (sub.on === false) continue; const c = ICS[sub.id]; if (!c || !c.evs) continue;
+    const moved = new Set(c.evs.filter(e => e.rid).map(e => e.uid + '|' + e.rid));
+    for (const e of c.evs) for (const d0 of icsDates(e, from, to)) {
+      if (!e.rid && moved.has(e.uid + '|' + d0)) continue;
+      const span = e.allDay ? e.len : Math.max(1, Math.ceil((toMin(e.t || '00:00') + e.len) / 1440));
+      const endT = e.allDay ? '' : (() => { const m = (toMin(e.t) + e.len) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); })();
+      const endD = e.allDay ? addDays(d0, e.len) : addDays(d0, Math.floor((toMin(e.t) + e.len) / 1440));
+      const ev = { src: 'ics:' + sub.id, cal: sub.id, gid: e.uid + '@' + d0, title: e.title, date: d0, start: e.t, end: endT, endDate: e.allDay ? endD : (endD > d0 ? endD : ''), allDay: e.allDay, place: e.place, notes: e.notes, url: e.url, color: sub.color || COLORS[7], calName: sub.name, free: e.free || sub.uso !== 'mio', pareja: sub.uso === 'pareja', ics: true };
+      for (let i = 0; i < span; i++) { const d = addDays(d0, i); (map[d] = map[d] || []).push(ev); }
+    }
+  }
+  icsMemo = { key, map }; return map;
+}
+const icsOn = d => (icsByDay()[d] || []).filter((e, i, a) => a.indexOf(e) === i);
+const icsFind = key => { for (const list of Object.values(icsByDay())) for (const e of list) if (evKey(e) === key) return e; return null; };
+async function icsFetch(sub) {
+  if (!pushBase() || !pushCfg().token) throw new Error('Necesitas tu Worker (Ajustes → Avisos con la app cerrada)');
+  let r;
+  try { r = await fetch(pushBase() + '/ics', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pushCfg().token }, body: JSON.stringify({ url: sub.url }) }); }
+  catch (e) { throw new Error('No llego a tu Worker'); }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error || ''; } catch (e) { /* sin cuerpo */ } throw new Error(r.status === 404 ? 'Tu Worker no tiene esta función: pega su código nuevo' : m || 'HTTP ' + r.status); }
+  return icsRaw(await r.text());
+}
+async function icsRefresh(force) {
+  let changed = false;
+  for (const sub of icsSubs()) {
+    const c = ICS[sub.id] || {}; if (!force && c.t && Date.now() - c.t < 3 * 3600e3 && c.url === sub.url) continue;
+    try { const r = await icsFetch(sub); ICS[sub.id] = { t: Date.now(), url: sub.url, n: r.evs.length, evs: r.evs, err: '' }; }
+    catch (e) { ICS[sub.id] = Object.assign({}, c, { t: Date.now(), url: sub.url, err: e.message }); }
+    changed = true;
+  }
+  for (const id of Object.keys(ICS)) if (!icsSub(id)) { delete ICS[id]; changed = true; }
+  if (changed) { icsSave(); icsMemo = null; if (sheet.hidden) render(); }
+}
+function icsCard() {
+  const subs = icsSubs(); const ok = pushBase() && pushCfg().token;
+  return `<section class="card icscard"><div class="card-h"><h2>Calendarios por enlace</h2>${ok ? '<button class="link" data-a="icsNew">+ Añadir</button>' : ''}</div>
+    <p class="small muted" style="margin:0">Calendarios de otros a partir de su enlace .ics: horarios de la universidad, festivos, el calendario de iCloud de ${esc(pj().name || 'tu pareja')}… Se ven en tu agenda (solo lectura) y se actualizan cada pocas horas.</p>
+    ${ok ? '' : '<p class="small" style="margin:0">Funcionan a través de tu Worker: configúralo antes en <a href="#ajustes/avisos">Avisos con la app cerrada</a>.</p>'}
+    ${subs.map(x => { const c = ICS[x.id] || {}; return `<div class="icsrow"><i class="dot" style="background:${esc(x.color || COLORS[7])}"></i><div class="grow"><b>${esc(x.name)}</b>
+      <span class="small ${c.err ? 'od' : 'muted'}">${c.err ? '⚠ ' + esc(c.err) : c.t ? `${c.n || 0} ${c.n === 1 ? 'evento' : 'eventos'} · ${ago(c.t)}` : 'Sin descargar todavía'} · ${x.uso === 'pareja' ? 'de ' + esc(pj().name || 'tu pareja') : x.uso === 'info' ? 'solo informativo' : 'cuenta como ocupado'}${x.on === false ? ' · oculto' : ''}</span></div>
+      <button class="btn sm" data-a="icsEdit" data-id="${esc(x.id)}">Editar</button></div>`; }).join('')}
+    ${subs.length ? `<div class="foot"><button class="btn sm" data-a="icsRefresh">${ic('sync', 15)}Actualizar ahora</button></div>` : ''}</section>`;
+}
+function icsForm(id) {
+  const x = id ? icsSub(id) : { name: '', url: '', color: COLORS[5], uso: 'mio', on: true, notify: false };
+  openSheet(`<form data-f="icsSave"><h2>${id ? 'Calendario por enlace' : 'Añadir calendario por enlace'}</h2>
+    <label class="f">Nombre<input name="name" value="${esc(x.name)}" placeholder="Horario de la facultad" maxlength="60" autocomplete="off"></label>
+    <label class="f">Enlace del calendario<input name="url" value="${esc(x.url)}" type="url" inputmode="url" placeholder="webcal://… o https://….ics" autocomplete="off" spellcheck="false" required></label>
+    <details class="icshelp"><summary class="small">¿Dónde está el enlace?</summary><ul class="small">
+      <li><b>Google Calendar</b> (ordenador): ⚙ Configuración → el calendario → <i>Dirección secreta en formato iCal</i>.</li>
+      <li><b>iCloud</b> (iPhone): app Calendario → Calendarios → ⓘ junto al calendario → activa <i>Calendario público</i> → <i>Compartir enlace</i>.</li>
+      <li><b>Outlook</b>: Configuración → Calendario → Calendarios compartidos → <i>Publicar un calendario</i> → enlace ICS.</li>
+      <li><b>Universidad, festivos…</b>: busca «suscribirse», «iCal» o «.ics».</li></ul></details>
+    <p class="small muted" style="margin:0">🔒 Un enlace privado funciona como una contraseña: quien lo tenga ve ese calendario. Se guarda con tus ajustes${db.settings.driveEnc ? ' (cifrados en Drive)' : ''} y se descarga a través de tu Worker.</p>
+    <div class="f">Color<div class="chips">${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${x.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
+    <label class="f">Cómo cuenta<select name="uso"><option value="mio" ${x.uso === 'mio' ? 'selected' : ''}>Es mío: ocupa mi tiempo</option><option value="pareja" ${x.uso === 'pareja' ? 'selected' : ''}>Es de ${esc(pj().name || 'mi pareja')}: solo para «Hueco juntos»</option><option value="info" ${x.uso === 'info' ? 'selected' : ''}>Solo para verlo (festivos…)</option></select></label>
+    <label class="check"><input type="checkbox" name="on" ${x.on !== false ? 'checked' : ''}>Mostrar en la agenda</label>
+    <label class="check"><input type="checkbox" name="notify" ${x.notify ? 'checked' : ''}>Avisarme de sus eventos</label>
+    <p class="small" id="icsMsg" aria-live="polite" style="margin:0"></p>
+    <div class="foot">${id ? '<button type="button" class="btn ghost danger" data-a="icsDel">Quitar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">${id ? 'Guardar' : 'Probar y añadir'}</button></div></form>`, { kind: 'ics', id });
+}
+async function icsSubmit(f) {
+  const c = sheetCtx; const g = n => String(new FormData(f).get(n) || '').trim();
+  let url = g('url').replace(/^webcals?:\/\//i, 'https://'); const msg = $('#icsMsg');
+  try { const u = new URL(url); if (u.protocol !== 'https:') throw 0; } catch (e) { msg.className = 'small od'; msg.textContent = 'Pega el enlace completo, que empiece por https:// o webcal://'; return; }
+  const data = { name: g('name').slice(0, 60), url, color: g('color') || COLORS[5], uso: g('uso') || 'mio', on: !!new FormData(f).get('on'), notify: !!new FormData(f).get('notify') };
+  const old = c.id ? icsSub(c.id) : null;
+  if (!old || old.url !== url) {
+    msg.className = 'small muted'; msg.textContent = 'Descargando…'; f.querySelector('[type=submit]').disabled = true;
+    try {
+      const r = await icsFetch(data); if (!data.name) data.name = (r.name || new URL(url).hostname).slice(0, 60);
+      const id = c.id || uid(); ICS[id] = { t: Date.now(), url, n: r.evs.length, evs: r.evs, err: '' }; icsSave();
+      data.id = id;
+    } catch (e) { msg.className = 'small od'; msg.textContent = e.message; f.querySelector('[type=submit]').disabled = false; return; }
+  }
+  if (!data.name) data.name = 'Calendario';
+  const list = icsSubs().slice();
+  if (old) Object.assign(list[list.indexOf(old)], data); else list.push(Object.assign({ id: data.id || uid() }, data));
+  db.settings.ics = list; icsMemo = null; closeSheet(); commit();
+  const n = (ICS[(old || list[list.length - 1]).id] || {}).n || 0; toast(old ? 'Guardado' : `Añadido: ${n} ${n === 1 ? 'evento' : 'eventos'}`);
+}
+function icsView(e) {
+  const sub = icsSub(e.cal) || {};
+  const when = cap(fmt(e.date, { weekday: 'long', day: 'numeric', month: 'long' })) + (e.allDay ? (e.endDate && daysBetween(e.date, e.endDate) > 1 ? ' – ' + fmt(addDays(e.endDate, -1), { day: 'numeric', month: 'long' }) : ' · todo el día') : ' · ' + e.start + (e.end ? '–' + e.end : ''));
+  const link = /^https:\/\//.test(e.url || '') ? e.url : '';
+  openSheet(`<h2>${esc(e.title)}</h2><p class="small" style="margin:0"><i class="dot" style="background:${esc(e.color)}"></i> ${esc(sub.name || 'Calendario por enlace')} · <span class="muted">solo lectura</span></p>
+    <p style="margin:0">${esc(when)}</p>${e.place ? `<p class="small" style="margin:0">${ic('mapa', 14)} ${esc(e.place)}</p>` : ''}
+    ${e.notes ? `<pre class="icsnotes">${esc(e.notes).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>')}</pre>` : ''}
+    <div class="foot">${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${ic('abrir', 15)}Abrir</a>` : ''}<button class="btn sm" data-a="icsCopy" data-id="${esc(evKey(e))}">${ic('agenda', 15)}Copiar a mi calendario</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`, { kind: 'icsView' });
+}
+
 /* ---------- consultas ---------- */
 function eventsOn(d) {
   return db.events.filter(e => e.repeat === 'weekly'
@@ -294,6 +474,7 @@ function extEventsOn(d) {
     if (e.src === 'g' && !gConnected()) continue;
     if (e.allDay ? (e.date <= d && d < e.endDate) : (e.date === d || (e.endDate && e.date < d && (d < e.endDate || (d === e.endDate && e.end > '00:00'))))) out.push(e);
   }
+  for (const e of icsOn(d)) out.push(e);
   return out;
 }
 function agendaOn(d) {
@@ -306,7 +487,7 @@ function agendaOn(d) {
     return Object.assign(base, { start: '', end: '', sub: ['continúa · todo el día', base.sub].filter(Boolean).join(' · '), bs: 0, be: 1440 });
   };
   const items = eventsOn(d).map(e => span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
-  for (const e of extEventsOn(d)) items.push(span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal }));
+  for (const e of extEventsOn(d)) items.push(span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal, free: !!(e.ics && e.free), pareja: !!e.pareja, ics: !!e.ics }));
   for (const t of db.tasks) if (t.plan === d && t.time) {
     const p = proj(t.project);
     items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: addMinutes(t.time, t.est || 60), bs: toMin(t.time), be: toMin(addMinutes(t.time, t.est || 60)), color: p ? p.color : COLORS[1], sub: (t.repeat ? 'tarea que se repite' : 'tarea') + (p ? ' · ' + p.name : ''), done: t.done });
@@ -946,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.20', 'Calendarios por enlace', ['Añade calendarios de otros con su enlace .ics (universidad, festivos, el de iCloud de tu pareja…): Ajustes → Cuentas → Calendarios por enlace', 'Se ven en la agenda con su color, solo lectura; repeticiones, excepciones y cambios de hora incluidos. Puedes copiar un evento a tu calendario', 'Eliges cómo cuenta cada uno: tuyo (ocupa tu tiempo), de tu pareja (solo para «Hueco juntos») o solo para verlo', 'Seguro: se descargan a través de tu Worker (solo https, sin direcciones internas, con límite de tamaño) y se guardan cifrados si tienes PIN', 'Los avisos se quitan solos al marcar el correo como leído (en la app, desde otro dispositivo o en Gmail) o la tarea como hecha']],
   ['6.19.3', 'Avisos que te llevan', ['Al tocar un aviso con la app cerrada o bloqueada, te lleva a esa tarea, evento o correo en cuanto desbloqueas (también en iPhone)']],
   ['6.19.2', 'Móvil: textos de botones', ['En «Añadir», las plantillas, los menús y los pies de los formularios, los textos largos pasan a dos líneas en vez de salirse del botón', 'Formularios más ordenados en el móvil: campos alineados y Cancelar/Guardar juntos']],
   ['6.19.1', 'Elegir PIN o huella', ['Al abrir ya no salta la huella sola: eliges tú, el PIN o el botón de la huella', 'Si prefieres que la pida nada más abrir, actívalo en Ajustes → Privacidad']],
@@ -1038,7 +1220,7 @@ function vAjustes() {
   const fixed = db.events.filter(e => e.repeat === 'weekly');
   return topbar('Ajustes') + `<div class="ajwrap">
   ${ajIndex()}
-  ${ajGroup('cuentas', 'Cuentas y sincronización', googleCard() + olCard() + msCard() + targetCard() + parejaCard())}
+  ${ajGroup('cuentas', 'Cuentas y sincronización', googleCard() + olCard() + msCard() + icsCard() + targetCard() + parejaCard())}
   ${ajGroup('dia', 'Tu día', `<section class="card"><h2>Tú</h2><form class="srow" data-f="name"><label for="nm" class="grow">Tu nombre</label><input type="text" id="nm" name="n" value="${esc(s.name)}" placeholder="Para el saludo" style="max-width:200px"></form></section>` + jornadaCard() + `<section class="card"><div class="card-h"><h2>Horario fijo</h2><button class="link" data-a="newFixed">+ Añadir</button></div>
     ${fixed.map(e => `<div class="srow"><span class="grow">${esc(e.title)} <span class="small muted">${esc((e.days || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(', '))} · ${esc(e.start || '')}–${esc(e.end || '')}${e.until ? ' · hasta el ' + esc(fmt(e.until, { day: 'numeric', month: 'short' })) : ''}${e.until && e.until < T() ? ' (terminado)' : ''}</span></span><button class="btn sm" data-a="editEvent" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<p class="empty">Añade tus clases y rutinas semanales.</p>'}</section><section class="card"><h2>Pantalla de inicio</h2><p class="small muted" style="margin:0">Elige qué paneles ves en Hoy y en qué orden.</p>
     ${s.panels.map((p, i) => `<div class="srow"><label class="check grow"><input type="checkbox" data-ch="panel" data-id="${p.id}" ${p.on ? 'checked' : ''}>${esc(PANELS[p.id])}</label>
@@ -1241,7 +1423,7 @@ async function findHuecos(f) {
   const from = T(), to = addDays(T(), days - 1);
   if (anyOnline()) { try { await fetchRange(from, to, true); } catch (e) { /* sigue con lo que haya */ } }
   const busy = {}; const add = (d, s, e) => { (busy[d] = busy[d] || []).push([s, e]); };
-  for (let i = 0; i < days; i++) { const d = addDays(from, i); for (const it of agendaOn(d)) if (it.bs != null && it.be != null && !it.done) add(d, it.bs, it.be); }
+  for (let i = 0; i < days; i++) { const d = addDays(from, i); for (const it of agendaOn(d)) if (it.bs != null && it.be != null && !it.done && (!it.free || it.pareja)) add(d, it.bs, it.be); }
   let note = '';
   const p = pj();
   if (p.email && gOnline()) {
@@ -1278,6 +1460,7 @@ async function saveForm(f) {
   const fd = new FormData(f); const g = k => String(fd.get(k) ?? '').trim();
   const c = sheetCtx || {};
   if (c.kind === 'huecos') { findHuecos(f); return; }
+  if (c.kind === 'ics') { icsSubmit(f); return; }
   if (c.kind === 'task') {
     const subs = $$('.sub', f).map(r => ({ t: r.querySelector('input[type=text]').value.trim(), d: r.querySelector('input[type=checkbox]').checked })).filter(s => s.t);
     const data = { title: g('title') || 'Sin título', project: g('project') || null, prio: +g('prio') || 0, due: g('due') || null, plan: g('plan') || null, time: g('time') || null, est: +g('est') || null, repeat: g('repeat') || null, subtasks: subs, notes: g('notes'), tags: [...new Set(String(fd.get('tags') || '').split(/[\s,]+/).map(x => x.replace(/^@/, '').trim().toLowerCase()).filter(Boolean))], status: fd.get('doing') ? 'doing' : null };
@@ -1420,7 +1603,7 @@ function nextRepeat(t, d) {
   }
 }
 function completeTask(t, quiet) {
-  t.done = !t.done; t.doneAt = t.done ? T() : null;
+  t.done = !t.done; t.doneAt = t.done ? T() : null; if (t.done) dismissNotif('ag-' + t.id);
   if (t.done && t.repeat) {
     // la siguiente cae siempre en el futuro, aunque esta llevara días atrasada
     const adv = d => { if (!d) return d; let y = nextRepeat(t, d); for (let i = 0; i < 1000 && y <= T(); i++) y = nextRepeat(t, y); return y; };
@@ -1811,6 +1994,7 @@ async function refreshMail(force) {
   if (!jobs.length) return;
   const res = await Promise.all(jobs);
   GC.mail = res.flat().sort((a, b) => b.date - a.date); GC.mailAt = Date.now(); saveGC();
+  setTimeout(notifSweep, 500);
   return mailNotifyCheck();
 }
 async function fetchRange(from, to, force) {
@@ -1988,7 +2172,7 @@ const allTags = () => { const m = new Map(); db.tasks.filter(t => !t.done).forEa
 function freeSlots(d) {
   let ws = toMin(W().start), we = toMin(W().end);
   if (d === T()) ws = Math.max(ws, Math.ceil((nowMin() + 5) / 15) * 15);
-  const busy = agendaOn(d).filter(i => i.bs != null && i.be != null && !i.done).map(i => [i.bs, i.be]).sort((a, b) => a[0] - b[0]);
+  const busy = agendaOn(d).filter(i => i.bs != null && i.be != null && !i.done && !i.free).map(i => [i.bs, i.be]).sort((a, b) => a[0] - b[0]);
   const out = []; let cur = ws;
   for (const [s, e] of busy) { if (s > cur) out.push([cur, Math.min(s, we)]); cur = Math.max(cur, e); if (cur >= we) break; }
   if (we > cur) out.push([cur, we]);
@@ -2122,6 +2306,25 @@ function notify(title, body, tag, hash, d) {
     else new Notification(title, opt);
   } catch (e) { /* nada */ }
 }
+/* Quitar avisos que ya no hacen falta: correo leído, tarea hecha */
+function dismissNotif(tag) {
+  if (!navigator.serviceWorker || !tag) return;
+  navigator.serviceWorker.ready.then(r => r.getNotifications({ tag })).then(ns => ns.forEach(n => n.close())).catch(() => {});
+}
+// repaso general (al actualizar el correo o al guardar): solo quita lo que la app sabe con datos más nuevos que el aviso
+function notifSweep() {
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(r => r.getNotifications()).then(ns => {
+    const unread = new Set(GC.mail.filter(m => m.unread).map(m => m.id));
+    for (const n of ns) {
+      const tag = n.tag || ''; const fresh = GC.mailAt && GC.mailAt > (n.timestamp || 0);
+      if (tag === 'mail-varios') { if (fresh && !unread.size) n.close(); }
+      else if (tag.startsWith('mail-') && tag !== 'mail-test') { if (fresh && !unread.has(tag.slice(5))) n.close(); }
+      else if (tag.startsWith('ag-')) { const t = byId('tasks', tag.slice(3)); if (t && t.done) n.close(); }
+    }
+  }).catch(() => {});
+}
+
 /* Botones de los avisos: lo que pulsas en una notificación */
 async function openMailById(mid) {
   let m = GC.mail.find(x => x.id === mid);
@@ -2169,12 +2372,14 @@ async function swQueue() {
 }
 function mailReadFromNotif(mid) {
   const m = GC.mail.find(x => x.id === mid); const src = m ? m.src : 'g';
+  dismissNotif('mail-' + mid);
   if (m) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); render(); }
   if (src.startsWith('ms:')) msApi(src.slice(3)).mail.read(mid).catch(() => null);
   else if (src === 'g' ? gOnline() : true) gmailFor(src).modify(mid, [], ['UNREAD']).catch(() => null);
 }
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { const m = e.data || {}; if (m.t === 'q') swQueue(); else if (m.t === 'read' && m.mid) mailReadFromNotif(m.mid); });
 setTimeout(swQueue, 1500);
+setTimeout(() => icsRefresh(false).catch(() => null), 4000); setInterval(() => icsRefresh(false).catch(() => null), 3600e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) swQueue(); });
 
 /* Avisos de correo nuevo (con la app abierta o en segundo plano) */
@@ -2315,7 +2520,7 @@ setInterval(() => {
   const ps = pushSub() && pushStat(); if (ps && ps.ok && ps.multi !== undefined && Date.now() - ps.t < 6 * 3600e3) return;
   const now = Date.now();
   for (const d of [T(), addDays(T(), 1)]) for (const it of agendaOn(d)) {
-    if (!it.start || it.done) continue; const m = remOf(it); if (m < 0) continue;
+    if (!it.start || it.done) continue; if (it.ics && !(icsSub(String(it.src).slice(4)) || {}).notify) continue; const m = remOf(it); if (m < 0) continue;
     const at = fromDs(d).getTime() + toMin(it.start) * 60000 - m * 60000; const k = d + it.id + '|' + m;
     if (now >= at && now - at < 15 * 60000 && !notified.has(k)) { notified.add(k); notify(it.title, `${m ? 'A las' : 'Ahora, a las'} ${it.start}${d !== T() ? ' (mañana)' : ''}${it.sub ? ' · ' + it.sub : ''}`, 'ag-' + it.id, '#hoy', { kind: it.k === 'task' ? 'task' : 'event', id: it.id }); }
   }
@@ -3814,7 +4019,7 @@ function pushItems() {
   for (let i = 0; i < 31; i++) {
     const d = addDays(T(), i);
     if (kindOn('digest')) { const g = digestFor(d, i); if (g) out.push(Object.assign({ at: at(d, db.settings.digestAt || '08:00'), hash: '#hoy' }, g)); }
-    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, tag: 'ag-' + it.id, kind: it.k === 'task' ? 'task' : 'event', id: it.id, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
+    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; if (it.ics && !(icsSub(String(it.src).slice(4)) || {}).notify) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, tag: 'ag-' + it.id, kind: it.k === 'task' ? 'task' : 'event', id: it.id, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
     if (kindOn('dates')) for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
     if (i < 2 && kindOn('habits')) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
   }
@@ -3827,7 +4032,7 @@ const kindOn = k => (db.settings.pushKinds || {})[k] !== false;
 function digestFor(d, i) {
   const ts = db.tasks.filter(t => !t.done && (t.plan === d || (!t.plan && t.due === d)));
   const late = i === 0 ? db.tasks.filter(t => !t.done && t.due && t.due < d).length : 0;
-  const evs = agendaOn(d).filter(it => it.k !== 'task' && !it.done);
+  const evs = agendaOn(d).filter(it => it.k !== 'task' && !it.done && !(it.ics && it.free));
   if (!ts.length && !evs.length && !late) return null;
   const first = evs.filter(x => x.start).sort((a, b) => a.start.localeCompare(b.start))[0];
   const bits = [ts.length ? ts.length + (ts.length === 1 ? ' tarea' : ' tareas') : '', evs.length ? evs.length + (evs.length === 1 ? ' evento' : ' eventos') : '', late ? late + ' atrasada' + (late === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
@@ -4304,7 +4509,10 @@ document.addEventListener('click', e => {
     cmd: () => { const c = cmdList[+id]; if (c) c[1](); },
     toggle: () => toggleTask(id),
     editTask: () => editTask(id), editEvent: () => editEvent(id), editDate: () => editDate(id), editLink: () => editLink(id), editProject: () => editProject(id),
-    editExt: () => { const g = GC.events.get(id); if (g) editEvent(null, {}, g); },
+    editExt: () => { if (String(id).startsWith('ics:')) { const e = icsFind(id); if (e) icsView(e); return; } const g = GC.events.get(id); if (g) editEvent(null, {}, g); },
+    icsNew: () => icsForm(null), icsEdit: () => icsForm(id), icsRefresh: () => { toast('Actualizando…'); icsRefresh(true).then(() => toast('Calendarios actualizados')); },
+    icsDel: () => { const c = sheetCtx; db.settings.ics = icsSubs().filter(x => x.id !== c.id); delete ICS[c.id]; icsSave(); icsMemo = null; closeSheet(); commit(); toast('Calendario quitado'); },
+    icsCopy: () => { const e = icsFind(id); if (!e) return; closeSheet(); editEvent(null, { title: e.title, date: e.date, start: e.allDay ? '' : e.start, end: e.allDay ? '' : e.end, place: e.place || '', notes: e.notes || '' }); },
     editDesc: () => editDesc(id), editTpl: () => editTpl(id), newTpl: () => editTpl(null),
     useTpl: () => useTpl(id, b.dataset.p || null), tplFor: () => tplChooser(id),
     saveTpl: () => {
@@ -4403,7 +4611,7 @@ document.addEventListener('click', e => {
     encEnter: () => openSheet(`<h2>Clave de cifrado</h2><form data-f="encKey" class="stack"><label class="f">Escribe la clave de recuperación<input name="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label><p class="small muted" style="margin:0">Está en «Ajustes → Google → Ver clave» de un dispositivo que ya funcione. Más fácil: escanea allí el código de «Vincular otro dispositivo».</p><div class="foot"><span class="grow"></span><button class="btn" type="button" data-a="close">Cancelar</button><button class="btn pri" type="submit">Usar esta clave</button></div></form>`),
     mailSrc: () => { ui.mailSrc = b.dataset.k; render(); },
     mailRefresh: () => { refreshMail(true).then(n => { render(); if (!n) toast('Correo actualizado'); }, er => toast(gErr(er))); },
-    mailArchive: () => {
+    mailArchive: () => { { const m0 = mail() || ui.mailCur; if (m0) dismissNotif('mail-' + m0.id); }
       const m = mail(); if (!m) return; if (!sheet.hidden) closeSheet();
       const back = () => { if (!GC.mail.includes(m)) { GC.mail.push(m); GC.mail.sort((x, y) => y.date - x.date); } saveGC(); render(); };
       GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
@@ -4415,7 +4623,7 @@ document.addEventListener('click', e => {
       toast('Archivado', 'Deshacer', () => { clearTimeout(t); back(); });
     },
     mailRead: () => {
-      const m = mail(); if (!m) return; m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
+      const m = mail(); if (!m) return; m.unread = false; dismissNotif('mail-' + m.id); if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); render(); saveGC();
       (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(er => toast(gErr(er)));
     },
     mailTask: () => { const m = mail(); if (!m) return; editTask(null, { title: m.subject, notes: `De: ${m.from}\n[Abrir el correo](${mailWeb(m)})`, plan: T() }); },
@@ -4672,7 +4880,7 @@ async function mailView(m) {
     ${blocked ? `<p class="small muted" style="margin:0">Las imágenes externas no se cargan, para que el remitente no sepa cuándo lo abres. <a ${mailA(m)}>Verlo completo en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a></p>` : ''}
     <iframe class="mailframe" title="Contenido del correo" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>
     <div class="foot">${olOf(m) ? `<a class="btn sm pri" href="${esc(outlookHref())}" ${MOBILE_OS || appLink(outlookHref()) ? '' : 'target="_blank" rel="noopener"'}>${ic('abrir', 15)}Responder en Outlook</a>` : `<a class="btn sm pri" ${mailA(m)}>${ic('abrir', 15)}Responder en ${m.src.startsWith('ms:') ? 'Outlook' : 'Gmail'}</a>`}<button class="btn sm" data-a="mailTask" data-id="${k}">→ Tarea</button><button class="btn sm" data-a="mailArchive" data-id="${k}">${ic('archivo', 15)}Archivar</button><button class="btn sm ghost" data-a="mailUnread" data-id="${k}">No leído</button><span class="grow"></span><button class="btn sm" data-a="close">Cerrar</button></div></div>`, { kind: 'mail', key: mailKey(m) });
-  if (m.unread) { m.unread = false; if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
+  if (m.unread) { m.unread = false; dismissNotif('mail-' + m.id); if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(x => x !== m); saveGC(); (m.src.startsWith('ms:') ? msApi(m.src.slice(3)).mail.read(m.id) : gmailFor(m.src).modify(m.id, [], ['UNREAD'])).catch(() => null); }
 }
 async function markAllRead() {
   const srcs = mailSources().map(x => x[0]).filter(s0 => ui.mailSrc === 'all' || s0 === ui.mailSrc);
@@ -4685,7 +4893,7 @@ async function markAllRead() {
     } catch (e) { bad++; }
   }
   const hit = m => m.ol ? srcs.includes('ol:' + m.ol) : srcs.includes(m.src);
-  GC.mail.forEach(m => { if (hit(m)) m.unread = false; });
+  GC.mail.forEach(m => { if (hit(m)) { m.unread = false; dismissNotif('mail-' + m.id); } }); dismissNotif('mail-varios');
   if (db.settings.mailKind === 'unread') GC.mail = GC.mail.filter(m => !hit(m));
   saveGC(); render();
   toast(bad ? `Hecho en parte: ${n} marcados, ${bad} ${bad === 1 ? 'cuenta falló' : 'cuentas fallaron'}` : n ? `${n} ${n === 1 ? 'correo marcado' : 'correos marcados'} como leídos` : 'No había nada sin leer');
