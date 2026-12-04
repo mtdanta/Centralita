@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.20.4';
+const VERSION = '6.20.5';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1127,6 +1127,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.20.5', 'Desmarcar tareas', ['Al desmarcar una tarea hecha ya no vuelve a marcarse sola (pasaba con las que están en Google Tasks)', 'Si la completas o la reabres en Google Tasks, también se refleja aquí']],
   ['6.20.4', 'Tildes en los correos', ['Los correos mal etiquetados ya no salen con «Ã¡» o «�» en vez de tildes y eñes', 'Las vistas previas ya no muestran «&#39;», «&quot;» o «&amp;»', 'Asuntos que llegaban codificados (=?UTF-8?…?=) se ven normales']],
   ['6.20.3', 'Atrás cierra', ['El botón o gesto de «atrás» del móvil cierra el panel abierto (si tienes cambios sin guardar, te avisa: atrás otra vez para descartarlos)', 'Fechas y horas centradas en su campo']],
   ['6.20.1', 'iPhone: formularios', ['Los campos de fecha y hora ya no se montan unos encima de otros en iPhone']],
@@ -1995,7 +1996,11 @@ async function mirrorTasks() {
     if (t.gTask && t.gTask.id) {
       const r = byG.get(t.gTask.id);
       if (!r || r.deleted) { t.gTask = { id: null, off: true }; continue; }
-      if (r.status === 'completed' && !t.done) completeTask(t, true);
+      // ¿cambió aquí desde la última sincronización? Entonces manda lo de aquí (antes, al desmarcar una tarea,
+      // Google aún la tenía completada y la volvía a marcar como hecha)
+      const lastDone = String((t.gTask.sig || '').split('|').pop()); const doneHere = lastDone !== '' && lastDone !== (t.done ? '1' : '0');
+      if (!doneHere && r.status === 'completed' && !t.done) completeTask(t, true);
+      else if (!doneHere && r.status === 'needsAction' && t.done && lastDone === '1') completeTask(t, true);
       const sig = [t.title, date || '', t.done ? 1 : 0].join('|');
       if (sig !== t.gTask.sig) { await G.tasks.update(g.tasksList, t.gTask.id, { title: t.title, due: date ? date + 'T00:00:00.000Z' : null, status: t.done ? 'completed' : 'needsAction' }); t.gTask = Object.assign({}, t.gTask, { sig }); }
     } else if (!t.gTask && !t.done && date) {
