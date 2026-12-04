@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.18.3';
+const VERSION = '6.19.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -344,6 +344,7 @@ function route() {
   const pv = ui.view; const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
   else if (h.startsWith('ajustes/')) { ui.view = 'ajustes'; ui.ajSec = h.slice(8); }
+  else if (h.startsWith('tarea/') || h.startsWith('evento/')) { const k = h.startsWith('tarea/') ? 'task' : 'event'; const id = h.slice(h.indexOf('/') + 1); ui.view = 'hoy'; history.replaceState(null, '', '#hoy'); setTimeout(() => notifItem(k, id), 300); }
   else if (h.startsWith('correo/')) { ui.view = 'correo'; const mid = h.slice(7); history.replaceState(null, '', '#correo'); setTimeout(() => openMailById(mid), 300); }
   else { ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy'; if (h === 'ajustes') ui.ajSec = ''; }
   if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { const vt = document.startViewTransition(() => render()); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } catch (e) { render(); } } else render();
@@ -944,6 +945,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.19', 'Tocar un aviso te lleva a lo suyo', ['Al tocar un aviso se abre directamente esa tarea, ese evento o ese correo', 'En la tarea: «Hecha», «Recuérdamelo en 10 min» y «Ver o cambiar»; en el evento, lo mismo sin «Hecha». En iPhone, que no admite botones en los avisos, es la forma de hacerlo', 'Los botones de los avisos siguen igual en Android y en el ordenador']],
   ['6.18.3', 'Avisos de correo', ['Si un correo se avisa dos veces (la app y el script de Gmail), ya no se sustituye el primero: no desaparecen sus botones ni vuelve a sonar']],
   ['6.18.2', 'Avisos al momento', ['Lo que apuntas se manda al Worker en segundos (antes podía tardar hasta 2 minutos y perderse si cerrabas la app enseguida)', '«Comprobar» detecta si el Worker no está enviando los avisos (falta el Cron)']],
   ['6.18.1', 'Botones en los avisos (arreglo)', ['Los avisos que ya estaban programados se reprograman para llevar sus botones', 'Con la app abierta ya no sale un segundo aviso sin botones que tapaba el del Worker']],
@@ -2122,6 +2124,34 @@ async function openMailById(mid) {
   if (!m && anyOnline()) { try { await refreshMail(true); } catch (e) { /* con lo que haya */ } m = GC.mail.find(x => x.id === mid); }
   if (!m && gOnline()) m = { id: mid, src: 'g', subject: 'Correo', from: '', date: Date.now(), unread: true };
   if (m) mailView(m); else toast('No encuentro ese correo: ¿está conectada tu cuenta de Google?');
+}
+// lo que abre un aviso al tocarlo: la tarea o el evento, con lo que sueles querer hacer en ese momento
+function findAg(id) { for (let i = -1; i < 32; i++) { const d = addDays(T(), i); const it = agendaOn(d).find(x => x.id === id); if (it) return Object.assign({ d }, it); } return null; }
+function notifItem(kind, id) {
+  const t = kind === 'task' ? byId('tasks', id) : null;
+  const it = findAg(id) || (t ? { k: 'task', id, title: t.title, d: t.plan || t.due, start: t.time } : null);
+  if (!it) { toast(kind === 'task' ? 'Esa tarea ya no está' : 'Ese evento ya no está'); return; }
+  const when = [it.d ? cap(fmt(it.d, { weekday: 'long', day: 'numeric', month: 'short' })) : '', it.start ? 'a las ' + it.start : ''].filter(Boolean).join(' ');
+  const canLater = !!(pushSub() && pushBase() && window.CentralitaPush);
+  openSheet(`<h2>${md1(it.title)}</h2><p class="small muted" style="margin:0">${esc(when)}${it.sub ? ' · ' + esc(it.sub) : ''}</p>
+    ${t && t.notes ? `<div class="md small">${MD.render(t.notes.slice(0, 600))}</div>` : ''}
+    <div class="row nqbtns">${t ? (t.done ? '<span class="small muted">Ya está hecha</span>' : `<button class="btn pri" data-a="nqDone" data-id="${esc(id)}">${ic('check', 16)}Hecha</button>`) : ''}
+    ${canLater ? `<button class="btn" data-a="nqLater" data-k="${kind}" data-id="${esc(id)}">${ic('campana', 16)}Recuérdamelo en 10 min</button>` : ''}
+    <button class="btn" data-a="nqOpen" data-k="${it.k}" data-id="${esc(id)}">${ic('lapiz', 16)}Ver o cambiar</button></div>
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`, { kind: 'nq' });
+}
+// «Recuérdamelo en 10 min» desde la app: el Worker vuelve a mandar el aviso a este dispositivo
+async function remindLater(kind, id) {
+  const s = pushSub(); const it = findAg(id) || {}; const t = byId('tasks', id);
+  const title = it.title || (t && t.title) || 'Recordatorio';
+  try {
+    const dsig = await sigOf(pushCfg().token.trim(), 'dev:' + s.device);
+    const url = location.origin + location.pathname + '#hoy';
+    const body = CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title, body: 'Recordatorio' + (it.start ? ' · a las ' + it.start : ''), tag: 'ag-' + id, kind, id, dev: s.device, dsig, w: pushBase(), url, snz: 1 }));
+    const r = await fetch(pushBase() + '/snooze', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ dev: s.device, sig: dsig, at: Date.now() + 600000, body }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    toast('Te lo recuerdo en 10 minutos');
+  } catch (e) { toast('No se pudo programar: ' + (e.message || e)); }
 }
 async function swQueue() {
   let db0; try { db0 = await new Promise((res, rej) => { const r = indexedDB.open('centralita-sw', 1); r.onupgradeneeded = () => r.result.createObjectStore('q', { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { return; }
@@ -4098,6 +4128,9 @@ document.addEventListener('click', e => {
     photoAdd: () => { const l = ui.photo.lines[+b.dataset.i]; closeSheet(); addFromText(l); },
     photoFirst: () => { const t = ($('#phtxt') || {}).value || ''; const l = t.split('\n').map(s => s.trim()).find(Boolean); closeSheet(); if (l) addFromText(l); },
     photoNote: () => { const t = ($('#phtxt') || {}).value || ''; if (t.trim()) db.notes.push({ id: uid(), text: t.trim(), created: Date.now(), project: null }); closeSheet(); commit(); toast('Guardado en la bandeja'); },
+    nqDone: () => { const t = byId('tasks', id); if (t && !t.done) { completeTask(t); commit(); } closeSheet(); },
+    nqLater: () => { closeSheet(); remindLater(b.dataset.k, id); },
+    nqOpen: () => { closeSheet(); if (b.dataset.k === 'task') editTask(id); else if (b.dataset.k === 'ext') { const g = GC.events.get(id); if (g) editEvent(null, {}, g); } else editEvent(id); },
     pushOn: () => pushOn(), pushOff: () => pushOff(), pushTest: () => pushTest(), pushCheck: () => pushCheck(),
     lockBio: async () => { try { await CLock.enrollBio(); render(); toast('Huella activada: la próxima vez podrás abrir con ella'); } catch (e) { toast(e.name === 'NotAllowedError' ? 'Cancelado' : e.message); } },
     lockBioOff: () => { CLock.removeBio(); render(); toast('Huella quitada: se abrirá con el PIN'); },

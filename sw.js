@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.18.3';
+const CACHE = 'centralita-v6.19.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -58,5 +58,10 @@ self.addEventListener('notificationclick', e => {
   } else if (e.action === 'reply' && d.mid) e.waitUntil(openUrl(url.replace(/#.*$/, '') + '#correo/' + encodeURIComponent(d.mid)));
   else if (e.action === 'done' && d.id) e.waitUntil(queuePut({ t: 'done', id: d.id, at: Date.now() }).then(() => tell({ t: 'q' })));
   else if (e.action === 'snooze') e.waitUntil(snooze(d).catch(() => null));
-  else e.waitUntil(openUrl(url));
+  // tocar el aviso (sin botón): abre directamente esa tarea, ese evento o ese correo
+  else {
+    const base = url.replace(/#.*$/, '');
+    const dest = d.mid ? base + '#correo/' + encodeURIComponent(d.mid) : d.kind === 'task' && d.id ? base + '#tarea/' + encodeURIComponent(d.id) : d.kind === 'event' && d.id ? base + '#evento/' + encodeURIComponent(d.id) : url;
+    e.waitUntil(openUrl(dest));
+  }
 });
