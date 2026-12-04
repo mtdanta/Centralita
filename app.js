@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.16.2';
+const VERSION = '6.17.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -345,7 +345,7 @@ function route() {
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
   else if (h.startsWith('ajustes/')) { ui.view = 'ajustes'; ui.ajSec = h.slice(8); }
   else { ui.view = [...VIEWS.map(v => v[0]), 'ajustes', 'escritorio'].includes(h) ? h : 'hoy'; if (h === 'ajustes') ui.ajSec = ''; }
-  if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { document.startViewTransition(() => render()); } catch (e) { render(); } } else render();
+  if (pv && pv !== ui.view && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { try { const vt = document.startViewTransition(() => render()); [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => p && p.catch(() => {})); } catch (e) { render(); } } else render();
   $('#main').focus({ preventScroll: true }); window.scrollTo(0, 0);
 }
 // la barra lateral se compacta sola (y, si hace falta, solo iconos) para que todo quepa sin desplazarse
@@ -677,7 +677,9 @@ function dayGrid(d) {
   let hours = ''; for (let h = h0; h < h1; h++) hours += `<div class="dg-h" style="top:${y(h * 60)}px"><span>${pad(h)}:00</span></div>`;
   const blocks = timed.map(it => {
     const m = it.start ? remOf(it) : -1; const short = it.be - it.bs < 45;
-    return `<button class="dg-ev ${it.k === 'task' ? 'task' : ''} ${it.done ? 'done' : ''} ${short ? 'short' : ''}" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="top:${y(it.bs)}px;height:${Math.max(22, y(it.be) - y(it.bs) - 2)}px;left:calc(${it.col} * (100% / ${it.ncol}));width:calc(100% / ${it.ncol} - 4px);--c:${esc(it.color || COLORS[0])}">
+    // cuántas líneas de título caben en el bloque (dejando una para la hora), para que el texto no se salga
+    const hpx = Math.max(22, y(it.be) - y(it.bs) - 2); const ln = Math.max(1, Math.floor((hpx - 8 - 15) / 16.5));
+    return `<button class="dg-ev ${it.k === 'task' ? 'task' : ''} ${it.done ? 'done' : ''} ${short ? 'short' : ''}" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="--ln:${ln};top:${y(it.bs)}px;height:${hpx}px;left:calc(${it.col} * (100% / ${it.ncol}));width:calc(100% / ${it.ncol} - 4px);--c:${esc(it.color || COLORS[0])}">
       <b>${md1(it.title)}</b><span>${esc(it.start ? it.start + (it.end ? '–' + it.end : '') : 'continúa')}${it.sub && !short ? ' · ' + esc(it.sub) : ''}</span>${it.start ? `<i class="dg-bell ${m < 0 ? 'off' : ''}" title="${esc(m < 0 ? 'Sin aviso' : 'Aviso ' + remLabel(m))}">${ic('campana', 12)}${m < 0 ? '' : esc(m >= 60 ? remLabel(m).replace(' antes', '') : m + "'")}</i>` : ''}</button>`;
   }).join('');
   const frees = free.map(([s0, e0]) => `<button class="dg-free" data-a="slotNew" data-d="${d}" data-t="${hm(s0)}" data-e="${hm(e0)}" data-drop="${d}" data-time="${hm(s0)}" style="top:${y(s0)}px;height:${y(e0) - y(s0) - 2}px"><span>Libre · ${esc(minLabel(e0 - s0))}</span><em>${esc(hm(s0))}–${esc(hm(e0))}</em></button>`).join('');
@@ -919,7 +921,7 @@ const AJ_GROUPS = [
 const ERRLOG = (() => { try { return JSON.parse(localStorage.getItem('centralita.errlog') || '[]'); } catch (e) { return []; } })();
 function logErr(m, where) {
   m = String(m || '').slice(0, 300);
-  if (!m || /Transition was skipped|ResizeObserver loop|AbortError|The user aborted|Load failed|Script error\.?$/i.test(m)) return;
+  if (!m || /Transition was (skipped|aborted)|ResizeObserver loop|AbortError|The user aborted|Load failed|Script error\.?$/i.test(m)) return;
   const last = ERRLOG[ERRLOG.length - 1]; if (last && last.m === m && Date.now() - last.t < 60000) return;
   ERRLOG.push({ t: Date.now(), v: VERSION, v_: ui.view || '', m, w: String(where || '').slice(0, 200) }); while (ERRLOG.length > 30) ERRLOG.shift();
   try { localStorage.setItem('centralita.errlog', JSON.stringify(ERRLOG)); } catch (e) { /* sin sitio */ }
@@ -942,6 +944,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.9', 'Tablet y web', ['En la tablet, la barra lateral ya no queda debajo de la barra del sistema: Ajustes siempre a la vista', 'Arrastrar tareas en la tablet: se cogen al instante deslizando hacia el día, o manteniendo un momento', 'Vista previa de tu web y de tu CV antes de publicar, con lo que cambia marcado']],
+  ['6.17', 'Avisos más fiables', ['Cada dispositivo programa los avisos de todos los demás: lo que apuntas en el ordenador te avisa también en el móvil aunque no lo abras (necesita actualizar el código del Worker)', 'En Ajustes → Avisos ves cuántos avisos hay programados y cuál es el próximo, y el botón Comprobar te dice qué le falta al Worker', 'Si los avisos fallan, te lo dice un aviso en Hoy', 'Si estás con la app abierta, el aviso no sale repetido', 'Móvil: los textos largos ya no se salen de los bloques (alumnos, temas, cabeceras) y en la vista de día los títulos usan varias líneas en vez de cortarse']],
   ['6.16.2', 'iPhone', ['Arreglada la parte de arriba en iPhone: el contenido ya no se mezcla con la hora y la batería']],
   ['6.16.1', 'Vincular trae los reenvíos de Outlook', ['Al vincular un dispositivo nuevo llegan también tus cuentas de Outlook por reenvío (antes, si habías usado la app antes de vincular, se quedaban vacías)']],
   ['6.16', 'Agendar clases', ['Desde cada alumno puedes agendar la próxima clase: se propone el mismo día y hora que la última', 'Al registrar una clase puedes agendar la siguiente en el mismo formulario, con lo pendiente en las notas', 'La tarjeta del alumno muestra su próxima clase y arriba ves las de los próximos 7 días', 'Si registras una clase que estaba agendada, se rellenan solas la fecha y la duración']],
@@ -1427,7 +1430,7 @@ function describe(p) {
   const bits = [];
   const k = { task: 'Tarea', event: 'Evento', note: 'Nota', date: 'Fecha importante' }[p.kind];
   bits.push(`<span class="pill k">${k}</span>`);
-  if (p.badDate) bits.push(`<span class="pill" style="color:var(--bad)">«${esc(p.badDate)}» no existe</span>`);
+  if (p.badDate) bits.push(`<span class="pill" style="color:var(--danger)">«${esc(p.badDate)}» no existe</span>`);
   if (p.kind !== 'note') {
     if (p.date) bits.push(`<span class="pill">${p.kind === 'task' ? 'vence ' : ''}${esc(fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>`);
     if (p.time) bits.push(p.alt ? `<button type="button" class="pill flip" data-a="capFlip" title="Cambiar entre mañana y tarde">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''} <span class="muted">· ¿o ${esc(p.alt)}?</span></button>` : `<span class="pill">${esc(p.time)}${p.end ? '–' + esc(p.end) : ''}</span>`);
@@ -1904,6 +1907,8 @@ async function syncAll(manual, light) {
     syncing = false; GC.status = '';
     const same = sig0 !== null && sig0 === JSON.stringify(db) + GC.mail.map(m => m.id + m.unread).join();
     if (sheet.hidden && !same) render();
+    // con lo recién sincronizado, reprograma los avisos de todos tus dispositivos
+    if (!same) { clearTimeout(syncAll.pt); syncAll.pt = setTimeout(() => pushSchedule(), 3000); }
     if (syncQueued) { syncQueued = false; setTimeout(() => syncAll(false, true), 800); }
   }
 }
@@ -2245,6 +2250,7 @@ setInterval(() => {
 /* ---------- banners de Hoy ---------- */
 function hoyBanners() {
   const out = []; const h = new Date().getHours();
+  const ps = pushSub() && pushStat(); if (ps && !ps.ok) out.push(`<div class="banner warn"><span class="grow"><b>Los avisos con la app cerrada no están funcionando</b> <span class="muted">· ${esc(ps.err)}</span></span><button class="btn sm pri" data-a="pushCheck">Comprobar</button></div>`);
   if (db.settings.lastPlan !== T() && h >= 5 && h < 16) out.push(`<div class="banner"><span class="grow"><b>Planifica tu día</b> <span class="muted">· 2 minutos: lo atrasado, qué haces hoy y cuándo.</span></span><button class="btn sm pri" data-a="plan">Empezar</button><button class="mini" data-a="planSkip" aria-label="Hoy no">${ic('x', 14)}</button></div>`);
   if (db.settings.lastClose !== T() && h >= 19) out.push(`<div class="banner"><span class="grow"><b>Cierra tu jornada</b> <span class="muted">· recoloca lo pendiente y elige con qué empiezas mañana.</span></span><button class="btn sm pri" data-a="closeDay">Cerrar el día</button><button class="mini" data-a="closeSkip" aria-label="Hoy no">${ic('x', 14)}</button></div>`);
   for (const { it, p, mins } of briefs().slice(0, 1)) { const c = personCtx(p); const asks = (p.ask || []).filter(a => !a.d).length; out.push(`<div class="banner brief"><span class="grow"><b>${mins > 0 ? 'En ' + mins + ' min' : 'Ahora'}: ${esc(it.title)}</b> <span class="muted">· ${[asks ? asks + (asks === 1 ? ' cosa' : ' cosas') + ' para preguntarle' : '', c.tasks.length ? c.tasks.length + (c.tasks.length === 1 ? ' pendiente' : ' pendientes') + ' con ' + esc(p.name.split(' ')[0]) : ''].filter(Boolean).join(' · ') || 'repasa su ficha'}</span></span><button class="btn sm pri" data-a="openPerson" data-id="${esc(p.id)}">Ver ficha</button></div>`); }
@@ -2404,7 +2410,7 @@ function handleLink(q) {
   const other = gs().clientId && gs().clientId !== p.g;
   openSheet(`<h2>Vincular este dispositivo</h2><p class="small muted" style="margin:0">Entra con tu cuenta de Google y este dispositivo tendrá lo mismo que los demás: tareas, agenda, notas, hábitos, CV…</p>
     <p style="margin:0"><b>${esc(p.e || 'Tu cuenta de Google')}</b></p>
-    ${other ? '<p class="small" style="margin:0;color:var(--bad)">Ojo: este dispositivo ya estaba conectado con otra configuración de Google. Si no has generado tú este enlace desde tu otro dispositivo, pulsa «Ahora no».</p>' : ''}
+    ${other ? '<p class="small" style="margin:0;color:var(--danger)">Ojo: este dispositivo ya estaba conectado con otra configuración de Google. Si no has generado tú este enlace desde tu otro dispositivo, pulsa «Ahora no».</p>' : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Ahora no</button><button class="btn pri" data-a="linkGo" data-id="${esc(p.e || '')}">Conectar con Google</button></div>`);
 }
 function handleIncoming() {
@@ -3734,7 +3740,7 @@ function pushItems() {
   for (let i = 0; i < 31; i++) {
     const d = addDays(T(), i);
     if (kindOn('digest')) { const g = digestFor(d, i); if (g) out.push(Object.assign({ at: at(d, db.settings.digestAt || '08:00'), hash: '#hoy' }, g)); }
-    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
+    for (const it of agendaOn(d)) { if (!it.start || it.done || !kindOn(it.k === 'task' ? 'task' : 'cal')) continue; const m = remOf(it); if (m < 0) continue; out.push({ at: at(d, it.start) - m * 60000, tag: 'ag-' + it.id, title: it.title, body: (m < 720 ? (m ? 'A las ' : 'Ahora, a las ') : (i === 1 ? 'Mañana a las ' : cap(fmt(d, { weekday: 'long', day: 'numeric' })) + ' a las ')) + it.start + (it.sub ? ' · ' + it.sub : '') }); }
     if (kindOn('dates')) for (const x of db.dates) if (nextOcc(x) === d) out.push({ at: at(d, '09:00'), title: x.title, body: 'Hoy' });
     if (i < 2 && kindOn('habits')) for (const h of db.habits) if (hDays(h).includes(wd(d)) && !(h.log || {})[d]) out.push({ at: at(d, '21:00'), title: 'Te queda: ' + h.title, body: h.min ? 'Vale con la versión mínima: ' + h.min : 'Aún estás a tiempo' });
   }
@@ -3753,21 +3759,63 @@ function digestFor(d, i) {
   const bits = [ts.length ? ts.length + (ts.length === 1 ? ' tarea' : ' tareas') : '', evs.length ? evs.length + (evs.length === 1 ? ' evento' : ' eventos') : '', late ? late + ' atrasada' + (late === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
   return { title: 'Hoy: ' + bits, body: first ? 'Lo primero, a las ' + first.start + ': ' + first.title : ts.length ? 'Empieza por: ' + ts.sort(taskSort)[0].title : 'Ánimo con el día' };
 }
-let pushBusy = false;
+let pushBusy = false, pushAgain = false;
+const PUSHST = 'centralita.pushstat';
+const pushStat = () => { try { return JSON.parse(localStorage.getItem(PUSHST) || 'null'); } catch (e) { return null; } };
+const pushCache = new Map();
+async function pushEnc(dev, i, url) {
+  const k = dev.device + '|' + i.at + '|' + (i.tag || '') + '|' + i.title + '|' + i.body;
+  let v = pushCache.get(k);
+  if (!v) { v = CentralitaPush.b64u.enc(await CentralitaPush.encrypt(dev, { title: i.title, body: i.body, tag: i.tag || '', url: i.hash ? url.replace('#hoy', i.hash) : url })); if (pushCache.size > 5000) pushCache.clear(); pushCache.set(k, v); }
+  return v;
+}
+// Programa los avisos de TODOS tus dispositivos con lo que sabe este (cifrados para cada uno: el Worker no los lee).
+// Así, si apuntas algo en el ordenador, el aviso suena también en el móvil aunque no lo abras.
 async function pushSchedule(force) {
-  const s = pushSub(); if (!s || !pushBase() || pushBusy || !window.CentralitaPush) return;
-  // los eventos de Google/Outlook del próximo mes, para poder avisar de ellos aunque no abras esa semana
-  if (anyOnline()) { try { await fetchRange(T(), addDays(T(), 31)); } catch (e) { /* con lo que haya */ } }
-  const items = pushItems(); const sig = JSON.stringify(items.map(i => [i.at, i.title, i.body]));
-  if (!force && localStorage.getItem(PUSHSIG) === sig) return;
+  const s = pushSub(); if (!s || !pushBase() || !window.CentralitaPush) return;
+  if (pushBusy) { pushAgain = true; return; }
   pushBusy = true;
   try {
+    if (anyOnline()) { try { await fetchRange(T(), addDays(T(), 31)); } catch (e) { /* con lo que haya */ } }
+    const items = pushItems(); seeClock();
+    const q = (gOnline() ? 1 : 0) + gxLive().length + msLive().length;
+    let devs = null;
+    try { const r = await pushPost('/devices', {}); devs = r.devices || []; } catch (e) { if (!/404|No encontrado|encuentro/.test(e.message)) throw e; }
+    const mine = { device: s.device, endpoint: s.endpoint, keys: s.keys };
+    const all = devs ? [mine].concat(devs.filter(d => d.device !== s.device && d.endpoint !== s.endpoint)) : [mine];
+    const sig = JSON.stringify([hlcMax, q, all.map(d => d.device).sort(), items.map(i => [i.at, i.title, i.body])]);
+    if (!force && localStorage.getItem(PUSHSIG) === sig) { pushBusy = false; return; }
     const url = location.origin + location.pathname + '#hoy';
-    const enc = await Promise.all(items.map(async i => ({ at: i.at, body: CentralitaPush.b64u.enc(await CentralitaPush.encrypt(s, { title: i.title, body: i.body, url: i.hash ? url.replace('#hoy', i.hash) : url })) })));
-    await pushPost('/schedule', { device: s.device, endpoint: s.endpoint, keys: s.keys, kinds: pushKinds(), items: enc });
+    const list = [];
+    for (const d of all) list.push({ device: d.device, endpoint: d.endpoint, keys: d.keys, kinds: pushKinds(), items: await Promise.all(items.map(async i => ({ at: i.at, body: await pushEnc(d, i, url) }))) });
+    const r = devs ? await pushPost('/schedule', { ver: hlcMax, q, list }) : await pushPost('/schedule', Object.assign({ ver: hlcMax, q }, list[0]));
     localStorage.setItem(PUSHSIG, sig);
-  } catch (e) { /* lo reintenta más tarde */ }
+    localStorage.setItem(PUSHST, JSON.stringify({ t: Date.now(), ok: true, n: items.length, devs: all.length, stale: (r.stale || []).length, multi: !!devs, next: items[0] ? items[0].at : 0 }));
+  } catch (e) {
+    localStorage.setItem(PUSHST, JSON.stringify({ t: Date.now(), ok: false, err: String(e.message || e).slice(0, 200) }));
+  }
   pushBusy = false;
+  // refresca la línea de estado (Ajustes) o el aviso de fallo (Hoy) solo si cambió algo y no estás escribiendo
+  const ps1 = pushStat() || {}; const key = [ps1.ok, ps1.n, ps1.devs, ps1.multi, ps1.err].join('|');
+  const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (key !== pushSchedule.key && sheet.hidden && !typing && (ui.view === 'ajustes' || ui.view === 'hoy')) render();
+  pushSchedule.key = key;
+  if (pushAgain) { pushAgain = false; setTimeout(() => pushSchedule(), 1500); }
+}
+async function pushCheck() {
+  if (!pushBase()) { toast('Primero pon la dirección de tu Worker'); return; }
+  let st;
+  try { st = await (await fetch(pushBase() + '/estado')).json(); } catch (e) { openSheet(`<h2>Comprobar el Worker</h2><p>No llego a <code>${esc(pushBase())}</code>. Revisa la dirección.</p><div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Vale</button></div>`); return; }
+  const row = (ok, t, fix) => `<div class="srow"><span>${ok ? '✅' : '❌'}</span><span class="grow">${t}${ok ? '' : `<br><span class="small muted">${fix}</span>`}</span></div>`;
+  const old = !st.version || st.version < '6.17';
+  await pushSchedule(true); const ps = pushStat();
+  openSheet(`<h2>Comprobar el Worker</h2>
+    ${row(st.TOKEN, 'Clave (TOKEN)', 'Settings → Variables and Secrets → añade el secreto <b>TOKEN</b>')}
+    ${row(st.VAPID_PUBLIC && st.VAPID_PRIVATE, 'Claves de los avisos (VAPID)', 'Añade los secretos <b>VAPID_PUBLIC</b> y <b>VAPID_PRIVATE</b>')}
+    ${row(st.KV, 'Almacén KV enlazado', 'Sin esto no se puede programar ningún aviso. Worker → <b>Bindings</b> → <b>Add binding</b> → <b>KV namespace</b>, Variable name <b>KV</b>')}
+    ${row(!old, 'Código al día' + (st.version ? ' (' + esc(st.version) + ')' : ''), 'Worker → <b>Edit code</b>, pega el código nuevo de <a href="https://raw.githubusercontent.com/mtdanta/Centralita/main/worker/centralita-avisos.js" target="_blank" rel="noopener">este enlace</a> y pulsa <b>Deploy</b>. Así el móvil recibe también lo que apuntas en otros dispositivos.')}
+    ${row(ps && ps.ok, ps && ps.ok ? `Avisos programados: ${ps.n} para ${ps.devs} ${ps.devs === 1 ? 'dispositivo' : 'dispositivos'}` : 'Programar los avisos', esc(ps && ps.err || ''))}
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="pushTest">Enviar prueba</button><button class="btn pri" data-a="close">Vale</button></div>`);
 }
 async function pushTest() {
   const s = pushSub(); if (!s) { toast('Activa antes los avisos en este dispositivo'); return; }
@@ -3865,7 +3913,15 @@ function pushCard() {
   const c = pushCfg(); const s = pushSub();
   return `<section class="card"><h2>Avisos con la app cerrada</h2><p class="small muted" style="margin:0">Recordatorios que llegan aunque no abras la app, también en iPhone (instalada en la pantalla de inicio). Necesitan un pequeño servicio gratuito en Cloudflare que tú controlas: la <a href="${REPO}/blob/main/GUIA-AVISOS.md" target="_blank" rel="noopener">guía</a> lo explica paso a paso. El contenido viaja cifrado: el servicio no puede leerlo.</p>
     <form data-f="pushCfg"><div class="row"><label class="f">Dirección del Worker<input name="url" value="${esc(c.url)}" placeholder="https://centralita-avisos.tu-usuario.workers.dev" inputmode="url"></label><label class="f">Clave (TOKEN)<input name="token" value="${esc(c.token)}" type="password" autocomplete="off"></label></div>
-    <div class="foot"><button class="btn sm" type="submit">Guardar</button><button type="button" class="btn sm ghost" data-a="vapidGen">Generar claves para el Worker</button><span class="grow"></span>${s ? '<span class="small" style="color:var(--ok)">Activos en este dispositivo</span><button type="button" class="btn sm" data-a="pushTest">Probar</button><button type="button" class="btn sm ghost" data-a="pushOff">Desactivar</button>' : '<button type="button" class="btn sm pri" data-a="pushOn">Activar en este dispositivo</button>'}</div></form></section>`;
+    <div class="foot"><button class="btn sm" type="submit">Guardar</button><button type="button" class="btn sm ghost" data-a="vapidGen">Generar claves para el Worker</button><span class="grow"></span>${s ? '<span class="small" style="color:var(--ok)">Activos en este dispositivo</span><button type="button" class="btn sm" data-a="pushTest">Probar</button><button type="button" class="btn sm ghost" data-a="pushOff">Desactivar</button>' : '<button type="button" class="btn sm pri" data-a="pushOn">Activar en este dispositivo</button>'}</div></form>
+    ${s ? pushStatRow() : ''}</section>`;
+}
+function pushStatRow() {
+  const ps = pushStat();
+  const st = !ps ? '<span class="muted">Aún no se ha enviado nada al Worker.</span>'
+    : ps.ok ? `<span style="color:var(--ok)">✓</span> ${ps.n} ${ps.n === 1 ? 'aviso programado' : 'avisos programados'} para ${ps.devs} ${ps.devs === 1 ? 'dispositivo' : 'dispositivos'} <span class="muted">· ${ago(ps.t)}${ps.next ? ' · el próximo: ' + esc(new Date(ps.next).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</span>${ps.multi ? '' : ' <span class="small muted">· actualiza el código del Worker para que se programen también tus otros dispositivos</span>'}`
+    : `<span style="color:var(--danger)">✗ No se pudieron programar los avisos:</span> ${esc(ps.err)} <span class="muted">· ${ago(ps.t)}</span>`;
+  return `<div class="srow pushst"><span class="grow small">${st}</span><button type="button" class="btn sm" data-a="pushCheck">Comprobar</button></div>`;
 }
 
 /* ---------- tarjetas de Ajustes ---------- */
@@ -3983,7 +4039,7 @@ document.addEventListener('click', e => {
     photoAdd: () => { const l = ui.photo.lines[+b.dataset.i]; closeSheet(); addFromText(l); },
     photoFirst: () => { const t = ($('#phtxt') || {}).value || ''; const l = t.split('\n').map(s => s.trim()).find(Boolean); closeSheet(); if (l) addFromText(l); },
     photoNote: () => { const t = ($('#phtxt') || {}).value || ''; if (t.trim()) db.notes.push({ id: uid(), text: t.trim(), created: Date.now(), project: null }); closeSheet(); commit(); toast('Guardado en la bandeja'); },
-    pushOn: () => pushOn(), pushOff: () => pushOff(), pushTest: () => pushTest(),
+    pushOn: () => pushOn(), pushOff: () => pushOff(), pushTest: () => pushTest(), pushCheck: () => pushCheck(),
     lockBio: async () => { try { await CLock.enrollBio(); render(); toast('Huella activada: la próxima vez podrás abrir con ella'); } catch (e) { toast(e.name === 'NotAllowedError' ? 'Cancelado' : e.message); } },
     lockBioOff: () => { CLock.removeBio(); render(); toast('Huella quitada: se abrirá con el PIN'); },
     lockNow: () => { CLock.lockNow(); },

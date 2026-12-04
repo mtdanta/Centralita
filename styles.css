@@ -760,3 +760,20 @@ ol.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--sat);background:var(--bg);z-index:45;pointer-events:none}
 @media (max-width:900px){.main{padding-top:calc(16px + var(--sat))}}
 .ajtop{top:var(--sat)}
+.banner.warn{border-left:4px solid var(--danger)}
+
+/* móvil: textos largos dentro de los bloques */
+.card-h{flex-wrap:wrap;row-gap:4px}
+.card-h h2{flex:1 1 12ch;min-width:0;overflow-wrap:anywhere}
+.topic{max-width:100%;text-align:left;overflow-wrap:anywhere}
+.topic em{flex:none;white-space:nowrap}
+.clsnext .grow{min-width:0;overflow-wrap:anywhere}
+.drow .grow{min-width:0;overflow-wrap:anywhere}
+/* vista de día: en bloques altos el título ocupa varias líneas en vez de cortarse en «Le…» */
+.dg-ev{container-type:inline-size}
+.dg-ev:not(.short) b{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--ln,2);text-overflow:ellipsis;flex:none}
+.dg-ev.short b{flex:0 1 auto;min-width:0;padding-right:0}
+.dg-ev.short span{flex:0 1 auto;min-width:0}
+.dg-ev.short .dg-bell{position:static;margin-left:auto;flex:none}
+@container (max-width:120px){.dg-bell{display:none}.dg-ev b{padding-right:0}}
+.clsnext .small{flex:none}

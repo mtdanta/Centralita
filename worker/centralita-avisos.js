@@ -1,6 +1,8 @@
 /* Centralita · Worker de avisos (Cloudflare Workers, plan gratuito)
    - GET  /vapid     → clave pública VAPID (para suscribirse)
-   - POST /schedule  → guarda los avisos ya cifrados de un dispositivo   (requiere TOKEN)
+   - POST /schedule  → guarda los avisos ya cifrados, de uno o de todos tus dispositivos (requiere TOKEN)
+   - POST /devices   → claves públicas de tus dispositivos, para que cualquiera de ellos
+                       programe los avisos de todos (requiere TOKEN)
    - POST /test      → envía un aviso de prueba al momento              (requiere TOKEN)
    - POST /notify    → aviso inmediato a todos tus dispositivos, p. ej. «correo nuevo»
                        desde tu script de Google (requiere TOKEN). Este sí lo cifra el Worker.
@@ -43,6 +45,7 @@ export async function sendPush(env, endpoint, body64) {
   return fetch(endpoint, { method: 'POST', headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '3600', Urgency: 'high', Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC}` }, body: b64uDec(body64) });
 }
 export async function run(env, now = Date.now()) {
+  if (!env.KV) return 0;
   const raw = await env.KV.get('all'); if (!raw) return 0;
   const all = JSON.parse(raw); let sent = 0, changed = false;
   for (const [dev, d] of Object.entries(all)) {
@@ -66,16 +69,29 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/vapid') return json({ publicKey: env.VAPID_PUBLIC });
     // diagnóstico: dice qué ajustes ve el Worker (nunca sus valores)
-    if (url.pathname === '/estado') return json({ version: '6.12', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
+    if (url.pathname === '/estado') return json({ version: '6.17', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, nombres: Object.keys(env).sort() });
     const want = String(env.TOKEN || '').trim();
     if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
     if (want.length < 16) return json({ error: 'No autorizado: el TOKEN del Worker es demasiado corto; usa el que genera la app' }, 401);
     if ((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '').trim() !== want) return json({ error: 'No autorizado: la clave de la app no coincide con el TOKEN del Worker' }, 401);
-    if (req.method === 'POST' && url.pathname === '/schedule') {
-      const b = await req.json(); if (!b.device || !b.endpoint) return json({ error: 'Faltan datos' }, 400);
+    if (!env.KV && ['/schedule', '/notify', '/devices'].includes(url.pathname)) return json({ error: 'Al Worker le falta el KV: Settings → Bindings → Add → KV namespace, con nombre exactamente KV' }, 500);
+    if (req.method === 'POST' && url.pathname === '/devices') {
       const all = JSON.parse(await env.KV.get('all') || '{}');
-      if (b.off) delete all[b.device]; else all[b.device] = { endpoint: b.endpoint, keys: b.keys || (all[b.device] || {}).keys, kinds: b.kinds || [], items: (b.items || []).slice(0, 400) };
-      await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n: (b.items || []).length });
+      return json({ devices: Object.entries(all).filter(([, d]) => d.keys && d.endpoint).map(([device, d]) => ({ device, endpoint: d.endpoint, keys: d.keys, ver: d.ver || 0 })) });
+    }
+    if (req.method === 'POST' && url.pathname === '/schedule') {
+      const b = await req.json();
+      const all = JSON.parse(await env.KV.get('all') || '{}'); let n = 0; const stale = [];
+      // un dispositivo con datos más antiguos (aún sin sincronizar) no pisa lo que programó otro con datos más nuevos
+      const put = (x, ver, q) => {
+        if (!x.device || !x.endpoint) return;
+        if (x.off) { delete all[x.device]; return; }
+        const o = all[x.device] || {};
+        if (ver && o.ver && (ver < o.ver || (ver === o.ver && (q || 0) < (o.q || 0))) && Date.now() - (o.t || 0) < 12 * 3600e3) { stale.push(x.device); return; }
+        all[x.device] = { endpoint: x.endpoint, keys: x.keys || o.keys, kinds: x.kinds || o.kinds || [], items: (x.items || []).slice(0, 400), ver: ver || o.ver || 0, q: q || 0, t: Date.now() }; n++;
+      };
+      if (Array.isArray(b.list)) b.list.forEach(x => put(x, b.ver, b.q)); else if (b.device && b.endpoint) put(b, b.ver, b.q); else return json({ error: 'Faltan datos' }, 400);
+      await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, n, stale });
     }
     if (req.method === 'POST' && url.pathname === '/notify') {
       const b = await req.json(); const kind = b.kind || 'mail';
