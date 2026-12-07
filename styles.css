@@ -907,7 +907,7 @@ h2.foldable{cursor:pointer;user-select:none}
 .capture:focus-within{border-color:var(--accent-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
 /* Casillas: zona de toque más grande sin cambiar el dibujo */
 .chk{position:relative}
-.chk::before{content:"";position:absolute;inset:-11px}
+.chk::before{content:"";position:absolute;inset:-6px}
 /* iPhone: sin zoom al escribir; el aviso no tapa la barra de abajo */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}

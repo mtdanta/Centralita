@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.24.1';
+const VERSION = '6.24.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1181,6 +1181,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.24.2', 'Añadir más fiable', ['Elegir el PDF o la foto de un billete funciona también en los móviles que no avisaban de lo elegido', 'Leer un PDF ya no se puede quedar colgado: si tarda, se guarda igual y se prepara al abrirlo; y se puede cancelar', 'La zona para marcar una tarea ya no invade la tarea de al lado']],
   ['6.24.1', 'Varios billetes', ['Si un billete tiene varios archivos o páginas (ida y vuelta, dos pasajeros…), se ven uno por pantalla: desliza a izquierda o derecha, toca su pestaña arriba o usa las flechas', 'En Hoy pone cuántos archivos lleva']],
   ['6.24', 'Billetes', ['Nuevo en «Añadir»: Billete. Eliges el PDF o la foto (o lo compartes desde Renfe o el correo: Compartir → Centralita) y se rellenan solos el tipo, el día y la hora', 'Sale en la agenda ese día y, si ya tienes el evento del tren, va pegado a él con un botón de billete', 'Ese día lo tienes arriba en Hoy (y la tarde de antes); y si abres la app poco antes de salir, se abre solo', 'Se ve a pantalla completa, en blanco y grande para el lector, y la pantalla no se apaga mientras lo enseñas', 'Funciona sin internet: se guarda en el dispositivo (cifrado si tienes el bloqueo) y en tu Drive para el móvil, la tablet y el PC', 'El aviso del tren es una hora antes y, al tocarlo, abre el billete', 'Todos en Más → Billetes, y el buscador los encuentra']],
   ['6.23.1', 'Avisos sin repetir y huella más fiable', ['Un correo del que te avisan dos (la app y el script de Gmail) ya no vuelve a salir después de quitarlo o marcarlo leído', 'Recargar la app (deslizando hacia abajo o con «Actualizar») ya no pide el PIN; bloquearla a mano o por tiempo, sí', 'Huella: si el sistema la rechaza al instante (la app aún no tenía el foco, el teclado abierto…), se vuelve a pedir sola una vez; y si eliges pedirla nada más abrir, espera a que la app esté delante']],
@@ -2881,7 +2882,7 @@ async function pdfRender(bytes) {
 async function fileRec(file) {
   const bytes = new Uint8Array(await file.arrayBuffer()); const mime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : 'application/octet-stream');
   const r = { id: uid(), name: file.name || 'billete', mime, size: bytes.length, bytes, pages: [], text: '' };
-  if (mime === 'application/pdf') { try { Object.assign(r, await pdfRender(bytes)); } catch (e) { /* sin internet la primera vez: se verá el PDF tal cual */ } }
+  if (mime === 'application/pdf') { try { Object.assign(r, await withTimeout(pdfRender(bytes), 20000)); } catch (e) { /* sin internet o muy pesado: se prepara al abrirlo */ } }
   else if (mime.startsWith('image/')) r.pages = [bytes];
   return r;
 }
@@ -2950,7 +2951,7 @@ async function tkView(id) {
   for (const f of t.files || []) {
     let r = null; try { r = await fGet(f.id); } catch (e) { r = null; }
     if (!r) { missing++; continue; }
-    if (!r.pages.length && r.mime === 'application/pdf') { try { const x = await pdfRender(r.bytes); if (x.pages.length) { r.pages = x.pages; fPut(r).catch(() => null); } } catch (e) { /* sin internet */ } }
+    if (!r.pages.length && r.mime === 'application/pdf') { try { const x = await withTimeout(pdfRender(r.bytes), 20000); if (x.pages.length) { r.pages = x.pages; fPut(r).catch(() => null); } } catch (e) { /* sin internet: queda el botón del PDF original */ } }
     const base = cap(r.name.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 24)) || 'Billete';
     r.pages.forEach((p, i) => { const u = URL.createObjectURL(new Blob([p], { type: r.mime.startsWith('image/') ? r.mime : 'image/jpeg' })); tkUrls.push(u);
       slides.push({ u, alt: r.name, label: nf > 1 ? base + (r.pages.length > 1 ? ' · ' + (i + 1) : '') : 'Página ' + (i + 1) }); });
@@ -2979,14 +2980,32 @@ function tkCarousel() {
 }
 
 // Añadir: eliges el PDF o la foto, se lee la fecha y la hora si se puede, y lo revisas antes de guardar
-function tkPick(id) {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf,image/*'; inp.multiple = true;
-  inp.onchange = () => { if (inp.files && inp.files.length) tkImport([...inp.files], id); }; inp.click();
+// el selector de archivos va metido en la página (en algunos móviles, si no, no avisa de lo elegido)
+function pickFiles(accept, multiple) {
+  return new Promise(res => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = accept; inp.multiple = !!multiple; inp.hidden = true;
+    const done = fs => { inp.remove(); res(fs); };
+    inp.addEventListener('change', () => done([...(inp.files || [])]), { once: true });
+    inp.addEventListener('cancel', () => done([]), { once: true });
+    document.body.appendChild(inp); inp.click();
+  });
+}
+// leer un PDF no puede quedarse colgado: si tarda, se guarda tal cual y se prepara al abrirlo
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tiempo')), ms))]);
+async function tkPick(id) {
+  const fs = await pickFiles('application/pdf,.pdf,image/*', true);
+  if (fs.length) tkImport(fs, id);
 }
 async function tkImport(files, id, given) {
-  openSheet('<h2>Billete</h2><p class="small muted">Leyendo el archivo…</p>');
-  const recs = []; let text = '';
-  for (const f of files.slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); recs.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); text += ' ' + (r.text || ''); } catch (e) { toast('No se pudo guardar ' + (f.name || 'el archivo')); } }
+  openSheet('<h2>Billete</h2><p class="small muted" id="tkread">Leyendo el archivo…</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button></div>');
+  const recs = []; let text = ''; const errs = [];
+  for (const [i, f] of files.slice(0, 6).entries()) {
+    const st = $('#tkread'); if (st) st.textContent = files.length > 1 ? `Leyendo ${i + 1} de ${Math.min(6, files.length)}…` : 'Leyendo el archivo…';
+    try { const r = await fileRec(f); await fPut(r); recs.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); text += ' ' + (r.text || ''); } catch (e) { errs.push(f.name || 'archivo'); }
+  }
+  if (!$('#tkread')) return; // lo cancelaste
+  if (errs.length) toast('No se pudo guardar ' + errs.join(', '));
+  if (!recs.length) { closeSheet(); return; }
   const t = id ? byId('tickets', id) : null;
   if (t) { t.files = (t.files || []).concat(recs); commit(); tkView(t.id); setTimeout(tkSyncSoon, 500); return; }
   const g = tkGuess(text, files[0] && files[0].name);
@@ -3026,8 +3045,8 @@ function tkList() {
 }
 const TKA = {
   newTicket: () => tkPick(), tkList: () => tkList(), tkOpen: id => tkView(id), tkEdit: id => tkEdit(id),
-  tkAddFile: () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf,image/*'; inp.multiple = true;
-    inp.onchange = async () => { for (const f of [...(inp.files || [])].slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); ui.tkDraft.files.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); } catch (e) { toast('No se pudo guardar ' + f.name); } } const b = $('#tkfl'); if (b) b.innerHTML = tkFilesList(); }; inp.click(); },
+  tkAddFile: async () => { const fs = await pickFiles('application/pdf,.pdf,image/*', true); if (!fs.length) return; const b0 = $('#tkfl'); if (b0) b0.insertAdjacentHTML('beforeend', '<span class="small muted" id="tkadding">Leyendo…</span>');
+    for (const f of fs.slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); ui.tkDraft.files.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); } catch (e) { toast('No se pudo guardar ' + f.name); } } const b = $('#tkfl'); if (b) b.innerHTML = tkFilesList(); },
   tkRmFile: (id, b) => { ui.tkDraft.files.splice(+b.dataset.i, 1); const x = $('#tkfl'); if (x) x.innerHTML = tkFilesList(); },
   tkDel: id => { if (ui.tkDelArm !== id) { ui.tkDelArm = id; toast('Pulsa «Borrar» otra vez para borrarlo'); setTimeout(() => { ui.tkDelArm = null; }, 3000); return; } ui.tkDelArm = null; db.tickets = db.tickets.filter(t => t.id !== id); closeSheet(); commit(); toast('Billete borrado'); setTimeout(tkSyncSoon, 500); }
 };
