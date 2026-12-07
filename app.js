@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.24.0';
+const VERSION = '6.24.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1181,6 +1181,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.24.1', 'Varios billetes', ['Si un billete tiene varios archivos o páginas (ida y vuelta, dos pasajeros…), se ven uno por pantalla: desliza a izquierda o derecha, toca su pestaña arriba o usa las flechas', 'En Hoy pone cuántos archivos lleva']],
   ['6.24', 'Billetes', ['Nuevo en «Añadir»: Billete. Eliges el PDF o la foto (o lo compartes desde Renfe o el correo: Compartir → Centralita) y se rellenan solos el tipo, el día y la hora', 'Sale en la agenda ese día y, si ya tienes el evento del tren, va pegado a él con un botón de billete', 'Ese día lo tienes arriba en Hoy (y la tarde de antes); y si abres la app poco antes de salir, se abre solo', 'Se ve a pantalla completa, en blanco y grande para el lector, y la pantalla no se apaga mientras lo enseñas', 'Funciona sin internet: se guarda en el dispositivo (cifrado si tienes el bloqueo) y en tu Drive para el móvil, la tablet y el PC', 'El aviso del tren es una hora antes y, al tocarlo, abre el billete', 'Todos en Más → Billetes, y el buscador los encuentra']],
   ['6.23.1', 'Avisos sin repetir y huella más fiable', ['Un correo del que te avisan dos (la app y el script de Gmail) ya no vuelve a salir después de quitarlo o marcarlo leído', 'Recargar la app (deslizando hacia abajo o con «Actualizar») ya no pide el PIN; bloquearla a mano o por tiempo, sí', 'Huella: si el sistema la rechaza al instante (la app aún no tenía el foco, el teclado abierto…), se vuelve a pedir sola una vez; y si eliges pedirla nada más abrir, espera a que la app esté delante']],
   ['6.23', 'Consejos del comité', ['Hoy, más despejado en el móvil: los rituales (planificar, cerrar el día, revisión…) ya no se apilan; sale uno y el resto como atajos en una línea', '«Mañana: …» en la agenda de hoy se puede pulsar y abre «Ver mañana»', 'Clases: 30 min antes, aviso en Hoy con lo pendiente del alumno; al terminar, «¿Qué tal la clase?» para registrarla', 'Agendar la próxima clase respeta el «Cuándo» del alumno (p. ej. «martes y jueves, 18:00»)', 'El buscador (Ctrl+K) encuentra también alumnos, personas, listas, candidaturas, congresos, secciones y ajustes', '«Añadir» más corto: lo de siempre arriba y el resto en «Más opciones»; nuevo atajo «Clase»', 'Correo: en el móvil desliza a la izquierda para archivar y a la derecha para marcar leído; en el ordenador, J/K, E, R y T', 'Agenda en el móvil: «Organizar hoy» y «Horario fijo» pasan al botón «⋯» para que la cabecera ocupe menos', 'Arranque más rápido: los archivos de la app se descargan a la vez', 'iPhone: sin zoom al escribir y el aviso de abajo ya no tapa la barra', 'Foco visible en tema oscuro, casillas más fáciles de pulsar, «Deshacer» dura más y el modo enfoque se cierra con Esc', 'Arreglos: «1 tarea» en singular, el diagnóstico muestra bien el bloqueo, y abrir una página sin conexión ya no se queda en «Cargando…»']],
@@ -2932,7 +2933,7 @@ function tkSoon() {
 }
 function tkHoy() {
   const xs = tkSoon(); if (!xs.length) return '';
-  return `<section class="card tkcard" aria-label="Billetes">${xs.map(t => `<div class="tkrow"><span class="tkic">${ic('billete', 22)}</span><span class="grow"><b>${esc(t.title)}</b><span class="small">${esc(tkWhen(t))}${t.notes ? ' · ' + esc(t.notes.split('\n')[0].slice(0, 60)) : ''}</span></span><button class="btn pri" data-a="tkOpen" data-id="${esc(t.id)}">Abrir billete</button></div>`).join('')}</section>`;
+  return `<section class="card tkcard" aria-label="Billetes">${xs.map(t => `<div class="tkrow"><span class="tkic">${ic('billete', 22)}</span><span class="grow"><b>${esc(t.title)}</b><span class="small">${esc(tkWhen(t))}${(t.files || []).length > 1 ? ' · ' + t.files.length + ' archivos' : ''}${t.notes ? ' · ' + esc(t.notes.split('\n')[0].slice(0, 60)) : ''}</span></span><button class="btn pri" data-a="tkOpen" data-id="${esc(t.id)}">Abrir billete</button></div>`).join('')}</section>`;
 }
 
 // Ver el billete: a pantalla completa, en blanco y grande para el lector del revisor; la pantalla no se apaga
@@ -2944,18 +2945,37 @@ async function tkView(id) {
     ${t.notes ? `<p class="small tkv-n">${esc(t.notes)}</p>` : ''}<div class="tkv-b" id="tkvb"><p class="small muted">Abriendo…</p></div>`);
   sheet.classList.add('tkfull'); tkCleanup();
   try { if (navigator.wakeLock) tkWake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
-  const box = $('#tkvb'); let html = '', missing = 0;
+  const box = $('#tkvb'); let html = '', missing = 0; const slides = [], originals = [];
+  const nf = (t.files || []).length;
   for (const f of t.files || []) {
     let r = null; try { r = await fGet(f.id); } catch (e) { r = null; }
     if (!r) { missing++; continue; }
     if (!r.pages.length && r.mime === 'application/pdf') { try { const x = await pdfRender(r.bytes); if (x.pages.length) { r.pages = x.pages; fPut(r).catch(() => null); } } catch (e) { /* sin internet */ } }
-    for (const p of r.pages) { const u = URL.createObjectURL(new Blob([p], { type: r.mime.startsWith('image/') ? r.mime : 'image/jpeg' })); tkUrls.push(u); html += `<img src="${u}" alt="${esc(r.name)}">`; }
+    const base = cap(r.name.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 24)) || 'Billete';
+    r.pages.forEach((p, i) => { const u = URL.createObjectURL(new Blob([p], { type: r.mime.startsWith('image/') ? r.mime : 'image/jpeg' })); tkUrls.push(u);
+      slides.push({ u, alt: r.name, label: nf > 1 ? base + (r.pages.length > 1 ? ' · ' + (i + 1) : '') : 'Página ' + (i + 1) }); });
     const ou = URL.createObjectURL(new Blob([r.bytes], { type: r.mime })); tkUrls.push(ou);
-    if (r.mime === 'application/pdf') html += `<a class="btn sm" href="${ou}" target="_blank" rel="noopener" download="${esc(r.name)}">${ic('abrir', 15)}Abrir el PDF original</a>`;
+    if (r.mime === 'application/pdf') originals.push(`<a class="btn sm" href="${ou}" target="_blank" rel="noopener" download="${esc(r.name)}">${ic('abrir', 15)}${nf > 1 ? 'PDF: ' + esc(base) : 'Abrir el PDF original'}</a>`);
   }
+  // varios billetes (o páginas): uno por pantalla, deslizando a izquierda y derecha, con pestañas arriba y flechas
+  if (slides.length > 1) html += `<div class="tkv-tabs" role="tablist" aria-label="Billetes">${slides.map((x, i) => `<button role="tab" class="chip${i ? '' : ' on'}" aria-selected="${i ? 'false' : 'true'}" data-tki="${i}">${esc(x.label)}</button>`).join('')}</div>`;
+  if (slides.length) html += `<div class="tkv-car${slides.length > 1 ? ' many' : ''}" id="tkcar">${slides.map((x, i) => `<div class="tkv-sl" aria-label="${esc(x.label)}"><img src="${x.u}" alt="${esc(x.alt)}"${i ? ' loading="lazy"' : ''}></div>`).join('')}</div>`;
+  if (slides.length > 1) html += `<div class="tkv-nav"><button class="iconbtn" data-tkgo="-1" aria-label="Anterior">${ic('izq')}</button><span id="tkpos">1 / ${slides.length}</span><button class="iconbtn" data-tkgo="1" aria-label="Siguiente">${ic('der')}</button></div>`;
+  html += originals.length ? `<div class="tkv-orig">${originals.join('')}</div>` : '';
   if (missing) html += `<p class="small muted">${missing === 1 ? 'Un archivo aún no ha llegado' : missing + ' archivos aún no han llegado'} a este dispositivo: se descargan solos al sincronizar con internet.</p>`;
   if (!(t.files || []).length) html += '<p class="small muted">Este billete no tiene archivos. Toca el lápiz para añadirle el PDF o una foto.</p>';
-  if (box && !sheet.hidden && document.contains(box)) box.innerHTML = html;
+  if (box && !sheet.hidden && document.contains(box)) { box.innerHTML = html; tkCarousel(); }
+}
+function tkCarousel() {
+  const car = $('#tkcar'); if (!car || !car.classList.contains('many')) return;
+  const tabs = $$('.tkv-tabs [data-tki]'); const n = car.children.length;
+  const cur = () => Math.round(car.scrollLeft / Math.max(1, car.clientWidth));
+  const go = i => { i = Math.max(0, Math.min(n - 1, i)); car.scrollTo({ left: i * car.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  const mark = () => { const i = cur(); tabs.forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-selected', j === i ? 'true' : 'false'); }); const p = $('#tkpos'); if (p) p.textContent = (i + 1) + ' / ' + n; const t = tabs[i]; if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+  car.addEventListener('scroll', () => { clearTimeout(car._t); car._t = setTimeout(mark, 60); }, { passive: true });
+  tabs.forEach(b => b.addEventListener('click', () => go(+b.dataset.tki)));
+  $$('[data-tkgo]').forEach(b => b.addEventListener('click', () => go(cur() + +b.dataset.tkgo)));
+  car.tabIndex = 0; car.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); go(cur() + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(cur() - 1); } });
 }
 
 // Añadir: eliges el PDF o la foto, se lee la fecha y la hora si se puede, y lo revisas antes de guardar
