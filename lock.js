@@ -119,7 +119,7 @@
     const c = cfg();
     const el = document.createElement('div'); el.id = 'lock'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Centralita bloqueada');
     el.innerHTML = `<div class="lockbox"><div class="logo">C</div><h1>Centralita</h1><p class="lmsg" id="lmsg">${c.bio ? 'Abre con tu PIN o con tu huella' : 'Introduce tu PIN para abrir tus datos'}</p>
-      <form id="lform" autocomplete="off"><input id="lpin" type="password" ${localStorage.getItem('centralita.lockkind') === 'pass' ? '' : 'inputmode="numeric"'} autocomplete="off" aria-label="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" placeholder="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" autofocus><button class="btn pri" type="submit">Abrir</button></form>
+      <form id="lform" autocomplete="off"><input id="lpin" type="password" ${localStorage.getItem('centralita.lockkind') === 'pass' ? '' : 'inputmode="numeric"'} autocomplete="off" aria-label="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" placeholder="${localStorage.getItem('centralita.lockkind') === 'pass' ? 'Contraseña' : 'PIN'}" ${c.bio && c.bioAuto ? '' : 'autofocus'}><button class="btn pri" type="submit">Abrir</button></form>
       ${c.bio ? '<button class="btn" id="lbio" type="button">Usar huella o cara</button>' : ''}
       <button class="link lforgot" id="lforgot" type="button">He olvidado el PIN</button></div>`;
     document.body.appendChild(el);
@@ -132,16 +132,43 @@
       try { const raw = await open(await pinKey(pin, c.salt, c.iter), c.pin); await done(raw); }
       catch (err) { f.n++; if (f.n >= 5) f.until = Date.now() + 30000 * Math.pow(2, f.n - 5); localStorage.setItem(FAILS, JSON.stringify(f)); el.querySelector('#lpin').value = ''; msg(f.n >= 5 ? `PIN incorrecto. Espera ${Math.round(30 * Math.pow(2, f.n - 5))} s antes de volver a probar.` : 'PIN incorrecto', true); }
     });
-    const tryBio = async () => { try { msg('Esperando a tu huella o cara…'); const out = await bioSecret(c.bio.id, c.bio.salt); await done(await open(await aesKey(new Uint8Array(out).slice(0, 32)), c.bio.dek)); } catch (err) { msg('No se pudo con la huella. Usa el PIN.', true); } };
+    // Huella: el sistema a veces rechaza la petición al instante (la app aún no tiene el foco, el teclado del PIN abierto…).
+    // Si el «no» llega enseguida, no es que tú la cancelaras: se reintenta una vez sola.
+    let bioBusy = false;
+    const tryBio = async auto => {
+      if (bioBusy) return; bioBusy = true;
+      const pinEl = el.querySelector('#lpin'); if (pinEl) pinEl.blur();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const t0 = Date.now(); let out = null;
+        try { msg('Esperando a tu huella o cara…'); out = await bioSecret(c.bio.id, c.bio.salt); }
+        catch (err) {
+          const quick = Date.now() - t0 < 1500 && err && err.name === 'NotAllowedError';
+          if (attempt === 0 && quick && document.visibilityState === 'visible') { await new Promise(r => setTimeout(r, 500)); continue; }
+          bioBusy = false;
+          msg(auto === true ? 'Toca «Usar huella o cara» o escribe tu PIN' : err && err.name === 'NotAllowedError' ? 'No se leyó la huella. Toca otra vez o usa el PIN.' : 'No se pudo con la huella. Usa el PIN.', auto !== true);
+          return;
+        }
+        try { await done(await open(await aesKey(new Uint8Array(out).slice(0, 32)), c.bio.dek)); } catch (err) { bioBusy = false; msg('La huella no abrió los datos. Usa el PIN.', true); }
+        return;
+      }
+    };
+    // pedirla solo con la app delante y con el foco (si no, el sistema la rechaza sin enseñarla)
+    const autoBio = () => {
+      const go = () => setTimeout(() => tryBio(true), 350);
+      if (document.visibilityState === 'visible' && document.hasFocus()) return go();
+      const h = () => { if (document.visibilityState !== 'visible') return; window.removeEventListener('focus', h); document.removeEventListener('visibilitychange', h); go(); };
+      window.addEventListener('focus', h); document.addEventListener('visibilitychange', h);
+    };
     // la huella se pide solo si la tocas (o si elegiste «pedirla nada más abrir» en Ajustes); si no, eliges tú: PIN o huella
-    if (c.bio) { el.querySelector('#lbio').addEventListener('click', tryBio); if (c.bioAuto && !/iPhone|iPad|Macintosh/.test(navigator.userAgent)) setTimeout(tryBio, 300); }
+    const bioFirst = c.bio && c.bioAuto && !/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+    if (c.bio) { el.querySelector('#lbio').addEventListener('click', () => tryBio(false)); if (bioFirst) autoBio(); }
     let armed = false;
     el.querySelector('#lforgot').addEventListener('click', e => {
       if (!armed) { armed = true; e.target.textContent = 'Pulsa otra vez para borrar los datos de este dispositivo'; msg('Sin el PIN no se pueden leer los datos guardados aquí. Puedes borrarlos y recuperarlos desde tu copia de Google Drive al volver a conectar Google.', true); return; }
       for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k.startsWith(ENC) || isSecret(k))) localStorage.removeItem(k); }
       localStorage.removeItem(CFG); localStorage.removeItem(FAILS); try { indexedDB.deleteDatabase('centralita-tm'); } catch (err) { /* nada */ } location.reload();
     });
-    setTimeout(() => { const i = el.querySelector('#lpin'); if (i) i.focus(); }, 50);
+    if (!bioFirst) setTimeout(() => { const i = el.querySelector('#lpin'); if (i) i.focus(); }, 50);
   }
 
   /* ---------- autobloqueo al volver tras un rato ---------- */
@@ -149,15 +176,22 @@
   document.addEventListener('visibilitychange', () => {
     const c = cfg(); if (!c || !dek) return;
     if (document.hidden) hiddenAt = Date.now();
-    else if (hiddenAt && Date.now() - hiddenAt > (c.auto || 5) * 60000) { flush().then(() => location.reload()); }
+    else if (hiddenAt && Date.now() - hiddenAt > (c.auto || 5) * 60000) { locking = true; flush().then(() => location.reload()); }
   });
-  const lockNow = () => flush().then(() => location.reload());
+  let locking = false;
+  const lockNow = () => { locking = true; return flush().then(() => location.reload()); };
 
   /* ---------- al ir a Google o Microsoft y volver, no volver a pedir el PIN ----------
      Antes de salir a iniciar sesión (o a renovarla), la clave queda un momento en la memoria de ESTA pestaña
      (sessionStorage: no se comparte ni sobrevive a cerrarla) y caduca a los 3 minutos. Al volver se usa una vez y se borra. */
   const HO = 'centralita.handoff';
   async function handoff() { if (!rawDek) return; try { await flush(); sessionStorage.setItem(HO, JSON.stringify({ k: b64(rawDek), exp: Date.now() + 180000 })); } catch (e) { /* nada */ } }
+  // Recargar la página (deslizar hacia abajo, «Actualizar») no es bloquearla: se deja la clave para la recarga, 20 s,
+  // solo en esta pestaña. Al cerrar la app, o al bloquear (a mano o por tiempo), no se deja nada.
+  window.addEventListener('pagehide', e => {
+    if (locking || !rawDek || e.persisted) return;
+    try { const h = JSON.parse(sessionStorage.getItem(HO) || 'null'); if (h && h.exp > Date.now()) return; sessionStorage.setItem(HO, JSON.stringify({ k: b64(rawDek), exp: Date.now() + 20000 })); } catch (er) { /* nada */ }
+  });
   async function takeHandoff() {
     let h = null; try { h = JSON.parse(sessionStorage.getItem(HO) || 'null'); } catch (e) { /* nada */ } sessionStorage.removeItem(HO);
     if (!h || !h.k || h.exp < Date.now()) return false;

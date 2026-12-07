@@ -1,5 +1,5 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.23.0';
+const CACHE = 'centralita-v6.23.1';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 // «reload»: al instalar una versión, baja los archivos del servidor (no una copia vieja del navegador)
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
@@ -45,6 +45,15 @@ self.addEventListener('push', e => {
 async function showOnce(d) {
   if (d.tag && /^mail-(?!varios)/.test(d.tag)) {
     try { const ya = await self.registration.getNotifications({ tag: d.tag }); if (ya.length) return; } catch (e) { /* sin lista */ }
+  }
+  // ya avisado antes (y quitado o leído): no vuelve a sonar. Chrome obliga a enseñar algo por cada push,
+  // así que se muestra en silencio y se retira enseguida
+  const k = self.CentralitaPush && self.CentralitaPush.seenKey(d);
+  if (k && !(await self.CentralitaPush.firstTime(k, /^mail-/.test(d.tag) ? 3 * 864e5 : 12 * 3600e3))) {
+    const tag = 'dup-' + Date.now();
+    await self.registration.showNotification(d.title || 'Centralita', { body: d.body || '', icon: './icons/icon-192.png', badge: './icons/badge-96.png', tag, silent: true });
+    setTimeout(() => self.registration.getNotifications({ tag }).then(ns => ns.forEach(n => n.close())).catch(() => null), 1200);
+    return;
   }
   return show(d);
 }

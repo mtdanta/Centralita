@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.23.0';
+const VERSION = '6.23.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1178,6 +1178,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.23.1', 'Avisos sin repetir y huella más fiable', ['Un correo del que te avisan dos (la app y el script de Gmail) ya no vuelve a salir después de quitarlo o marcarlo leído', 'Recargar la app (deslizando hacia abajo o con «Actualizar») ya no pide el PIN; bloquearla a mano o por tiempo, sí', 'Huella: si el sistema la rechaza al instante (la app aún no tenía el foco, el teclado abierto…), se vuelve a pedir sola una vez; y si eliges pedirla nada más abrir, espera a que la app esté delante']],
   ['6.23', 'Consejos del comité', ['Hoy, más despejado en el móvil: los rituales (planificar, cerrar el día, revisión…) ya no se apilan; sale uno y el resto como atajos en una línea', '«Mañana: …» en la agenda de hoy se puede pulsar y abre «Ver mañana»', 'Clases: 30 min antes, aviso en Hoy con lo pendiente del alumno; al terminar, «¿Qué tal la clase?» para registrarla', 'Agendar la próxima clase respeta el «Cuándo» del alumno (p. ej. «martes y jueves, 18:00»)', 'El buscador (Ctrl+K) encuentra también alumnos, personas, listas, candidaturas, congresos, secciones y ajustes', '«Añadir» más corto: lo de siempre arriba y el resto en «Más opciones»; nuevo atajo «Clase»', 'Correo: en el móvil desliza a la izquierda para archivar y a la derecha para marcar leído; en el ordenador, J/K, E, R y T', 'Agenda en el móvil: «Organizar hoy» y «Horario fijo» pasan al botón «⋯» para que la cabecera ocupe menos', 'Arranque más rápido: los archivos de la app se descargan a la vez', 'iPhone: sin zoom al escribir y el aviso de abajo ya no tapa la barra', 'Foco visible en tema oscuro, casillas más fáciles de pulsar, «Deshacer» dura más y el modo enfoque se cierra con Esc', 'Arreglos: «1 tarea» en singular, el diagnóstico muestra bien el bloqueo, y abrir una página sin conexión ya no se queda en «Cargando…»']],
   ['6.22.1', 'Agenda de hoy y mañana', ['Los eventos que cruzan la medianoche salen también al día siguiente («Desde ayer · termina a las 01:30»)', 'Lo que termina mañana ya no sale atenuado como si hubiera pasado', 'Las tareas que acaban pasadas las 00:00 dicen «hasta mañana a las…»', '«Ver mañana»: horas en columna, «hasta las 02:00» en vez de «Todo el día», y los títulos largos ya no echan el botón fuera de la pantalla']],
   ['6.22', 'A tu manera', ['Ajustes → Apariencia → Secciones: ordénalas, oculta las que no uses y elige con ★ cuáles van en la barra de abajo del móvil (hasta 4)', 'Toca el título de cualquier bloque para plegarlo; se recuerda en cada dispositivo', '«Personalizar esta pantalla», al final de cada sección: oculta los bloques que no quieras ver']],
@@ -2421,7 +2422,10 @@ function notify(title, body, tag, hash, d) {
     // botones (solo los que funcionan con la app abierta, sin pasar por el Worker)
     const actions = d && d.kind === 'task' ? [{ action: 'done', title: 'Hecha' }] : d && d.mid ? [{ action: 'read', title: 'Marcar leído' }, { action: 'reply', title: 'Responder' }] : [];
     const opt = { body, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', tag: tag || 'centralita', data: { url, d: Object.assign({ url }, d || {}) }, actions };
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(async r => { if (/^mail-(?!varios)/.test(opt.tag)) { try { if ((await r.getNotifications({ tag: opt.tag })).length) return; } catch (e) { /* sin lista */ } } return r.showNotification(title, opt); }).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(async r => { if (/^mail-(?!varios)/.test(opt.tag)) { try { if ((await r.getNotifications({ tag: opt.tag })).length) return; } catch (e) { /* sin lista */ } }
+      // si ya se avisó de esto (por el script de Gmail, o antes desde aquí) y lo quitaste o lo leíste, no se repite
+      const P = window.CentralitaPush, k = P && P.seenKey(Object.assign({ tag: opt.tag, title, body }, d || {})); if (k && !(await P.firstTime(k, /^mail-/.test(opt.tag) ? 3 * 864e5 : 12 * 3600e3))) return;
+      return r.showNotification(title, opt); }).catch(() => { try { new Notification(title, opt); } catch (e) { /* nada */ } });
     else new Notification(title, opt);
   } catch (e) { /* nada */ }
 }

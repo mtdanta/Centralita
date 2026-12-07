@@ -30,5 +30,21 @@
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     return { publicKey: b64u.enc(await crypto.subtle.exportKey('raw', kp.publicKey)), privateJwk: JSON.stringify(await crypto.subtle.exportKey('jwk', kp.privateKey)) };
   }
-  g.CentralitaPush = { encrypt, genVapid, b64u };
+  /** ¿Es la primera vez que se avisa de esto? Lo apunta en el dispositivo (lo comparten la app y el service worker),
+      así un mismo correo que avisan dos (la app y el script de Gmail) no vuelve a salir después de quitarlo o leerlo. */
+  async function firstTime(key, ttl) {
+    try {
+      const db = await new Promise((res, rej) => { const r = indexedDB.open('centralita-seen', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      return await new Promise(res => {
+        const t = db.transaction('s', 'readwrite'), st = t.objectStore('s'), now = Date.now(); let first = true;
+        const q = st.get(key); q.onsuccess = () => { if (q.result && now - q.result < ttl) first = false; else st.put(now, key); };
+        // limpieza de lo antiguo (más de 4 días), de vez en cuando
+        if (Math.random() < 0.1) st.openCursor().onsuccess = ev => { const c = ev.target.result; if (!c) return; if (now - c.value > 4 * 864e5) c.delete(); c.continue(); };
+        t.oncomplete = () => { db.close(); res(first); }; t.onerror = t.onabort = () => { db.close(); res(true); };
+      });
+    } catch (e) { return true; }
+  }
+  // clave para no repetir: el correo por su id; el resto por etiqueta y texto. Los «En 10 min» y los resúmenes de varios correos sí se repiten.
+  const seenKey = d => !d || !d.tag || d.snz || d.tag === 'mail-varios' ? null : /^mail-/.test(d.tag) ? d.tag : d.tag + '|' + (d.title || '') + '|' + (d.body || '');
+  g.CentralitaPush = { encrypt, genVapid, b64u, firstTime, seenKey };
 })(typeof window !== 'undefined' ? window : globalThis);
