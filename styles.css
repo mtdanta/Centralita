@@ -953,3 +953,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .tkv-nav{display:flex;align-items:center;justify-content:center;gap:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .tkv-orig{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .tkv-h .grow{flex:1}
+/* el billete abierto va siempre en claro (como un papel), también con el tema oscuro */
+.sheet.tkfull .panel{--bg:#f4f5f8;--card:#fff;--ink:#151a2b;--mute:#5d6580;--faint:#737a91;--line:#e3e6ee;--soft:#f1f2f6;--accent-ink:var(--accent);--danger:#b42318;color-scheme:light;color:var(--ink)}
+.sheet.tkfull .iconbtn,.sheet.tkfull .btn:not(.pri){background:#fff;color:#151a2b;border-color:#d5d9e3}

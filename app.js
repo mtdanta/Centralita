@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.24.2';
+const VERSION = '6.24.3';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1181,6 +1181,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.24.3', 'Billete en tema oscuro', ['El billete abierto se veía mal con el tema oscuro (botones oscuros sobre fondo blanco): ahora todo va en claro, como un papel', 'Al editar un billete desde su vista, la hoja de edición vuelve a verse normal']],
   ['6.24.2', 'Añadir más fiable', ['Elegir el PDF o la foto de un billete funciona también en los móviles que no avisaban de lo elegido', 'Leer un PDF ya no se puede quedar colgado: si tarda, se guarda igual y se prepara al abrirlo; y se puede cancelar', 'La zona para marcar una tarea ya no invade la tarea de al lado']],
   ['6.24.1', 'Varios billetes', ['Si un billete tiene varios archivos o páginas (ida y vuelta, dos pasajeros…), se ven uno por pantalla: desliza a izquierda o derecha, toca su pestaña arriba o usa las flechas', 'En Hoy pone cuántos archivos lleva']],
   ['6.24', 'Billetes', ['Nuevo en «Añadir»: Billete. Eliges el PDF o la foto (o lo compartes desde Renfe o el correo: Compartir → Centralita) y se rellenan solos el tipo, el día y la hora', 'Sale en la agenda ese día y, si ya tienes el evento del tren, va pegado a él con un botón de billete', 'Ese día lo tienes arriba en Hoy (y la tarde de antes); y si abres la app poco antes de salir, se abre solo', 'Se ve a pantalla completa, en blanco y grande para el lector, y la pantalla no se apaga mientras lo enseñas', 'Funciona sin internet: se guarda en el dispositivo (cifrado si tienes el bloqueo) y en tu Drive para el móvil, la tablet y el PC', 'El aviso del tren es una hora antes y, al tocarlo, abre el billete', 'Todos en Más → Billetes, y el buscador los encuentra']],
@@ -1322,6 +1323,7 @@ function sheetDirty(f) { return [...f.elements].some(el => (el.type === 'checkbo
 let sheetHist = 0, ignorePop = false;
 function openSheet(html, ctx) {
   const wasOpen = !sheet.hidden;
+  if (sheet.classList.contains('tkfull')) { sheet.classList.remove('tkfull'); tkCleanup(); } // del billete a otra hoja (editarlo…): vuelve el aspecto normal
   if (!wasOpen) {
     if (history.state && history.state.csheet && !sheetHist) sheetHist = history.state.csheet; // se cerró uno y se abre otro: reutiliza su entrada
     else if (!sheetHist) { sheetHist = Date.now(); try { history.pushState({ csheet: sheetHist }, ''); } catch (e) { sheetHist = 0; } }
