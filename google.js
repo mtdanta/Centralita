@@ -124,7 +124,15 @@
       const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${J({ name: 'centralita.json', parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${J(data)}\r\n--${b}--`;
       return api('upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', body, raw: true, headers: { 'Content-Type': 'multipart/related; boundary=' + b } });
     },
-    async write(id, data) { return api('upload/drive/v3/files/' + id + '?uploadType=media&fields=id', { method: 'PATCH', body: J(data), headers: { 'Content-Type': 'application/json' } }); }
+    async write(id, data) { return api('upload/drive/v3/files/' + id + '?uploadType=media&fields=id', { method: 'PATCH', body: J(data), headers: { 'Content-Type': 'application/json' } }); },
+    // archivos sueltos (billetes) en la misma carpeta oculta
+    async list(q) { const r = await api('drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=files(id,name,createdTime)&q=' + encodeURIComponent(q)); return (r && r.files) || []; },
+    async createNamed(name, data) {
+      const b = 'centralita' + Date.now();
+      const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${J({ name, parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${J(data)}\r\n--${b}--`;
+      return api('upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', body, raw: true, headers: { 'Content-Type': 'multipart/related; boundary=' + b } });
+    },
+    async del(id) { return api('drive/v3/files/' + id, { method: 'DELETE' }); }
   };
 
   /* ---- Calendar ---- */

@@ -917,3 +917,27 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* movimiento reducido */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
 @media (max-width:640px){.barolab > span:first-child .small{display:none}}
+
+/* ---------- 6.24: billetes ---------- */
+.tkcard{border:1.5px solid color-mix(in srgb,#0e7490 45%,var(--line));background:color-mix(in srgb,#0e7490 7%,var(--card));padding:12px 14px}
+.tkrow{display:flex;align-items:center;gap:12px;min-width:0}
+.tkrow + .tkrow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.tkrow .grow{min-width:0;display:flex;flex-direction:column}
+.tkrow b{overflow-wrap:anywhere}
+.tkrow .btn{flex:none}
+.tkic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#0e7490;color:#fff;flex:none}
+.tl li .tkbtn{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:#0e7490;display:grid;place-items:center;cursor:pointer;align-self:center}
+.sheet.tkfull{padding:0;align-items:stretch}
+.sheet.tkfull .panel{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;background:#fff;color:#111;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));gap:10px}
+.sheet.tkfull .muted{color:#555}
+.sheet.tkfull .iconbtn{color:#111}
+.tkv-h{display:flex;align-items:center;gap:8px}
+.tkv-h .grow{display:flex;flex-direction:column;min-width:0}
+.tkv-h b{font-size:18px;overflow-wrap:anywhere}
+.tkv-n{margin:0;white-space:pre-wrap;background:#f3f4f6;border-radius:10px;padding:8px 10px}
+.tkv-b{display:flex;flex-direction:column;gap:12px;align-items:center}
+.tkv-b img{width:100%;max-width:900px;height:auto;display:block;border:1px solid #e5e7eb;border-radius:6px;background:#fff}
+.tkv-b .btn{align-self:center}
+.tkfiles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tkfiles .chip{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.tkfiles .chip .mini{width:28px;height:28px}

@@ -1,12 +1,28 @@
 /* Centralita — service worker: funciona sin conexión */
-const CACHE = 'centralita-v6.23.1';
+const CACHE = 'centralita-v6.24.0';
 const SHELL = ['./', './index.html', './lock.js', './theme.js', './qr.js', './styles.css', './parse.js', './app.js', './md.js', './google.js', './ms.js', './push.js', './web/cvbuild.js', './icons/badge-96.png', './manifest.webmanifest', './icons/icon-192.png', './icons/favicon.svg'];
 // «reload»: al instalar una versión, baja los archivos del servidor (no una copia vieja del navegador)
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 const SHELL_PATHS = new Set(SHELL.map(u => new URL(u, self.location).pathname));
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// «Compartir → Centralita» desde otra app: el texto pasa a la app en la dirección; un PDF o una foto se deja guardado
+// en el teléfono para que la app lo recoja como billete
+async function shareIn(req) {
+  const fd = await req.formData(); const qs = new URLSearchParams();
+  for (const k of ['title', 'text', 'url']) { const v = fd.get(k); if (v && typeof v === 'string') qs.set(k, v); }
+  const files = fd.getAll('file').filter(f => f && typeof f !== 'string' && f.size);
+  if (files.length) {
+    const list = []; for (const f of files.slice(0, 6)) list.push({ name: f.name || 'billete', type: f.type || '', data: await f.arrayBuffer() });
+    await new Promise(res => { const r = indexedDB.open('centralita-share', 1); r.onupgradeneeded = () => r.result.createObjectStore('s');
+      r.onsuccess = () => { const d = r.result; const tx = d.transaction('s', 'readwrite'); tx.objectStore('s').put({ at: Date.now(), files: list }, 'last'); tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => res(); };
+      r.onerror = () => res(); });
+    qs.set('sharefile', String(list.length));
+  }
+  return Response.redirect(new URL('./?' + qs.toString() + '#hoy', self.registration.scope).href, 303);
+}
 self.addEventListener('fetch', e => {
   const req = e.request;
+  if (req.method === 'POST' && new URL(req.url).searchParams.has('compartir')) { e.respondWith(shareIn(req).catch(err => Response.redirect(new URL('./?sharefail=' + encodeURIComponent(String(err && err.message || err).slice(0, 80)) + '#hoy', self.registration.scope).href, 303))); return; }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {

@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.23.1';
+const VERSION = '6.24.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -74,6 +74,7 @@ const I = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
   reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  billete: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 5v2M14 11v2M14 17v2"/>',
   luna: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   clases: '<path d="M3 8l9-4 9 4-9 4z"/><path d="M7 10v5c3 2 7 2 10 0v-5"/>',
   candidaturas: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5M9 9h.01M15 9h.01"/>',
@@ -85,12 +86,12 @@ const ic = (n, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" f
 /* ---------- datos ---------- */
 const LS = window.CStore || { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v), remove: k => localStorage.removeItem(k) };
 const KEY = 'centralita.v1';
-const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc'];
+const COLS = ['tasks', 'events', 'dates', 'notes', 'projects', 'links', 'templates', 'habits', 'lists', 'focus', 'students', 'lessons', 'apps', 'merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc', 'tickets'];
 const PANELS = { agenda: 'Agenda de hoy', tareas: 'Tareas para hoy', habitos: 'Hábitos de hoy', enfoque: 'Enfoque', correo: 'Correo sin atender', pareja: 'Los dos', fechas: 'Fechas importantes', proyectos: 'Proyectos', notas: 'Bandeja de ideas', accesos: 'Accesos rápidos', semana: 'Próximos 7 días', paseo: 'Pregunta para el paseo' };
 const NEW_PANELS_ON = ['correo', 'proyectos', 'pareja', 'habitos', 'paseo'];
 const freshGoogle = () => ({ clientId: '', email: '', extra: [], cals: [], blocks: false, tasksMirror: false, mail: true, tasksList: '' });
 const fresh = () => ({
-  v: 4, tasks: [], events: [], dates: [], notes: [], tomb: {}, habits: [], focus: [],
+  v: 4, tasks: [], events: [], dates: [], notes: [], tickets: [], tomb: {}, habits: [], focus: [],
   students: [], lessons: [], apps: [], merits: [], people: [], confs: [], groups: [], questions: [], iq: [], cvdoc: [],
   lists: [{ id: 'li1', name: 'Papers por leer', kind: 'lectura', items: [] }, { id: 'li2', name: 'Pelis para ver juntos', items: [] }],
   projects: [
@@ -272,6 +273,7 @@ function remOf(it) {
   if (it.k === 'task') v = (byId('tasks', it.id) || {}).remind;
   else if (it.k === 'event') v = (byId('events', it.id) || {}).remind;
   else if (it.k === 'ext') v = rmdMap()[it.id];
+  else if (it.k === 'tk') { v = (byId('tickets', it.id) || {}).remind; if (v == null || v === '') return 60; } // un tren: aviso una hora antes
   return v == null || v === '' ? leadDef() : +v;
 }
 const REM_OPTS = [[-1, 'Sin aviso'], [0, 'Al empezar'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [120, '2 h antes'], [1440, '1 día antes']];
@@ -498,6 +500,7 @@ function agendaOn(d) {
     const endT = late ? pad(Math.floor((em - 1440) / 60)) + ':' + pad((em - 1440) % 60) : addMinutes(t.time, t.est || 60);
     items.push({ k: 'task', id: t.id, title: t.title, start: t.time, end: late ? '' : endT, bs: toMin(t.time), be: Math.min(1440, em), color: p ? p.color : COLORS[1], sub: [late ? 'hasta mañana a las ' + endT : '', (t.repeat ? 'tarea que se repite' : 'tarea') + (p ? ' · ' + p.name : '')].filter(Boolean).join(' · '), done: t.done });
   }
+  tkAgenda(d, items);
   return items.sort((a, b) => (a.start || '00').localeCompare(b.start || '00'));
 }
 const isToday = t => !t.done && ((t.plan && t.plan <= T()) || (t.due && t.due <= T()));
@@ -713,9 +716,9 @@ function vHoy() {
   const F = { paseo: pPaseo, habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${hoyBanners()}<div class="hoybaro">${barometer()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="hoybaro">${barometer()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>`;
 }
-const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask' }[k]);
+const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask', tk: 'tkOpen' }[k]);
 function agendaList(d, withNow) {
   const items = agendaOn(d); const now = nowHM();
   if (!items.length) return '<p class="empty">Nada con hora. Escribe arriba «… a las 5» para añadir.</p>';
@@ -725,7 +728,7 @@ function agendaList(d, withNow) {
     const past = withNow && !it.done && it.be != null && it.be < 1440 && it.be <= toMin(now) && !(it.bs === 0 && it.be === 1440) || (withNow && it.done);
     const lbl = it.start || (it.bs === 0 && it.be != null && it.be < 1440 ? 'Desde ayer' : 'Todo el día');
     out += `<li class="${past ? 'past' : ''}"><time>${esc(lbl)}</time><button class="blk" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}">
-      <b style="${it.done ? 'text-decoration:line-through' : ''}">${md1(it.title)}</b><span>${esc([it.end ? 'hasta ' + it.end : '', it.sub].filter(Boolean).join(' · '))}</span></button></li>`;
+      <b style="${it.done ? 'text-decoration:line-through' : ''}">${it.k === 'tk' ? ic('billete', 14) + ' ' : ''}${md1(it.title)}</b><span>${esc([it.end ? 'hasta ' + it.end : '', it.sub].filter(Boolean).join(' · '))}</span></button>${it.tk && it.k !== 'tk' ? `<button class="tkbtn" data-a="tkOpen" data-id="${esc(it.tk)}" aria-label="Abrir billete">${ic('billete', 18)}</button>` : ''}</li>`;
   }
   if (!nowShown) out += `<li class="now"><time style="padding:0;color:inherit">${now}</time><i></i>ahora</li>`;
   return `<ol class="tl">${out}</ol>`;
@@ -1178,6 +1181,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.24', 'Billetes', ['Nuevo en «Añadir»: Billete. Eliges el PDF o la foto (o lo compartes desde Renfe o el correo: Compartir → Centralita) y se rellenan solos el tipo, el día y la hora', 'Sale en la agenda ese día y, si ya tienes el evento del tren, va pegado a él con un botón de billete', 'Ese día lo tienes arriba en Hoy (y la tarde de antes); y si abres la app poco antes de salir, se abre solo', 'Se ve a pantalla completa, en blanco y grande para el lector, y la pantalla no se apaga mientras lo enseñas', 'Funciona sin internet: se guarda en el dispositivo (cifrado si tienes el bloqueo) y en tu Drive para el móvil, la tablet y el PC', 'El aviso del tren es una hora antes y, al tocarlo, abre el billete', 'Todos en Más → Billetes, y el buscador los encuentra']],
   ['6.23.1', 'Avisos sin repetir y huella más fiable', ['Un correo del que te avisan dos (la app y el script de Gmail) ya no vuelve a salir después de quitarlo o marcarlo leído', 'Recargar la app (deslizando hacia abajo o con «Actualizar») ya no pide el PIN; bloquearla a mano o por tiempo, sí', 'Huella: si el sistema la rechaza al instante (la app aún no tenía el foco, el teclado abierto…), se vuelve a pedir sola una vez; y si eliges pedirla nada más abrir, espera a que la app esté delante']],
   ['6.23', 'Consejos del comité', ['Hoy, más despejado en el móvil: los rituales (planificar, cerrar el día, revisión…) ya no se apilan; sale uno y el resto como atajos en una línea', '«Mañana: …» en la agenda de hoy se puede pulsar y abre «Ver mañana»', 'Clases: 30 min antes, aviso en Hoy con lo pendiente del alumno; al terminar, «¿Qué tal la clase?» para registrarla', 'Agendar la próxima clase respeta el «Cuándo» del alumno (p. ej. «martes y jueves, 18:00»)', 'El buscador (Ctrl+K) encuentra también alumnos, personas, listas, candidaturas, congresos, secciones y ajustes', '«Añadir» más corto: lo de siempre arriba y el resto en «Más opciones»; nuevo atajo «Clase»', 'Correo: en el móvil desliza a la izquierda para archivar y a la derecha para marcar leído; en el ordenador, J/K, E, R y T', 'Agenda en el móvil: «Organizar hoy» y «Horario fijo» pasan al botón «⋯» para que la cabecera ocupe menos', 'Arranque más rápido: los archivos de la app se descargan a la vez', 'iPhone: sin zoom al escribir y el aviso de abajo ya no tapa la barra', 'Foco visible en tema oscuro, casillas más fáciles de pulsar, «Deshacer» dura más y el modo enfoque se cierra con Esc', 'Arreglos: «1 tarea» en singular, el diagnóstico muestra bien el bloqueo, y abrir una página sin conexión ya no se queda en «Cargando…»']],
   ['6.22.1', 'Agenda de hoy y mañana', ['Los eventos que cruzan la medianoche salen también al día siguiente («Desde ayer · termina a las 01:30»)', 'Lo que termina mañana ya no sale atenuado como si hubiera pasado', 'Las tareas que acaban pasadas las 00:00 dicen «hasta mañana a las…»', '«Ver mañana»: horas en columna, «hasta las 02:00» en vez de «Todo el día», y los títulos largos ya no echan el botón fuera de la pantalla']],
@@ -1332,7 +1336,8 @@ function openSheet(html, ctx) {
 }
 const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
 function closeSheet(fromBack) {
-  bgInert(false); sheet.classList.remove('search', 'wide'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
+  if (sheet.classList.contains('tkfull')) tkCleanup();
+  bgInert(false); sheet.classList.remove('search', 'wide', 'tkfull'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
   const id = sheetHist; sheetHist = 0;
   // cerrado con un botón: se quita su entrada del historial (salvo que enseguida se abra otro panel, que la aprovecha)
   if (!fromBack && id) setTimeout(() => { if (!sheet.hidden) return; if (history.state && history.state.csheet === id) { ignorePop = true; history.back(); } }, 0);
@@ -1471,7 +1476,7 @@ function newChooser() {
   const stu = db.students.filter(s => !s.archived);
   openSheet(`<h2>Añadir</h2><div class="row">
     <button class="btn" data-a="newTask">${ic('tareas', 18)}Tarea</button><button class="btn" data-a="newEvent" data-d="${T()}">${ic('agenda', 18)}Evento</button>
-    <button class="btn" data-a="newNote">${ic('notas', 18)}Nota</button><button class="btn" data-a="newDate">${ic('fechas', 18)}Fecha</button>${stu.length ? `<button class="btn" data-a="newClassPick">${ic('clases', 18)}Clase</button>` : ''}</div>
+    <button class="btn" data-a="newNote">${ic('notas', 18)}Nota</button><button class="btn" data-a="newDate">${ic('fechas', 18)}Fecha</button><button class="btn" data-a="newTicket">${ic('billete', 18)}Billete</button>${stu.length ? `<button class="btn" data-a="newClassPick">${ic('clases', 18)}Clase</button>` : ''}</div>
     <details class="moreadd"><summary>Más opciones</summary><div class="row">
     <button class="btn" data-a="newFixed">${ic('repe', 18)}Horario fijo</button><button class="btn" data-a="newLink">${ic('web', 18)}Acceso web</button>
     <button class="btn" data-a="newProject">${ic('carpeta', 18)}Proyecto</button><button class="btn" data-a="photo">${ic('camara', 18)}Desde una foto</button><button class="btn" data-a="newPerson">${ic('personas', 18)}Persona</button>${pj().sharedCal || pj().email ? `<button class="btn" data-a="huecos">${ic('corazon', 18)}Plan juntos</button>` : ''}</div></details>
@@ -1499,7 +1504,7 @@ function seccionesCard() {
 function moreMenu() {
   openSheet(`<h2>Más</h2><div class="row moregrid">
     ${navViews().filter(([id]) => !bottomIds().includes(id) && !db.settings.hiddenViews.includes(id)).map(([id, n]) => `<a class="btn" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}
-    <a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a>${matchMedia('(max-width:900px)').matches ? '' : `<button class="btn" data-a="desk">${ic('reloj', 18)}Modo escritorio</button>`}
+    <button class="btn" data-a="tkList">${ic('billete', 18)}Billetes</button><a class="btn" href="#ajustes" data-a="close">${ic('ajustes', 18)}Ajustes</a>${matchMedia('(max-width:900px)').matches ? '' : `<button class="btn" data-a="desk">${ic('reloj', 18)}Modo escritorio</button>`}
     <button class="btn" data-a="search">${ic('buscar', 18)}Buscar</button></div>
     ${(() => { const h = navViews().filter(([id]) => db.settings.hiddenViews.includes(id) && !bottomIds().includes(id)); return h.length ? `<div class="sec">Secciones ocultas</div><div class="row moregrid">${h.map(([id, n]) => `<a class="btn ghost" href="#${id}" data-a="close">${ic(I[id] ? id : 'lista', 18)}${n}</a>`).join('')}</div>` : ''; })()}
     ${(() => { const secs = new Set(VIEWS.map(v => norm(v[1]))); const ps = db.projects.filter(p => !secs.has(norm(p.name).trim())); return ps.length ? `<div class="sec">Proyectos</div><div class="row moregrid">${ps.map(p => `<a class="btn" href="#p-${esc(p.id)}" data-a="close"><i class="dot" style="background:${esc(p.color)}"></i>${esc(p.name)}</a>`).join('')}</div>` : ''; })()}
@@ -1820,6 +1825,7 @@ function runSearch(q) {
     db.notes.filter(n => m(n.text)).slice(0, 5).forEach(n => out.push(['Nota', n.text.slice(0, 80), 'noteEdit', n.id]));
     GC.mail.filter(x => m(x.subject) || m(x.from)).slice(0, 5).forEach(x => out.push(['Correo', x.from + ': ' + x.subject, 'mailOpen', mailKey(x)]));
     db.links.filter(l => m(l.name) || m(l.url)).slice(0, 5).forEach(l => out.push(['Web', l.name, 'openLink', l.id]));
+    (db.tickets || []).filter(x => m(x.title) || m(x.notes)).slice(0, 4).forEach(x => out.push(['Billete', x.title + ' · ' + tkWhen(x), 'tkOpen', x.id]));
     db.students.filter(x => m(x.name)).slice(0, 4).forEach(x => out.push(['Alumno', x.name + (x.archived ? ' · archivado' : ''), 'editStudent', x.id]));
     db.people.filter(x => m(x.name) || m(x.org)).slice(0, 4).forEach(x => out.push(['Persona', x.name + (x.org ? ' · ' + x.org : ''), 'openPerson', x.id]));
     db.lists.filter(l => m(l.name) || (l.items || []).some(i => m(i.t))).slice(0, 4).forEach(l => out.push(['Lista', l.name, 'goHash', '#listas']));
@@ -2207,6 +2213,7 @@ async function syncAll(manual, light) {
         await G.drive.write((f2 || f).id, await drivePack());
       } else await G.drive.create(await drivePack());
       if (!db.settings.driveEnc && syncKey()) LS.remove(SKEY); // cifrado desactivado y ya subido en claro: fuera la clave
+      tkSync().catch(() => null); // billetes: los archivos, aparte (no frenan la sincronización)
     }
     for (const a of accs) { try { if (!light) await refreshMsCalendars(a); delete GC.msErr[a.id]; } catch (e) { GC.msErr[a.id] = gErr(e); } }
     for (const a of gxLive()) { try { if (!light) await refreshGxCalendars(a); } catch (e) { /* sin conexión */ } }
@@ -2461,6 +2468,7 @@ function notifItem(kind, id) {
   const t = kind === 'task' ? byId('tasks', id) : null;
   const it = findAg(id) || (t ? { k: 'task', id, title: t.title, d: t.plan || t.due, start: t.time } : null);
   if (!it) { toast(kind === 'task' ? 'Esa tarea ya no está' : 'Ese evento ya no está'); return; }
+  if (it.tk) { tkView(it.tk); return; } // el aviso del tren abre directamente el billete
   const when = [it.d ? cap(fmt(it.d, { weekday: 'long', day: 'numeric', month: 'short' })) : '', it.start ? 'a las ' + it.start : ''].filter(Boolean).join(' ');
   const canLater = !!(pushSub() && pushBase() && window.CentralitaPush);
   openSheet(`<h2>${md1(it.title)}</h2><p class="small muted" style="margin:0">${esc(when)}${it.sub ? ' · ' + esc(it.sub) : ''}</p>
@@ -2825,9 +2833,252 @@ function handleLink(q) {
     ${other ? '<p class="small" style="margin:0;color:var(--danger)">Ojo: este dispositivo ya estaba conectado con otra configuración de Google. Si no has generado tú este enlace desde tu otro dispositivo, pulsa «Ahora no».</p>' : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Ahora no</button><button class="btn pri" data-a="linkGo" data-id="${esc(p.e || '')}">Conectar con Google</button></div>`);
 }
+/* ---------- Billetes: tren, vuelo, entradas… con fecha, a mano en Hoy y sin internet ----------
+   Los datos (título, fecha, hora) van en db.tickets y se sincronizan como todo lo demás.
+   Los archivos se guardan en este dispositivo (IndexedDB, cifrados si hay bloqueo) y en tu Drive (carpeta oculta de la app,
+   cifrados con la clave de sincronización si la tienes activada), para tenerlos en todos tus dispositivos. */
+const FDB = 'centralita-files';
+function fOpen() { return new Promise((res, rej) => { const r = indexedDB.open(FDB, 1); r.onupgradeneeded = () => r.result.createObjectStore('f', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function fTx(mode, fn) { const d = await fOpen(); return new Promise((res, rej) => { const tx = d.transaction('f', mode); const rq = fn(tx.objectStore('f')); tx.oncomplete = () => { d.close(); res(rq ? rq.result : undefined); }; tx.onerror = tx.onabort = () => { d.close(); rej(tx.error); }; }); }
+const fLock = () => !!(window.CStore && CStore.enabled);
+const u8buf = u8 => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+async function fSeal(u8) { return fLock() ? CStore.sealBin(u8) : u8buf(u8); }
+async function fUnseal(x, enc) { return enc ? CStore.openBin(x) : new Uint8Array(x); }
+async function fPut(r) { // r: { id, name, mime, size, bytes: Uint8Array, pages: [Uint8Array] }
+  const data = await fSeal(r.bytes); const pages = []; for (const p of r.pages || []) pages.push(await fSeal(p));
+  await fTx('readwrite', s => s.put({ id: r.id, name: r.name, mime: r.mime, size: r.size, enc: fLock(), at: r.at || Date.now(), data, pages }));
+}
+async function fGet(id) {
+  const r = await fTx('readonly', s => s.get(id)); if (!r) return null;
+  const pages = []; for (const p of r.pages || []) pages.push(await fUnseal(p, r.enc));
+  return { id: r.id, name: r.name, mime: r.mime, size: r.size, at: r.at, bytes: await fUnseal(r.data, r.enc), pages };
+}
+const fKeys = () => fTx('readonly', s => s.getAllKeys()).catch(() => []);
+const fDel = id => fTx('readwrite', s => s.delete(id)).catch(() => null);
+// al poner o quitar el bloqueo, los archivos se vuelven a guardar (cifrados o no)
+async function filesDump() { const out = []; try { for (const id of await fKeys()) { const r = await fGet(id); if (r) out.push(r); } } catch (e) { /* sin IndexedDB */ } return out; }
+async function filesRestore(all) { for (const r of all) { try { await fPut(r); } catch (e) { /* nada */ } } }
+
+// PDF → imágenes al guardarlo: así se ve igual de rápido y sin internet, en cualquier móvil
+let pdfjsP = null;
+function pdfjs() {
+  return pdfjsP || (pdfjsP = loadScript(new URL('vendor/pdfjs/pdf.min.js', location.href).href).then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js'; return pdfjsLib; }).catch(e => { pdfjsP = null; throw e; }));
+}
+async function pdfRender(bytes) {
+  const L = await pdfjs(); const doc = await L.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+  const pages = []; let text = '';
+  for (let i = 1; i <= Math.min(doc.numPages, 6); i++) {
+    const pg = await doc.getPage(i); const v1 = pg.getViewport({ scale: 1 }); const vp = pg.getViewport({ scale: Math.min(3, 1500 / v1.width) });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); pages.push(new Uint8Array(await b.arrayBuffer()));
+    if (i <= 2) { try { text += ' ' + (await pg.getTextContent()).items.map(x => x.str).join(' '); } catch (e) { /* sin texto */ } }
+  }
+  return { pages, text };
+}
+async function fileRec(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer()); const mime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : 'application/octet-stream');
+  const r = { id: uid(), name: file.name || 'billete', mime, size: bytes.length, bytes, pages: [], text: '' };
+  if (mime === 'application/pdf') { try { Object.assign(r, await pdfRender(bytes)); } catch (e) { /* sin internet la primera vez: se verá el PDF tal cual */ } }
+  else if (mime.startsWith('image/')) r.pages = [bytes];
+  return r;
+}
+
+// fecha, hora y tipo sacados del texto del PDF (o del nombre del archivo)
+const MES = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, jan: 1, apr: 4, aug: 8, dec: 12 };
+function tkGuess(text, name) {
+  const t = String(text || ''), n = norm(t + ' ' + (name || ''));
+  const found = []; let m;
+  const re1 = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2}|\d{2})\b/g;
+  while ((m = re1.exec(t))) found.push({ i: m.index, y: m[3].length === 2 ? 2000 + +m[3] : +m[3], mo: +m[2], d: +m[1] });
+  const re2 = /\b(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\.?\s*(?:de\s+)?(20\d{2})?/gi;
+  while ((m = re2.exec(norm(t)))) found.push({ i: m.index, y: m[3] ? +m[3] : +T().slice(0, 4), mo: MES[m[2].toLowerCase()], d: +m[1] });
+  const ok = found.filter(f => f.mo >= 1 && f.mo <= 12 && f.d >= 1 && f.d <= 31).map(f => Object.assign(f, { s: f.y + '-' + pad(f.mo) + '-' + pad(f.d) })).sort((a, b) => a.i - b.i);
+  const pick = ok.find(f => f.s >= T()) || ok[0];
+  let start = '';
+  const after = pick ? t.slice(pick.i) : t; const h = after.match(/\b([01]?\d|2[0-3])[:h.]([0-5]\d)\b(?!\s*(?:€|eur|kg|%))/i); if (h) start = pad(+h[1]) + ':' + h[2];
+  const kind = /renfe|\bave\b|alvia|avant|iryo|ouigo|\btren\b|train|cercanias/.test(n) ? 'Tren' : /vuelo|flight|boarding|embarque|ryanair|vueling|iberia|easyjet|\bgate\b/.test(n) ? 'Vuelo' : /autobus|\balsa\b|\bbus\b|flixbus/.test(n) ? 'Autobús' : /hotel|booking|reserva|airbnb/.test(n) ? 'Reserva' : /entrada|concierto|teatro|museo|ticketmaster|cine/.test(n) ? 'Entrada' : '';
+  const base = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim();
+  return { date: pick ? pick.s : '', start, title: kind || (base && !/^(img|image|scan|document|doc|file|billete|ticket)\s*\d*$/i.test(base) ? base.slice(0, 60) : 'Billete') };
+}
+
+// ¿Hay ya un evento para esto (el tren que te puso Renfe en el calendario)? Entonces el billete va pegado a él.
+function tkHost(t, items) {
+  const words = norm(t.title).split(/[^a-z0-9]+/).filter(w => w.length > 3);
+  let best = null, bd = 1e9;
+  for (const it of items) {
+    if (it.k === 'task' || it.k === 'tk' || !it.start || it.allDay) continue;
+    const same = words.some(w => norm(it.title).includes(w));
+    const dm = t.start ? Math.abs(toMin(it.start) - toMin(t.start)) : (same ? 0 : 1e9);
+    if ((dm <= 90 || (same && dm <= 240)) && dm < bd) { best = it; bd = dm; }
+  }
+  return best;
+}
+function tkAgenda(d, items) {
+  for (const t of db.tickets || []) {
+    if (t.date !== d) continue;
+    const host = tkHost(t, items);
+    if (host) { host.tk = t.id; continue; }
+    const bs = t.start ? toMin(t.start) : null;
+    items.push({ k: 'tk', id: t.id, tk: t.id, title: t.title, start: t.start || '', end: t.end || '', bs, be: bs == null ? null : t.end ? toMin(t.end) : bs + 60, color: '#0e7490', sub: 'billete' });
+  }
+}
+const tkWhen = t => [t.date === T() ? 'Hoy' : t.date === addDays(T(), 1) ? 'Mañana' : cap(fmt(t.date, { weekday: 'short', day: 'numeric', month: 'short' })), t.start ? 'a las ' + t.start : ''].filter(Boolean).join(' ');
+// Hoy: los de hoy (hasta un rato después de salir) y, por la tarde, los de mañana
+function tkSoon() {
+  const n = nowMin(), h = new Date().getHours();
+  return (db.tickets || []).filter(t => (t.date === T() && (!t.start || n <= (t.end ? toMin(t.end) : toMin(t.start) + 60) + 30)) || (t.date === addDays(T(), 1) && h >= 17)).sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+}
+function tkHoy() {
+  const xs = tkSoon(); if (!xs.length) return '';
+  return `<section class="card tkcard" aria-label="Billetes">${xs.map(t => `<div class="tkrow"><span class="tkic">${ic('billete', 22)}</span><span class="grow"><b>${esc(t.title)}</b><span class="small">${esc(tkWhen(t))}${t.notes ? ' · ' + esc(t.notes.split('\n')[0].slice(0, 60)) : ''}</span></span><button class="btn pri" data-a="tkOpen" data-id="${esc(t.id)}">Abrir billete</button></div>`).join('')}</section>`;
+}
+
+// Ver el billete: a pantalla completa, en blanco y grande para el lector del revisor; la pantalla no se apaga
+let tkUrls = [], tkWake = null;
+function tkCleanup() { tkUrls.forEach(u => URL.revokeObjectURL(u)); tkUrls = []; if (tkWake) { tkWake.release().catch(() => null); tkWake = null; } }
+async function tkView(id) {
+  const t = byId('tickets', id); if (!t) { toast('Ese billete ya no está'); return; }
+  openSheet(`<div class="tkv-h"><span class="grow"><b>${esc(t.title)}</b><span class="small muted">${esc(tkWhen(t))}${t.end ? ' · llega a las ' + esc(t.end) : ''}</span></span><button class="iconbtn" data-a="tkEdit" data-id="${esc(id)}" aria-label="Editar">${ic('lapiz')}</button><button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>
+    ${t.notes ? `<p class="small tkv-n">${esc(t.notes)}</p>` : ''}<div class="tkv-b" id="tkvb"><p class="small muted">Abriendo…</p></div>`);
+  sheet.classList.add('tkfull'); tkCleanup();
+  try { if (navigator.wakeLock) tkWake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
+  const box = $('#tkvb'); let html = '', missing = 0;
+  for (const f of t.files || []) {
+    let r = null; try { r = await fGet(f.id); } catch (e) { r = null; }
+    if (!r) { missing++; continue; }
+    if (!r.pages.length && r.mime === 'application/pdf') { try { const x = await pdfRender(r.bytes); if (x.pages.length) { r.pages = x.pages; fPut(r).catch(() => null); } } catch (e) { /* sin internet */ } }
+    for (const p of r.pages) { const u = URL.createObjectURL(new Blob([p], { type: r.mime.startsWith('image/') ? r.mime : 'image/jpeg' })); tkUrls.push(u); html += `<img src="${u}" alt="${esc(r.name)}">`; }
+    const ou = URL.createObjectURL(new Blob([r.bytes], { type: r.mime })); tkUrls.push(ou);
+    if (r.mime === 'application/pdf') html += `<a class="btn sm" href="${ou}" target="_blank" rel="noopener" download="${esc(r.name)}">${ic('abrir', 15)}Abrir el PDF original</a>`;
+  }
+  if (missing) html += `<p class="small muted">${missing === 1 ? 'Un archivo aún no ha llegado' : missing + ' archivos aún no han llegado'} a este dispositivo: se descargan solos al sincronizar con internet.</p>`;
+  if (!(t.files || []).length) html += '<p class="small muted">Este billete no tiene archivos. Toca el lápiz para añadirle el PDF o una foto.</p>';
+  if (box && !sheet.hidden && document.contains(box)) box.innerHTML = html;
+}
+
+// Añadir: eliges el PDF o la foto, se lee la fecha y la hora si se puede, y lo revisas antes de guardar
+function tkPick(id) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf,image/*'; inp.multiple = true;
+  inp.onchange = () => { if (inp.files && inp.files.length) tkImport([...inp.files], id); }; inp.click();
+}
+async function tkImport(files, id, given) {
+  openSheet('<h2>Billete</h2><p class="small muted">Leyendo el archivo…</p>');
+  const recs = []; let text = '';
+  for (const f of files.slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); recs.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); text += ' ' + (r.text || ''); } catch (e) { toast('No se pudo guardar ' + (f.name || 'el archivo')); } }
+  const t = id ? byId('tickets', id) : null;
+  if (t) { t.files = (t.files || []).concat(recs); commit(); tkView(t.id); setTimeout(tkSyncSoon, 500); return; }
+  const g = tkGuess(text, files[0] && files[0].name);
+  tkEdit(null, { title: (given || '').trim() || g.title, date: g.date, start: g.start, files: recs });
+}
+function tkEdit(id, draft) {
+  const t = id ? byId('tickets', id) : null; const x = t || Object.assign({ title: 'Billete', date: '', start: '', end: '', notes: '', files: [] }, draft || {});
+  ui.tkDraft = { files: (x.files || []).slice() };
+  const host = x.date ? tkHost({ title: x.title, start: x.start }, agendaOn(x.date).filter(i => i.k !== 'tk')) : null;
+  openSheet(`<h2>${t ? 'Editar billete' : 'Nuevo billete'}</h2><form data-f="ticket" data-id="${esc(id || '')}">
+    <label class="f">Qué es<input name="title" value="${esc(x.title)}" required placeholder="Tren Sevilla → Zaragoza"></label>
+    <label class="f">Día<input type="date" name="date" value="${esc(x.date)}" required></label><div class="row"><label class="f">Sale a las<input type="time" name="start" value="${esc(x.start)}"></label><label class="f">Llega a las<input type="time" name="end" value="${esc(x.end || '')}"></label></div>
+    <label class="f">Notas<textarea name="notes" rows="2" placeholder="Coche 5, asiento 12A · localizador">${esc(x.notes || '')}</textarea></label>
+    ${remSelect(t ? t.remind : '').replace(/Como siempre \([^)]*\)/, '1 h antes (lo normal para un viaje)')}
+    <div class="tkfiles" id="tkfl">${tkFilesList()}</div>
+    <p class="small muted" style="margin:0">${host ? `Irá pegado a «${esc(host.title)}» en la agenda.` : 'Saldrá en la agenda ese día y arriba en Hoy.'} Se guarda en este dispositivo para verlo sin internet${gConnected() ? ' y en tu Drive para tus otros dispositivos' : ''}.</p>
+    <div class="foot">${t ? `<button type="button" class="btn danger" data-a="tkDel" data-id="${esc(id)}">Borrar</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri">Guardar</button></div></form>`);
+}
+const tkFilesList = () => `${(ui.tkDraft.files || []).map((f, i) => `<span class="chip">${ic(f.mime === 'application/pdf' ? 'archivo' : 'camara', 14)}${esc(f.name.slice(0, 28))}<button type="button" class="mini" data-a="tkRmFile" data-i="${i}" aria-label="Quitar ${esc(f.name)}">${ic('x', 12)}</button></span>`).join('')}<button type="button" class="btn sm" data-a="tkAddFile">${ic('mas1', 14)}${(ui.tkDraft.files || []).length ? 'Otro archivo' : 'Añadir PDF o foto'}</button>`;
+document.addEventListener('submit', e => {
+  const f = e.target; if (f.dataset.f !== 'ticket') return; e.preventDefault();
+  const fd = new FormData(f); const g = k => String(fd.get(k) || '').trim(); const id = f.dataset.id;
+  const data = { title: g('title') || 'Billete', date: g('date'), start: g('start'), end: g('end'), notes: g('notes'), remind: g('remind'), files: ui.tkDraft.files || [] };
+  if (!data.date) { toast('Pon el día'); return; }
+  let t = id ? byId('tickets', id) : null;
+  if (t) Object.assign(t, data); else { t = Object.assign({ id: uid(), created: Date.now() }, data); db.tickets.push(t); }
+  closeSheet(); commit(); toast(t.date === T() ? 'Guardado: lo tienes arriba en Hoy' : 'Guardado para el ' + fmt(t.date, { day: 'numeric', month: 'short' }));
+  setTimeout(tkSyncSoon, 500);
+});
+function tkList() {
+  const all = (db.tickets || []).slice().sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+  const next = all.filter(t => t.date >= T()), past = all.filter(t => t.date < T()).reverse();
+  const row = t => `<div class="srow"><span class="grow"><b>${esc(t.title)}</b> <span class="small muted">· ${esc(tkWhen(t))}</span></span><button class="btn sm" data-a="tkOpen" data-id="${esc(t.id)}">Ver</button></div>`;
+  openSheet(`<h2>Billetes</h2><div class="results">${next.map(row).join('') || '<p class="empty">No tienes billetes próximos.</p>'}</div>
+    ${past.length ? `<details class="moreadd"><summary>Pasados (${past.length})</summary><div class="results">${past.slice(0, 40).map(row).join('')}</div></details>` : ''}
+    <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="newTicket">${ic('mas1', 16)}Añadir billete</button></div>`);
+}
+const TKA = {
+  newTicket: () => tkPick(), tkList: () => tkList(), tkOpen: id => tkView(id), tkEdit: id => tkEdit(id),
+  tkAddFile: () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf,image/*'; inp.multiple = true;
+    inp.onchange = async () => { for (const f of [...(inp.files || [])].slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); ui.tkDraft.files.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); } catch (e) { toast('No se pudo guardar ' + f.name); } } const b = $('#tkfl'); if (b) b.innerHTML = tkFilesList(); }; inp.click(); },
+  tkRmFile: (id, b) => { ui.tkDraft.files.splice(+b.dataset.i, 1); const x = $('#tkfl'); if (x) x.innerHTML = tkFilesList(); },
+  tkDel: id => { if (ui.tkDelArm !== id) { ui.tkDelArm = id; toast('Pulsa «Borrar» otra vez para borrarlo'); setTimeout(() => { ui.tkDelArm = null; }, 3000); return; } ui.tkDelArm = null; db.tickets = db.tickets.filter(t => t.id !== id); closeSheet(); commit(); toast('Billete borrado'); setTimeout(tkSyncSoon, 500); }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !TKA[b.dataset.a]) return; e.preventDefault(); e.stopImmediatePropagation(); TKA[b.dataset.a](b.dataset.id, b); }, true);
+
+// Se abre solo si entras en la app poco antes de salir (una vez por billete)
+function tkAutoPop() {
+  if (!sheet.hidden || document.hidden || document.getElementById('lock')) return;
+  const n = nowMin(); let seen = {}; try { seen = JSON.parse(localStorage.getItem('centralita.tkpop') || '{}'); } catch (e) { seen = {}; }
+  const t = (db.tickets || []).find(t => t.date === T() && t.start && n >= toMin(t.start) - 90 && n <= toMin(t.start) + 10 && !seen[t.id] && (t.files || []).length);
+  if (!t) return;
+  seen = Object.fromEntries(Object.entries(seen).filter(([, d]) => d >= addDays(T(), -3))); seen[t.id] = T(); localStorage.setItem('centralita.tkpop', JSON.stringify(seen));
+  tkView(t.id);
+}
+setTimeout(tkAutoPop, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(tkAutoPop, 600); });
+
+// Drive: un archivo por cada PDF o foto en la carpeta oculta de la app («cf-<id>.json»)
+let tkSyncing = false;
+function tkSyncSoon() { if (gOnline()) tkSync().catch(() => null); }
+async function tkPackFile(r) {
+  const k = db.settings.driveEnc ? syncKey() : '';
+  if (db.settings.driveEnc && !k) throw { code: 'needkey' };
+  if (!k) return { centralitaFile: 1, name: r.name, mime: r.mime, b64: b64(r.bytes) };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(k), r.bytes));
+  return { centralitaFile: 1, kid: await keyId(k), name: r.name, mime: r.mime, iv: b64(iv), ct: b64(ct) };
+}
+async function tkUnpackFile(o) {
+  if (o.b64) return unb64(o.b64);
+  const k = syncKey(); if (!k || o.kid !== await keyId(k)) throw { code: 'badkey' };
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, await aesKey(k), unb64(o.ct)));
+}
+async function tkSync() {
+  if (tkSyncing || !gOnline() || !window.indexedDB || !G.drive.list) return; tkSyncing = true;
+  try {
+    const want = new Map(); for (const t of db.tickets || []) for (const f of t.files || []) want.set(f.id, f);
+    if (!want.size && localStorage.getItem('centralita.tkdrive') !== '1') return;
+    const remote = (await G.drive.list("name contains 'cf-'")).filter(f => /^cf-.+\.json$/.test(f.name)); const rmap = new Map(remote.map(f => [f.name.slice(3, -5), f.id]));
+    const old = new Set(remote.filter(f => Date.now() - Date.parse(f.createdTime || 0) > 3 * 864e5).map(f => f.name.slice(3, -5)));
+    const local = new Set(await fKeys());
+    for (const [id, f] of want) {
+      if (local.has(id) && !rmap.has(id)) { const r = await fGet(id); if (r) { await G.drive.createNamed('cf-' + id + '.json', await tkPackFile(r)); localStorage.setItem('centralita.tkdrive', '1'); } }
+      else if (!local.has(id) && rmap.has(id)) {
+        try {
+          const o = await G.drive.read(rmap.get(id)); const bytes = await tkUnpackFile(o); const r = { id, name: o.name || f.name, mime: o.mime || f.mime, size: bytes.length, bytes, pages: [] };
+          if (r.mime === 'application/pdf') { try { r.pages = (await pdfRender(bytes)).pages; } catch (e) { /* se hará al abrirlo */ } } else if (r.mime.startsWith('image/')) r.pages = [bytes];
+          await fPut(r); localStorage.setItem('centralita.tkdrive', '1');
+        } catch (e) { /* otra clave o sin conexión: en la próxima */ }
+      }
+    }
+    // lo que ya no está en ningún billete se borra (en Drive y aquí), salvo lo de un billete que estás creando ahora
+    const keep = new Set(((ui.tkDraft && ui.tkDraft.files) || []).map(f => f.id));
+    // (en Drive, solo pasados unos días: otro dispositivo puede haber subido el archivo antes de sincronizar el billete)
+    for (const [id, fid] of rmap) if (!want.has(id) && !keep.has(id) && old.has(id)) { try { await G.drive.del(fid); } catch (e) { /* nada */ } }
+    for (const id of local) if (!want.has(id) && !keep.has(id)) { const r = await fTx('readonly', s => s.get(id)).catch(() => null); if (r && Date.now() - (r.at || 0) > 864e5) await fDel(id); }
+    if (!want.size) localStorage.removeItem('centralita.tkdrive');
+  } finally { tkSyncing = false; }
+}
+
+function shareFiles() {
+  return new Promise(res => { try { const r = indexedDB.open('centralita-share', 1); r.onupgradeneeded = () => r.result.createObjectStore('s');
+    r.onsuccess = () => { const d = r.result; const tx = d.transaction('s', 'readwrite'); const st = tx.objectStore('s'); const g = st.get('last'); g.onsuccess = () => { st.delete('last'); }; tx.oncomplete = () => { d.close(); const v = g.result; res(v && Date.now() - v.at < 600000 ? v.files.map(f => new File([f.data], f.name, { type: f.type })) : []); }; tx.onerror = () => res([]); };
+    r.onerror = () => res([]); } catch (e) { res([]); } });
+}
 function handleIncoming() {
   const q = new URLSearchParams(location.search);
   if (q.get('vincular')) { handleLink(q.get('vincular')); return; }
+  // un PDF o una foto compartidos desde otra app (Renfe, el correo…): se guardan como billete
+  if (q.get('sharefail')) { history.replaceState(null, '', location.pathname + '#hoy'); toast('No se pudo recibir el archivo compartido'); return; }
+  if (q.get('sharefile')) { history.replaceState(null, '', location.pathname + '#hoy'); shareFiles().then(fs => { if (fs.length) tkImport(fs, null, q.get('title') || ''); else toast('No llegó el archivo'); }); return; }
   const cap = q.get('capture') || q.get('c');
   const shared = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).join('\n').trim();
   if (!cap && !shared) return;
@@ -4530,7 +4781,7 @@ document.addEventListener('click', e => {
     lockBio: async () => { try { await CLock.enrollBio(); render(); toast('Huella activada: la próxima vez podrás abrir con ella'); } catch (e) { toast(e.name === 'NotAllowedError' ? 'Cancelado' : e.message); } },
     lockBioOff: () => { CLock.removeBio(); render(); toast('Huella quitada: se abrirá con el PIN'); },
     lockNow: () => { CLock.lockNow(); },
-    lockOff: async () => { if (!ui.lockOffArm) { ui.lockOffArm = true; render(); return; } ui.lockOffArm = false; await CLock.disable(); render(); toast('Bloqueo quitado: los datos ya no están cifrados en el dispositivo'); },
+    lockOff: async () => { if (!ui.lockOffArm) { ui.lockOffArm = true; render(); return; } ui.lockOffArm = false; const files = await filesDump(); await CLock.disable(); await filesRestore(files); render(); toast('Bloqueo quitado: los datos ya no están cifrados en el dispositivo'); },
     vapidGen: async () => { const k = await CentralitaPush.genVapid(); const tok = [...crypto.getRandomValues(new Uint8Array(18))].map(x => x.toString(16).padStart(2, '0')).join(''); openSheet(`<h2>Claves para tu Worker</h2><p class="small muted" style="margin:0">Cópialas en la configuración del Worker (Settings → Variables and Secrets) tal y como explica la guía. Guarda la privada solo allí: no la compartas.</p>
       <label class="f">VAPID_PUBLIC<textarea readonly rows="2">${esc(k.publicKey)}</textarea></label><label class="f">VAPID_PRIVATE<textarea readonly rows="4">${esc(k.privateJwk)}</textarea></label><label class="f">TOKEN <span class="small muted">(ponlo también aquí, en «Clave»)</span><textarea readonly rows="1">${tok}</textarea></label>
       <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); }
@@ -4609,7 +4860,7 @@ document.addEventListener('submit', e => {
     if (/^(\d)\1+$/.test(p1) || '01234567890'.includes(p1) || '09876543210'.includes(p1)) { toast('Demasiado fácil de adivinar: prueba otra'); return; }
     if (p1 !== p2) { toast('No coinciden'); return; }
     localStorage.setItem('centralita.lockkind', digits ? 'pin' : 'pass');
-    (async () => { try { if (k === 'lockOn') { await CLock.enable(p1); try { indexedDB.deleteDatabase('centralita-tm'); } catch (e) { /* las copias antiguas no estaban cifradas */ } setTimeout(tmDaily, 500); toast('Bloqueo activado. Tus datos ya están cifrados'); } else { await CLock.changePin(p1); toast('PIN cambiado'); } f.reset(); render(); } catch (e) { toast('No se pudo: ' + e.message); } })();
+    (async () => { try { if (k === 'lockOn') { const files = await filesDump(); await CLock.enable(p1); await filesRestore(files); try { indexedDB.deleteDatabase('centralita-tm'); } catch (e) { /* las copias antiguas no estaban cifradas */ } setTimeout(tmDaily, 500); toast('Bloqueo activado. Tus datos ya están cifrados'); } else { await CLock.changePin(p1); toast('PIN cambiado'); } f.reset(); render(); } catch (e) { toast('No se pudo: ' + e.message); } })();
   }
   else if (k === 'pushCfg') { db.settings.push = { url: g('url').replace(/\s+/g, ''), token: g('token').replace(/^Bearer\s+/i, '').replace(/\s+/g, '') }; commit(); toast('Guardado'); }
 });

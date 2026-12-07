@@ -38,7 +38,10 @@
     /** cifra/descifra textos sueltos (copias de la máquina del tiempo) */
     unreadable: k => bad.has(k),
     async sealText(t) { return dek ? Object.assign({ e: 1 }, await seal(dek, te.encode(t))) : null; },
-    async openText(o) { if (!dek) throw new Error('bloqueado'); return td.decode(await open(dek, o)); }
+    async openText(o) { if (!dek) throw new Error('bloqueado'); return td.decode(await open(dek, o)); },
+    /** cifra/descifra archivos (billetes): devuelve { iv, ct } en binario, o null sin bloqueo */
+    async sealBin(u8) { if (!dek) return null; const iv = rnd(12); return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, dek, u8) }; },
+    async openBin(o) { if (!dek) throw new Error('bloqueado'); return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: o.iv }, dek, o.ct)); }
   };
   async function flush() {
     const batch = [...pending.entries()]; pending.clear();
@@ -166,7 +169,7 @@
     el.querySelector('#lforgot').addEventListener('click', e => {
       if (!armed) { armed = true; e.target.textContent = 'Pulsa otra vez para borrar los datos de este dispositivo'; msg('Sin el PIN no se pueden leer los datos guardados aquí. Puedes borrarlos y recuperarlos desde tu copia de Google Drive al volver a conectar Google.', true); return; }
       for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k.startsWith(ENC) || isSecret(k))) localStorage.removeItem(k); }
-      localStorage.removeItem(CFG); localStorage.removeItem(FAILS); try { indexedDB.deleteDatabase('centralita-tm'); } catch (err) { /* nada */ } location.reload();
+      localStorage.removeItem(CFG); localStorage.removeItem(FAILS); try { indexedDB.deleteDatabase('centralita-tm'); indexedDB.deleteDatabase('centralita-files'); } catch (err) { /* nada */ } location.reload();
     });
     if (!bioFirst) setTimeout(() => { const i = el.querySelector('#lpin'); if (i) i.focus(); }, 50);
   }
