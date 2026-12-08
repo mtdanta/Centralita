@@ -956,3 +956,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* el billete abierto va siempre en claro (como un papel), también con el tema oscuro */
 .sheet.tkfull .panel{--bg:#f4f5f8;--card:#fff;--ink:#151a2b;--mute:#5d6580;--faint:#737a91;--line:#e3e6ee;--soft:#f1f2f6;--accent-ink:var(--accent);--danger:#b42318;color-scheme:light;color:var(--ink)}
 .sheet.tkfull .iconbtn,.sheet.tkfull .btn:not(.pri){background:#fff;color:#151a2b;border-color:#d5d9e3}
+/* billete ampliado */
+#tkzoom{position:fixed;inset:0;z-index:1000;background:#fff;display:flex;flex-direction:column;color:#151a2b;color-scheme:light}
+#tkzoom .tkz-v{flex:1;overflow:auto;touch-action:pan-x pan-y;display:flex;align-items:center;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top)}
+#tkzoom.zoomed .tkz-v{align-items:flex-start}
+#tkzoom .tkz-v img{width:100%;max-width:none;height:auto;display:block;margin:auto;user-select:none;-webkit-user-select:none}
+#tkzoom.zoomed .tkz-v img{margin:0}
+#tkzoom .tkz-bar{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e3e6ee;background:#fff}
+#tkzoom .iconbtn,#tkzoom .btn{background:#fff;color:#151a2b;border:1px solid #d5d9e3}
+#tkzoom #tkzp{min-width:4.2em;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+#tkzoom .tkz-v img{flex:none}
+#tkzoom .btn{height:44px}

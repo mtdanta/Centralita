@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.24.3';
+const VERSION = '6.24.4';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -49,6 +49,8 @@ const I = {
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
   mas: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  ampliar: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/>',
+  reducir: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/>',
   mas1: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
@@ -1181,6 +1183,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.24.4', 'Ampliar el billete', ['Botón de lupa en el billete (o toca la imagen) para verlo a pantalla completa y ampliarlo: con + y −, pellizcando o con doble toque, y moviéndolo con el dedo; «Ajustar» lo deja como estaba']],
   ['6.24.3', 'Billete en tema oscuro', ['El billete abierto se veía mal con el tema oscuro (botones oscuros sobre fondo blanco): ahora todo va en claro, como un papel', 'Al editar un billete desde su vista, la hoja de edición vuelve a verse normal']],
   ['6.24.2', 'Añadir más fiable', ['Elegir el PDF o la foto de un billete funciona también en los móviles que no avisaban de lo elegido', 'Leer un PDF ya no se puede quedar colgado: si tarda, se guarda igual y se prepara al abrirlo; y se puede cancelar', 'La zona para marcar una tarea ya no invade la tarea de al lado']],
   ['6.24.1', 'Varios billetes', ['Si un billete tiene varios archivos o páginas (ida y vuelta, dos pasajeros…), se ven uno por pantalla: desliza a izquierda o derecha, toca su pestaña arriba o usa las flechas', 'En Hoy pone cuántos archivos lleva']],
@@ -1348,6 +1351,7 @@ function closeSheet(fromBack) {
 }
 window.addEventListener('popstate', () => {
   if (ignorePop) { ignorePop = false; return; }
+  const zm = document.getElementById('tkzoom'); if (zm && zm._close) { zm._close(true); return; } // «atrás» con el billete ampliado: solo se cierra lo ampliado
   if (sheet.hidden) return;
   const f = panel.querySelector('form');
   if (f && sheetDirty(f) && !ui.backTwice) {
@@ -2941,10 +2945,10 @@ function tkHoy() {
 
 // Ver el billete: a pantalla completa, en blanco y grande para el lector del revisor; la pantalla no se apaga
 let tkUrls = [], tkWake = null;
-function tkCleanup() { tkUrls.forEach(u => URL.revokeObjectURL(u)); tkUrls = []; if (tkWake) { tkWake.release().catch(() => null); tkWake = null; } }
+function tkCleanup() { const z = document.getElementById('tkzoom'); if (z) { if (z._close) z._close(false); else z.remove(); } tkUrls.forEach(u => URL.revokeObjectURL(u)); tkUrls = []; if (tkWake) { tkWake.release().catch(() => null); tkWake = null; } }
 async function tkView(id) {
   const t = byId('tickets', id); if (!t) { toast('Ese billete ya no está'); return; }
-  openSheet(`<div class="tkv-h"><span class="grow"><b>${esc(t.title)}</b><span class="small muted">${esc(tkWhen(t))}${t.end ? ' · llega a las ' + esc(t.end) : ''}</span></span><button class="iconbtn" data-a="tkEdit" data-id="${esc(id)}" aria-label="Editar">${ic('lapiz')}</button><button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>
+  openSheet(`<div class="tkv-h"><span class="grow"><b>${esc(t.title)}</b><span class="small muted">${esc(tkWhen(t))}${t.end ? ' · llega a las ' + esc(t.end) : ''}</span></span><button class="iconbtn" data-tkzoom aria-label="Ampliar el billete" title="Ampliar">${ic('ampliar')}</button><button class="iconbtn" data-a="tkEdit" data-id="${esc(id)}" aria-label="Editar">${ic('lapiz')}</button><button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>
     ${t.notes ? `<p class="small tkv-n">${esc(t.notes)}</p>` : ''}<div class="tkv-b" id="tkvb"><p class="small muted">Abriendo…</p></div>`);
   sheet.classList.add('tkfull'); tkCleanup();
   try { if (navigator.wakeLock) tkWake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
@@ -2967,7 +2971,50 @@ async function tkView(id) {
   html += originals.length ? `<div class="tkv-orig">${originals.join('')}</div>` : '';
   if (missing) html += `<p class="small muted">${missing === 1 ? 'Un archivo aún no ha llegado' : missing + ' archivos aún no han llegado'} a este dispositivo: se descargan solos al sincronizar con internet.</p>`;
   if (!(t.files || []).length) html += '<p class="small muted">Este billete no tiene archivos. Toca el lápiz para añadirle el PDF o una foto.</p>';
-  if (box && !sheet.hidden && document.contains(box)) { box.innerHTML = html; tkCarousel(); }
+  if (box && !sheet.hidden && document.contains(box)) { box.innerHTML = html; tkCarousel(); tkZoomWire(); }
+}
+// Ampliar: el billete que estás viendo a pantalla completa; con + y −, pellizcando o con doble toque, y moviéndolo con el dedo
+function tkZoomWire() {
+  const open = img => { if (img) tkZoom(img.src, img.alt); };
+  const cur = () => { const car = $('#tkcar'); if (!car) return null; const i = car.classList.contains('many') ? Math.round(car.scrollLeft / Math.max(1, car.clientWidth)) : 0; const sl = car.children[i]; return sl && sl.querySelector('img'); };
+  $$('[data-tkzoom]').forEach(b => { b.onclick = () => open(cur()); b.disabled = !cur(); });
+  $$('#tkcar img').forEach(im => { im.style.cursor = 'zoom-in'; im.onclick = () => open(im); });
+}
+function tkZoom(src, alt) {
+  const old = $('#tkzoom'); if (old) old.remove();
+  const z = document.createElement('div'); z.id = 'tkzoom'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', 'Billete ampliado');
+  z.innerHTML = `<div class="tkz-v" id="tkzv"><img src="${src}" alt="${esc(alt || 'Billete')}" draggable="false"></div>
+    <div class="tkz-bar"><button class="iconbtn" data-z="-1" aria-label="Reducir">${ic('reducir')}</button><span id="tkzp">100 %</span><button class="iconbtn" data-z="1" aria-label="Ampliar">${ic('ampliar')}</button><button class="btn sm" data-z="0">Ajustar</button><button class="iconbtn" data-z="x" aria-label="Cerrar">${ic('x')}</button></div>`;
+  document.body.appendChild(z);
+  const v = z.querySelector('#tkzv'), img = v.querySelector('img'); let k = 1;
+  const set = (nk, cx, cy) => {
+    nk = Math.max(1, Math.min(6, nk)); const r = v.getBoundingClientRect();
+    if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+    // el punto del billete que está bajo el dedo (o en el centro) se queda en su sitio
+    const a = img.getBoundingClientRect(); const fx = Math.max(0, Math.min(1, (cx - a.left) / (a.width || 1))), fy = Math.max(0, Math.min(1, (cy - a.top) / (a.height || 1)));
+    k = nk; img.style.width = (k * 100) + '%'; z.classList.toggle('zoomed', k > 1);
+    const b2 = img.getBoundingClientRect(); v.scrollLeft += b2.left + fx * b2.width - cx; v.scrollTop += b2.top + fy * b2.height - cy;
+    const p = z.querySelector('#tkzp'); if (p) p.textContent = Math.round(k * 100) + ' %';
+  };
+  // «atrás» del móvil cierra solo lo ampliado, no el billete
+  try { history.pushState({ csheet: sheetHist, tkz: 1 }, ''); } catch (e) { /* sin historial */ }
+  const close = fromBack => { if (!z.isConnected) return; z.remove(); document.removeEventListener('keydown', onKey, true);
+    if (!fromBack && history.state && history.state.tkz) { ignorePop = true; history.back(); }
+    const b = $('[data-tkzoom]'); if (b) b.focus({ preventScroll: true }); };
+  z._close = close;
+  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); } else if (e.key === '+' || e.key === '=') set(k * 1.5); else if (e.key === '-') set(k / 1.5); };
+  document.addEventListener('keydown', onKey, true);
+  z.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const a = b.dataset.z; if (a === 'x') close(false); else if (a === '0') set(1); else set(a === '1' ? k * 1.5 : k / 1.5); });
+  // doble toque: amplía ahí mismo (o vuelve a ajustar)
+  let last = 0; v.addEventListener('click', e => { const n = Date.now(); if (n - last < 320) { set(k > 1.2 ? 1 : 2.5, e.clientX, e.clientY); last = 0; } else last = n; });
+  // pellizcar
+  let pin = null; const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  v.addEventListener('touchstart', e => { if (e.touches.length === 2) pin = { d: dist(e.touches), k, x: (e.touches[0].clientX + e.touches[1].clientX) / 2, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 }; }, { passive: true });
+  v.addEventListener('touchmove', e => { if (pin && e.touches.length === 2) { e.preventDefault(); set(pin.k * dist(e.touches) / pin.d, pin.x, pin.y); } }, { passive: false });
+  v.addEventListener('touchend', e => { if (e.touches.length < 2) pin = null; }, { passive: true });
+  // rueda con Ctrl en el ordenador
+  v.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); set(k * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
+  setTimeout(() => { const b = z.querySelector('[data-z="1"]'); if (b) b.focus({ preventScroll: true }); }, 30);
 }
 function tkCarousel() {
   const car = $('#tkcar'); if (!car || !car.classList.contains('many')) return;
