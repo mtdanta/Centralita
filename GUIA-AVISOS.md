@@ -56,3 +56,15 @@ Si ya tenías el script, vuelve a copiar el código y el manifiesto (`appsscript
 - **Coste:** el plan gratuito de Cloudflare sobra para una persona. El Worker lee los avisos una vez por minuto y solo escribe cuando cambian.
 - **Qué se programa:** el próximo mes (cada evento con su aviso). La app lo actualiza sola cada vez que la abres o la cierras; si cambias algo, abre la app para que el Worker se entere.
 - **Para desactivarlo:** Ajustes → **Desactivar**. Para cortarlo del todo, borra el Worker en Cloudflare.
+
+
+## Billetes compartidos (desde la 6.25)
+
+Para que un billete que pones en el calendario compartido le llegue a tu pareja **con el PDF**, tu Worker necesita el código nuevo:
+
+1. Abre tu Worker en Cloudflare → **Edit code**.
+2. Borra todo y pega el código de [worker/centralita-avisos.js](worker/centralita-avisos.js).
+3. Pulsa **Deploy**.
+4. En la Centralita: **Ajustes → Avisos con la app cerrada → Comprobar**. Debe salir «Código al día (6.25)».
+
+No hace falta tocar nada más (ni secretos ni el KV). El PDF se cifra en tu móvil antes de subirlo; la clave solo va en el evento del calendario compartido, así que el Worker no puede leerlo. Se borra solo unas semanas después del viaje.

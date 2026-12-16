@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.24.4';
+const VERSION = '6.25.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1183,6 +1183,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.25', 'Billetes compartidos', ['Al crear o editar un billete eliges el calendario: «Solo en Centralita», el tuyo o el compartido con tu pareja', 'En el compartido, tu pareja lo recibe en su Centralita con el PDF: en Hoy, en la agenda y en Billetes, y sin internet', 'El PDF viaja cifrado por tu servicio de avisos; la clave solo va en el evento del calendario, que solo veis vosotros', 'Si cambias la hora o el PDF, se le actualiza; si lo borras o lo vuelves «solo tuyo», desaparece de su lado', 'Para mandar el PDF hay que actualizar una vez el código del servicio de avisos (Ajustes → Avisos con la app cerrada → Comprobar)']],
   ['6.24.4', 'Ampliar el billete', ['Botón de lupa en el billete (o toca la imagen) para verlo a pantalla completa y ampliarlo: con + y −, pellizcando o con doble toque, y moviéndolo con el dedo; «Ajustar» lo deja como estaba']],
   ['6.24.3', 'Billete en tema oscuro', ['El billete abierto se veía mal con el tema oscuro (botones oscuros sobre fondo blanco): ahora todo va en claro, como un papel', 'Al editar un billete desde su vista, la hoja de edición vuelve a verse normal']],
   ['6.24.2', 'Añadir más fiable', ['Elegir el PDF o la foto de un billete funciona también en los móviles que no avisaban de lo elegido', 'Leer un PDF ya no se puede quedar colgado: si tarda, se guarda igual y se prepara al abrirlo; y se puede cancelar', 'La zona para marcar una tarea ya no invade la tarea de al lado']],
@@ -2948,7 +2949,8 @@ let tkUrls = [], tkWake = null;
 function tkCleanup() { const z = document.getElementById('tkzoom'); if (z) { if (z._close) z._close(false); else z.remove(); } tkUrls.forEach(u => URL.revokeObjectURL(u)); tkUrls = []; if (tkWake) { tkWake.release().catch(() => null); tkWake = null; } }
 async function tkView(id) {
   const t = byId('tickets', id); if (!t) { toast('Ese billete ya no está'); return; }
-  openSheet(`<div class="tkv-h"><span class="grow"><b>${esc(t.title)}</b><span class="small muted">${esc(tkWhen(t))}${t.end ? ' · llega a las ' + esc(t.end) : ''}</span></span><button class="iconbtn" data-tkzoom aria-label="Ampliar el billete" title="Ampliar">${ic('ampliar')}</button><button class="iconbtn" data-a="tkEdit" data-id="${esc(id)}" aria-label="Editar">${ic('lapiz')}</button><button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>
+  openSheet(`<div class="tkv-h"><span class="grow"><b>${esc(t.title)}</b><span class="small muted">${esc(tkWhen(t))}${t.end ? ' · llega a las ' + esc(t.end) : ''}</span></span><button class="iconbtn" data-tkzoom aria-label="Ampliar el billete" title="Ampliar">${ic('ampliar')}</button>${t.imp ? '' : `<button class="iconbtn" data-a="tkEdit" data-id="${esc(id)}" aria-label="Editar">${ic('lapiz')}</button>`}<button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>
+    ${t.imp ? `<p class="small muted" style="margin:0">Compartido en «${esc(t.imp.calName || 'calendario compartido')}». Si se quita de ese calendario, desaparece de aquí.</p>` : t.gEvent && t.cal ? `<p class="small muted" style="margin:0">También en «${esc((tkCals().find(c => c.v === t.cal) || {}).name || 'tu calendario')}».${t.pubErr ? ' Aún sin poner: ' + esc(t.pubErr) : ''}</p>` : t.pubErr ? `<p class="small" style="margin:0;color:var(--danger)">No se pudo poner en el calendario: ${esc(t.pubErr)}</p>` : ''}
     ${t.notes ? `<p class="small tkv-n">${esc(t.notes)}</p>` : ''}<div class="tkv-b" id="tkvb"><p class="small muted">Abriendo…</p></div>`);
   sheet.classList.add('tkfull'); tkCleanup();
   try { if (navigator.wakeLock) tkWake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
@@ -2969,7 +2971,10 @@ async function tkView(id) {
   if (slides.length) html += `<div class="tkv-car${slides.length > 1 ? ' many' : ''}" id="tkcar">${slides.map((x, i) => `<div class="tkv-sl" aria-label="${esc(x.label)}"><img src="${x.u}" alt="${esc(x.alt)}"${i ? ' loading="lazy"' : ''}></div>`).join('')}</div>`;
   if (slides.length > 1) html += `<div class="tkv-nav"><button class="iconbtn" data-tkgo="-1" aria-label="Anterior">${ic('izq')}</button><span id="tkpos">1 / ${slides.length}</span><button class="iconbtn" data-tkgo="1" aria-label="Siguiente">${ic('der')}</button></div>`;
   html += originals.length ? `<div class="tkv-orig">${originals.join('')}</div>` : '';
-  if (missing) html += `<p class="small muted">${missing === 1 ? 'Un archivo aún no ha llegado' : missing + ' archivos aún no han llegado'} a este dispositivo: se descargan solos al sincronizar con internet.</p>`;
+  if (missing) {
+    if (t.imp && t.imp.w && navigator.onLine) { for (const f of t.files || []) { try { if (!(await fGet(f.id))) await tkFetchShared(t, f); } catch (e) { /* luego */ } } if (!sheet.hidden && $('#tkvb') && !ui.tkRetry) { ui.tkRetry = 1; setTimeout(() => { ui.tkRetry = 0; }, 3000); return tkView(id); } }
+    html += `<p class="small muted">${missing === 1 ? 'Un archivo aún no ha llegado' : missing + ' archivos aún no han llegado'} a este dispositivo: se descargan solos al sincronizar con internet.</p>`;
+  }
   if (!(t.files || []).length) html += '<p class="small muted">Este billete no tiene archivos. Toca el lápiz para añadirle el PDF o una foto.</p>';
   if (box && !sheet.hidden && document.contains(box)) { box.innerHTML = html; tkCarousel(); tkZoomWire(); }
 }
@@ -3060,6 +3065,21 @@ async function tkImport(files, id, given) {
   const g = tkGuess(text, files[0] && files[0].name);
   tkEdit(null, { title: (given || '').trim() || g.title, date: g.date, start: g.start, files: recs });
 }
+// dónde va: solo aquí, o también en un calendario de Google (si es el compartido, tu pareja lo recibe con el PDF)
+const tkCals = () => writableTargets().filter(c => c.src === 'g' || c.src.startsWith('gx:'));
+function tkCalSelect(cur) {
+  const cs = tkCals(); if (!cs.length) return '';
+  const sh = pj().sharedCal, who = pj().name || 'tu pareja';
+  const o = cs.map(c => opt(c.v, cur, c.name + (sh && c.id === sh ? ' · compartido con ' + who : ''))).join('');
+  return `<label class="f">Calendario<select name="cal" data-tkcal>${opt('', cur, 'Solo en Centralita')}${o}</select></label><p class="small muted tkcalhint" id="tkcalhint" style="margin:-4px 0 0">${tkCalHint(cur)}</p>`;
+}
+function tkCalHint(v) {
+  if (!v) return 'Solo lo verás tú, en tus dispositivos.';
+  const c = tkCals().find(x => x.v === v); const shared = c && pj().sharedCal && c.id === pj().sharedCal;
+  const w = pushBase() && pushCfg().token ? '' : ' Para mandar el PDF hace falta tu servicio de avisos (Ajustes → Avisos con la app cerrada); sin él, solo irá el evento.';
+  return (shared ? `Irá a «${esc(c.name)}» y ${esc(pj().name || 'tu pareja')} lo tendrá también en su Centralita, con el PDF (cifrado), para verlo sin internet.` : `Irá a «${esc(c ? c.name : 'tu calendario')}». Quien vea ese calendario y use Centralita lo tendrá también, con el PDF cifrado.`) + w;
+}
+document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-tkcal]')) { const h = $('#tkcalhint'); if (h) h.innerHTML = tkCalHint(e.target.value); } });
 function tkEdit(id, draft) {
   const t = id ? byId('tickets', id) : null; const x = t || Object.assign({ title: 'Billete', date: '', start: '', end: '', notes: '', files: [] }, draft || {});
   ui.tkDraft = { files: (x.files || []).slice() };
@@ -3069,6 +3089,7 @@ function tkEdit(id, draft) {
     <label class="f">Día<input type="date" name="date" value="${esc(x.date)}" required></label><div class="row"><label class="f">Sale a las<input type="time" name="start" value="${esc(x.start)}"></label><label class="f">Llega a las<input type="time" name="end" value="${esc(x.end || '')}"></label></div>
     <label class="f">Notas<textarea name="notes" rows="2" placeholder="Coche 5, asiento 12A · localizador">${esc(x.notes || '')}</textarea></label>
     ${remSelect(t ? t.remind : '').replace(/Como siempre \([^)]*\)/, '1 h antes (lo normal para un viaje)')}
+    ${tkCalSelect(t ? t.cal || '' : '')}
     <div class="tkfiles" id="tkfl">${tkFilesList()}</div>
     <p class="small muted" style="margin:0">${host ? `Irá pegado a «${esc(host.title)}» en la agenda.` : 'Saldrá en la agenda ese día y arriba en Hoy.'} Se guarda en este dispositivo para verlo sin internet${gConnected() ? ' y en tu Drive para tus otros dispositivos' : ''}.</p>
     <div class="foot">${t ? `<button type="button" class="btn danger" data-a="tkDel" data-id="${esc(id)}">Borrar</button>` : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri">Guardar</button></div></form>`);
@@ -3078,16 +3099,90 @@ document.addEventListener('submit', e => {
   const f = e.target; if (f.dataset.f !== 'ticket') return; e.preventDefault();
   const fd = new FormData(f); const g = k => String(fd.get(k) || '').trim(); const id = f.dataset.id;
   const data = { title: g('title') || 'Billete', date: g('date'), start: g('start'), end: g('end'), notes: g('notes'), remind: g('remind'), files: ui.tkDraft.files || [] };
+  if (f.querySelector('[name=cal]')) data.cal = g('cal');
   if (!data.date) { toast('Pon el día'); return; }
   let t = id ? byId('tickets', id) : null;
   if (t) Object.assign(t, data); else { t = Object.assign({ id: uid(), created: Date.now() }, data); db.tickets.push(t); }
   closeSheet(); commit(); toast(t.date === T() ? 'Guardado: lo tienes arriba en Hoy' : 'Guardado para el ' + fmt(t.date, { day: 'numeric', month: 'short' }));
+  if ((t.cal || t.gEvent) && tkSig(t) !== t.pubSig) tkPublishNow(t);
   setTimeout(tkSyncSoon, 500);
 });
+// ---- compartir por calendario ----
+const tkDev = (() => { let d = localStorage.getItem('centralita.tkdev'); if (!d) { d = uid(); localStorage.setItem('centralita.tkdev', d); } return d; })();
+const tkSig = t => JSON.stringify([t.cal || '', t.title, t.date, t.start || '', t.end || '', t.notes || '', (t.files || []).map(f => f.id)]);
+async function tkKey(b) { return crypto.subtle.importKey('raw', unb64(b), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function tkWorkerPut(f, key, ttl) {
+  const r = await fGet(f.id); if (!r) throw new Error('el PDF no está en este dispositivo: guárdalo desde el que lo añadiste');
+  const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await tkKey(key), r.bytes));
+  const body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+  let res; try { res = await fetch(pushBase() + '/file/' + encodeURIComponent(f.id) + '?ttl=' + ttl, { method: 'PUT', headers: { Authorization: 'Bearer ' + pushCfg().token.trim(), 'Content-Type': 'application/octet-stream' }, body }); }
+  catch (e) { throw new Error('sin conexión con tu servicio de avisos'); }
+  if (res.status === 404) throw new Error('actualiza el código de tu servicio de avisos (Cloudflare) para poder mandar el PDF');
+  if (!res.ok) { let m = ''; try { m = (await res.json()).error; } catch (e) { /* sin texto */ } throw new Error(m || 'el servicio de avisos respondió ' + res.status); }
+  return (await res.json()).s;
+}
+const tkWorkerDel = ids => Promise.all(ids.map(id => fetch(pushBase() + '/file/' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + pushCfg().token.trim() } }).catch(() => null)));
+function tkDropEvent(ge) { for (const [k, e] of GC.events) if (e.gid === ge.id && e.cal === ge.cal) GC.events.delete(k); }
+async function tkPublish(t) {
+  const prev = t.gEvent || null; const hasW = pushBase() && pushCfg().token;
+  if (!t.cal) { // vuelve a ser solo tuyo: fuera el evento y el PDF del servicio de avisos
+    if (prev) { await calApi(prev.src).remove(prev.cal, prev.id); tkDropEvent(prev); t.gEvent = null; }
+    if (hasW && (t.wIds || []).length) await tkWorkerDel(t.wIds);
+    t.wIds = []; (t.files || []).forEach(f => { delete f.w; }); t.key = null; t.pubSig = tkSig(t); return;
+  }
+  const { src, cal } = splitTarget(t.cal); const share = { ctkapp: '1', ctk: t.id, ctkn: (t.notes || '').slice(0, 900), ctke: t.end || '' };
+  if (hasW) {
+    if (!t.key) t.key = b64(crypto.getRandomValues(new Uint8Array(32)));
+    const ttl = Math.max(86400, Math.round((Date.parse(t.date + 'T00:00:00') - Date.now()) / 1000) + 45 * 86400);
+    for (const f of t.files || []) if (!f.w) f.w = { s: await tkWorkerPut(f, t.key, ttl) };
+    const now = (t.files || []).map(f => f.id); const gone = (t.wIds || []).filter(id => !now.includes(id)); if (gone.length) await tkWorkerDel(gone); t.wIds = now;
+    Object.assign(share, { ctkw: pushBase(), ctkk: t.key });
+    for (let i = 0; i < 6; i++) { const f = (t.files || [])[i]; share['ctkf' + i] = f && f.w ? JSON.stringify({ i: f.id, n: f.name.slice(0, 80), m: f.mime, z: f.size, s: f.w.s }) : ''; }
+  }
+  const ev = { title: t.title, date: t.date, start: t.start || '', end: t.start ? (t.end || addMinutes(t.start, 60)) : '', allDay: !t.start, notes: (t.notes ? t.notes + '\n\n' : '') + '🎫 Billete en Centralita', share };
+  let p = prev; if (p && (p.src !== src || p.cal !== cal)) { await calApi(p.src).remove(p.cal, p.id); tkDropEvent(p); p = null; }
+  let r; try { r = p ? await calApi(src).update(cal, p.id, ev) : await calApi(src).create(cal, ev); }
+  catch (e) { if (p && (e.code === 404 || e.code === 410)) r = await calApi(src).create(cal, ev); else throw e; }
+  t.gEvent = { src, cal, id: r.id }; putItem(r, src, cal); t.pubSig = tkSig(t); t.pubDev = tkDev;
+}
+function tkPublishNow(t) {
+  t.pubDev = tkDev; const calName = t.cal ? (tkCals().find(c => c.v === t.cal) || {}).name : '';
+  tkPublish(t).then(() => { delete t.pubErr; commit(); if (t.cal) toast(pj().sharedCal && splitTarget(t.cal).cal === pj().sharedCal ? `En «${calName}»: ${pj().name || 'tu pareja'} lo recibirá en su Centralita` : `Puesto en «${calName}»`); })
+    .catch(e => { t.pubErr = e.message || String(e); commit(); toast('No se pudo poner en el calendario: ' + t.pubErr, 'Reintentar', () => tkPublishNow(t)); });
+}
+// los que llegan por un calendario (de tu pareja): se descargan y se descifran aquí, para verlos sin internet
+async function tkFetchShared(t, f) {
+  const res = await fetch(t.imp.w + '/file/' + encodeURIComponent(f.id) + '?s=' + encodeURIComponent(f.w.s)); if (!res.ok) throw new Error('descarga ' + res.status);
+  const all = new Uint8Array(await res.arrayBuffer()); const bytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, await tkKey(t.imp.k), all.slice(12)));
+  const r = { id: f.id, name: f.name, mime: f.mime, size: bytes.length, bytes, pages: [] };
+  if (r.mime === 'application/pdf') { try { r.pages = (await withTimeout(pdfRender(bytes), 20000)).pages; } catch (e) { /* se hará al abrirlo */ } } else if (r.mime.startsWith('image/')) r.pages = [bytes];
+  await fPut(r);
+}
+let tkScanAt = 0;
+async function tkScan(force) {
+  if (!gOnline() || (!force && Date.now() - tkScanAt < 10 * 60000)) return; tkScanAt = Date.now();
+  const from = addDays(T(), -30), seen = new Map(), scanned = new Set();
+  const cals = gs().cals.filter(c => c.on !== false).map(c => ({ src: 'g', c })).concat(gxLive().flatMap(a => (a.cals || []).filter(c => c.on !== false).map(c => ({ src: 'gx:' + a.email, c }))));
+  for (const { src, c } of cals) { try { for (const e of await calApi(src).tickets(c, from)) { e.src = src; if (e.share.ctk) seen.set(e.share.ctk, e); } scanned.add(src + '|' + c.id); } catch (e) { /* ese calendario, en la próxima */ } }
+  let changed = false; const hide = db.settings.tkHide || [];
+  for (const [ctk, e] of seen) {
+    const mine = byId('tickets', ctk); if ((mine && !mine.imp) || hide.includes(ctk)) continue;
+    if (e.share.ctkw && e.share.ctkw === pushBase()) continue; // es tuyo, de otro de tus dispositivos: llega por la sincronización
+    const files = [0, 1, 2, 3, 4, 5].map(i => e.share['ctkf' + i]).filter(Boolean).map(x => { try { const o = JSON.parse(x); return { id: o.i, name: o.n, mime: o.m, size: o.z, w: { s: o.s } }; } catch (er) { return null; } }).filter(Boolean);
+    const data = { title: e.title, date: e.date, start: e.allDay ? '' : e.start, end: e.allDay ? '' : ('ctke' in e.share ? e.share.ctke : e.end), notes: e.share.ctkn || '', files, imp: { src: e.src, cal: e.cal, calName: e.calName || '', gid: e.gid, w: e.share.ctkw || '', k: e.share.ctkk || '' } };
+    if (!mine) { db.tickets.push(Object.assign({ id: ctk, created: Date.now() }, data)); changed = true; toast(`Billete compartido: ${e.title}`); }
+    else if (JSON.stringify([mine.title, mine.date, mine.start, mine.end, mine.notes, mine.files.map(f => f.id), mine.imp]) !== JSON.stringify([data.title, data.date, data.start, data.end, data.notes, data.files.map(f => f.id), data.imp])) { Object.assign(mine, data); changed = true; }
+  }
+  // quitado del calendario por quien lo puso: fuera también aquí (solo si se pudo mirar ese calendario)
+  for (const t of (db.tickets || []).filter(t => t.imp && t.date >= from)) if (scanned.has(t.imp.src + '|' + t.imp.cal) && !seen.has(t.id)) { db.tickets = db.tickets.filter(x => x !== t); changed = true; }
+  if (changed) commit();
+  const local = new Set(await fKeys());
+  for (const t of (db.tickets || []).filter(t => t.imp && t.imp.w && t.imp.k)) for (const f of t.files || []) if (!local.has(f.id) && f.w) await tkFetchShared(t, f).catch(() => null);
+}
 function tkList() {
   const all = (db.tickets || []).slice().sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
   const next = all.filter(t => t.date >= T()), past = all.filter(t => t.date < T()).reverse();
-  const row = t => `<div class="srow"><span class="grow"><b>${esc(t.title)}</b> <span class="small muted">· ${esc(tkWhen(t))}</span></span><button class="btn sm" data-a="tkOpen" data-id="${esc(t.id)}">Ver</button></div>`;
+  const row = t => `<div class="srow"><span class="grow"><b>${esc(t.title)}</b> <span class="small muted">· ${esc(tkWhen(t))}${t.imp ? ' · compartido' : t.gEvent ? ' · en el calendario' : ''}</span></span><button class="btn sm" data-a="tkOpen" data-id="${esc(t.id)}">Ver</button></div>`;
   openSheet(`<h2>Billetes</h2><div class="results">${next.map(row).join('') || '<p class="empty">No tienes billetes próximos.</p>'}</div>
     ${past.length ? `<details class="moreadd"><summary>Pasados (${past.length})</summary><div class="results">${past.slice(0, 40).map(row).join('')}</div></details>` : ''}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="newTicket">${ic('mas1', 16)}Añadir billete</button></div>`);
@@ -3097,7 +3192,10 @@ const TKA = {
   tkAddFile: async () => { const fs = await pickFiles('application/pdf,.pdf,image/*', true); if (!fs.length) return; const b0 = $('#tkfl'); if (b0) b0.insertAdjacentHTML('beforeend', '<span class="small muted" id="tkadding">Leyendo…</span>');
     for (const f of fs.slice(0, 6)) { try { const r = await fileRec(f); await fPut(r); ui.tkDraft.files.push({ id: r.id, name: r.name, mime: r.mime, size: r.size }); } catch (e) { toast('No se pudo guardar ' + f.name); } } const b = $('#tkfl'); if (b) b.innerHTML = tkFilesList(); },
   tkRmFile: (id, b) => { ui.tkDraft.files.splice(+b.dataset.i, 1); const x = $('#tkfl'); if (x) x.innerHTML = tkFilesList(); },
-  tkDel: id => { if (ui.tkDelArm !== id) { ui.tkDelArm = id; toast('Pulsa «Borrar» otra vez para borrarlo'); setTimeout(() => { ui.tkDelArm = null; }, 3000); return; } ui.tkDelArm = null; db.tickets = db.tickets.filter(t => t.id !== id); closeSheet(); commit(); toast('Billete borrado'); setTimeout(tkSyncSoon, 500); }
+  tkDel: id => { if (ui.tkDelArm !== id) { ui.tkDelArm = id; toast('Pulsa «Borrar» otra vez para borrarlo'); setTimeout(() => { ui.tkDelArm = null; }, 3000); return; } ui.tkDelArm = null; const t = byId('tickets', id);
+    if (t && t.imp) { db.settings.tkHide = (db.settings.tkHide || []).concat([id]).slice(-200); }
+    else if (t && (t.gEvent || (t.wIds || []).length)) { const ge = t.gEvent, ids = t.wIds || []; (async () => { try { if (ge) { await calApi(ge.src).remove(ge.cal, ge.id); tkDropEvent(ge); } if (ids.length && pushBase()) await tkWorkerDel(ids); } catch (e) { toast('No se pudo quitar del calendario: bórralo allí'); } })(); }
+    db.tickets = db.tickets.filter(t => t.id !== id); closeSheet(); commit(); toast('Billete borrado'); setTimeout(tkSyncSoon, 500); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !TKA[b.dataset.a]) return; e.preventDefault(); e.stopImmediatePropagation(); TKA[b.dataset.a](b.dataset.id, b); }, true);
 
@@ -3132,12 +3230,16 @@ async function tkUnpackFile(o) {
 async function tkSync() {
   if (tkSyncing || !gOnline() || !window.indexedDB || !G.drive.list) return; tkSyncing = true;
   try {
+    try { await tkScan(); } catch (e) { /* calendarios: en la próxima */ }
+    for (const t of db.tickets || []) if (!t.imp && (t.cal || t.gEvent) && tkSig(t) !== t.pubSig && t.pubDev === tkDev) { try { await tkPublish(t); delete t.pubErr; commit(); } catch (e) { /* en la próxima */ } }
     const want = new Map(); for (const t of db.tickets || []) for (const f of t.files || []) want.set(f.id, f);
+    const mineOnly = new Set(); for (const t of db.tickets || []) if (!t.imp) for (const f of t.files || []) mineOnly.add(f.id);
     if (!want.size && localStorage.getItem('centralita.tkdrive') !== '1') return;
     const remote = (await G.drive.list("name contains 'cf-'")).filter(f => /^cf-.+\.json$/.test(f.name)); const rmap = new Map(remote.map(f => [f.name.slice(3, -5), f.id]));
     const old = new Set(remote.filter(f => Date.now() - Date.parse(f.createdTime || 0) > 3 * 864e5).map(f => f.name.slice(3, -5)));
     const local = new Set(await fKeys());
     for (const [id, f] of want) {
+      if (!mineOnly.has(id)) continue; // los de tu pareja no se suben a tu Drive: cada dispositivo los baja de su servicio
       if (local.has(id) && !rmap.has(id)) { const r = await fGet(id); if (r) { await G.drive.createNamed('cf-' + id + '.json', await tkPackFile(r)); localStorage.setItem('centralita.tkdrive', '1'); } }
       else if (!local.has(id) && rmap.has(id)) {
         try {
@@ -4620,13 +4722,13 @@ async function pushCheck() {
   let st;
   try { st = await (await fetch(pushBase() + '/estado')).json(); } catch (e) { openSheet(`<h2>Comprobar el Worker</h2><p>No llego a <code>${esc(pushBase())}</code>. Revisa la dirección.</p><div class="foot"><span class="grow"></span><button class="btn pri" data-a="close">Vale</button></div>`); return; }
   const row = (ok, t, fix) => `<div class="srow"><span>${ok ? '✅' : '❌'}</span><span class="grow">${t}${ok ? '' : `<br><span class="small muted">${fix}</span>`}</span></div>`;
-  const old = !st.version || st.version < '6.18.2';
+  const old = !st.version || st.version < '6.25';
   await pushSchedule(true); const ps = pushStat();
   openSheet(`<h2>Comprobar el Worker</h2>
     ${row(st.TOKEN, 'Clave (TOKEN)', 'Settings → Variables and Secrets → añade el secreto <b>TOKEN</b>')}
     ${row(st.VAPID_PUBLIC && st.VAPID_PRIVATE, 'Claves de los avisos (VAPID)', 'Añade los secretos <b>VAPID_PUBLIC</b> y <b>VAPID_PRIVATE</b>')}
     ${row(st.KV, 'Almacén KV enlazado', 'Sin esto no se puede programar ningún aviso. Worker → <b>Bindings</b> → <b>Add binding</b> → <b>KV namespace</b>, Variable name <b>KV</b>')}
-    ${row(!old, 'Código al día' + (st.version ? ' (' + esc(st.version) + ')' : ''), 'Worker → <b>Edit code</b>, pega el código nuevo de <a href="https://raw.githubusercontent.com/mtdanta/Centralita/main/worker/centralita-avisos.js" target="_blank" rel="noopener">este enlace</a> y pulsa <b>Deploy</b>. Así el móvil recibe también lo que apuntas en otros dispositivos.')}
+    ${row(!old, 'Código al día' + (st.version ? ' (' + esc(st.version) + ')' : ''), 'Worker → <b>Edit code</b>, pega el código nuevo de <a href="https://raw.githubusercontent.com/mtdanta/Centralita/main/worker/centralita-avisos.js" target="_blank" rel="noopener">este enlace</a> y pulsa <b>Deploy</b>. Hace falta para compartir billetes con el PDF por un calendario.')}
     ${st.atrasados == null ? '' : row(!st.atrasados, st.atrasados ? `El Worker no está enviando: ${st.atrasados} ${st.atrasados === 1 ? 'aviso atrasado' : 'avisos atrasados'} (hasta ${st.minutosDeRetraso} min)` : 'El Worker envía a su hora', 'Falta el Cron. Worker → <b>Settings</b> → <b>Trigger Events</b> → <b>Add</b> → <b>Cron Triggers</b>, escribe <b>* * * * *</b> y guarda.')}
     ${row(ps && ps.ok, ps && ps.ok ? `Avisos programados: ${ps.n} para ${ps.devs} ${ps.devs === 1 ? 'dispositivo' : 'dispositivos'}` : 'Programar los avisos', esc(ps && ps.err || ''))}
     <div class="foot"><span class="grow"></span><button class="btn" data-a="pushTest">Enviar prueba</button><button class="btn pri" data-a="close">Vale</button></div>`);

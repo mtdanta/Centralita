@@ -169,6 +169,8 @@
     if (ev.weekly && ev.days && ev.days.length) b.recurrence = ['RRULE:FREQ=WEEKLY;BYDAY=' + ev.days.map(d => BYDAY[d]).join(',') + (ev.until ? ';UNTIL=' + ev.until.replace(/-/g, '') + 'T235959Z' : '')];
     if (ev.yearly) b.recurrence = ['RRULE:FREQ=YEARLY'];
     if (ev.taskId) b.extendedProperties = { private: { centralitaTask: ev.taskId } };
+    // billete compartido: sus datos (y la clave para abrir el PDF) van ocultos en el evento, visibles solo para quien ve el calendario
+    if (ev.share) b.extendedProperties = Object.assign(b.extendedProperties || {}, { shared: ev.share });
     if (ev.taskId) b.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] };
     if (ev.yearly) b.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 600 }] };
     return b;
@@ -190,6 +192,11 @@
     },
     create: (calId, ev) => api(`calendar/v3/calendars/${enc(calId)}/events`, { method: 'POST', body: J(body(ev)) }),
     update: (calId, id, ev) => { const b = body(ev); delete b.recurrence; return api(`calendar/v3/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'PATCH', body: J(b) }); },
+    // eventos con billete (marcados por la app) de un calendario, desde un día
+    async tickets(c, fromDs) {
+      const r = await api(`calendar/v3/calendars/${enc(c.id)}/events?singleEvents=true&maxResults=100&sharedExtendedProperty=${enc('ctkapp=1')}&timeMin=${enc(new Date(fromDs + 'T00:00:00').toISOString())}`);
+      return (r.items || []).filter(e => e.status !== 'cancelled').map(e => Object.assign(toItem(e, c), { share: (e.extendedProperties && e.extendedProperties.shared) || {} }));
+    },
     remove: (calId, id) => api(`calendar/v3/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'DELETE' }).catch(e => { if (e.code !== 404 && e.code !== 410) throw e; }),
     toItem
   };

@@ -10,6 +10,10 @@
    - POST /snooze    → «Recuérdamelo en 10 min» desde un aviso (firmado por dispositivo; sin TOKEN)
    - POST /ics       → descarga un calendario por enlace (.ics) para la app, que no puede pedirlo directamente (requiere TOKEN)
    - POST /readq     → el script de Gmail recoge los correos que marcaste como leídos (requiere TOKEN)
+   - PUT  /file/<id> → guarda un billete compartido, ya cifrado en la app (requiere TOKEN). Devuelve su firma de lectura.
+   - GET  /file/<id>?s=<firma> → lo descarga quien tiene la firma (tu pareja, desde el evento del calendario compartido).
+                       Llega cifrado: la clave solo está en ese evento, así que el Worker no puede leerlo.
+   - DELETE /file/<id> → lo borra (requiere TOKEN). Además caduca solo unas semanas después del viaje.
    - Cron (cada minuto) → envía los avisos que tocan.
    Variables: VAPID_PUBLIC, VAPID_PRIVATE (JWK), TOKEN, SUBJECT (opcional, mailto:…), ORIGIN (opcional)
    Enlace KV: KV
@@ -69,7 +73,7 @@ export async function run(env, now = Date.now()) {
 }
 export default {
   async fetch(req, env) {
-    const cors = { 'Access-Control-Allow-Origin': env.ORIGIN || '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+    const cors = { 'Access-Control-Allow-Origin': env.ORIGIN || '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' };
     const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
@@ -79,7 +83,7 @@ export default {
     if (url.pathname === '/estado') {
       let atrasados = 0, masAntiguo = 0, programados = 0;
       if (env.KV) { const all = JSON.parse(await env.KV.get('all') || '{}'); const now = Date.now(); for (const d of Object.values(all)) for (const i of d.items || []) { programados++; if (i.at < now - 120000) { atrasados++; masAntiguo = Math.max(masAntiguo, Math.round((now - i.at) / 60000)); } } }
-      return json({ version: '6.20', TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
+      return json({ version: '6.25', archivos: true, TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
     }
     // botones de los avisos: llegan del propio móvil (sin la clave), con una firma que solo pudo hacer quien tiene el TOKEN
     if (req.method === 'POST' && (url.pathname === '/ack' || url.pathname === '/snooze')) {
@@ -95,6 +99,14 @@ export default {
       const at = Math.min(Math.max(+b.at || 0, Date.now() + 60000), Date.now() + 86400000);
       d.items = (d.items || []).concat([{ at, body: String(b.body), snz: 1 }]).sort((x, y) => x.at - y.at).slice(0, 400);
       await env.KV.put('all', JSON.stringify(all)); return json({ ok: true, at });
+    }
+    // billetes compartidos: descarga con firma (sin TOKEN)
+    const fm = url.pathname.match(/^\/file\/([A-Za-z0-9_-]{6,64})$/);
+    if (fm && req.method === 'GET') {
+      const tk = String(env.TOKEN || '').trim(); if (!tk || !env.KV) return json({ error: 'Worker sin configurar' }, 400);
+      if (url.searchParams.get('s') !== await sigOf(tk, 'file:' + fm[1])) return json({ error: 'Firma' }, 403);
+      const buf = await env.KV.get('f:' + fm[1], 'arrayBuffer'); if (!buf) return json({ error: 'Ya no está' }, 404);
+      return new Response(buf, { headers: { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
     }
     const want = String(env.TOKEN || '').trim();
     if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
@@ -137,6 +149,13 @@ export default {
       if (!/BEGIN:VCALENDAR/.test(text)) return json({ error: 'Eso no parece un calendario .ics (quizá es la página web del calendario, no su enlace iCal)' }, 422);
       return new Response(text, { headers: { ...cors, 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' } });
     }
+    if (fm && req.method === 'PUT') {
+      if (!env.KV) return json({ error: 'Al Worker le falta el KV' }, 500);
+      const buf = await req.arrayBuffer(); if (!buf.byteLength) return json({ error: 'Vacío' }, 400); if (buf.byteLength > 20e6) return json({ error: 'El archivo pasa de 20 MB' }, 413);
+      const ttl = Math.min(Math.max(+url.searchParams.get('ttl') || 0, 86400), 400 * 86400);
+      await env.KV.put('f:' + fm[1], buf, { expirationTtl: ttl }); return json({ ok: true, s: await sigOf(want, 'file:' + fm[1]) });
+    }
+    if (fm && req.method === 'DELETE') { if (env.KV) await env.KV.delete('f:' + fm[1]); return json({ ok: true }); }
     if (req.method === 'POST' && url.pathname === '/readq') {
       const q = JSON.parse(await env.KV.get('readq') || '[]'); if (q.length) await env.KV.put('readq', '[]'); return json({ ids: q });
     }
