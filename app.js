@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.25.0';
+const VERSION = '6.25.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -111,7 +111,7 @@ const fresh = () => ({
   settings: {
     name: '', theme: 'auto', accent: '#2747d0', density: 'normal', target: '', mailKind: 'unread',
     work: { start: '09:00', end: '21:00', gap: 10 }, focusLen: { work: 25, brk: 5 }, notify: false, lastPlan: '', lastReview: '', reviewSkip: '', lastClose: '', hiddenViews: [],
-    panels: Object.keys(PANELS).map(id => ({ id, on: !['semana', 'proyectos', 'notas', 'accesos', 'enfoque'].includes(id) })),
+    panels: Object.keys(PANELS).map(id => ({ id, on: !['semana', 'proyectos', 'notas', 'accesos', 'enfoque', 'pareja'].includes(id) })),
     google: freshGoogle(), ms: { clientId: '', accounts: [] }, pareja: { name: '', email: '', sharedCal: '' }
   }
 });
@@ -1183,6 +1183,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.25.1', 'Hoy más limpio', ['La tarjeta «Los dos» ya no sale en Hoy: el calendario compartido ya está en tu agenda. «Buscar un hueco juntos» sigue en el buscador y en el «⋯» de Agenda, y la tarjeta se puede volver a poner en «Elegir qué sale en Hoy»']],
   ['6.25', 'Billetes compartidos', ['Al crear o editar un billete eliges el calendario: «Solo en Centralita», el tuyo o el compartido con tu pareja', 'En el compartido, tu pareja lo recibe en su Centralita con el PDF: en Hoy, en la agenda y en Billetes, y sin internet', 'El PDF viaja cifrado por tu servicio de avisos; la clave solo va en el evento del calendario, que solo veis vosotros', 'Si cambias la hora o el PDF, se le actualiza; si lo borras o lo vuelves «solo tuyo», desaparece de su lado', 'Para mandar el PDF hay que actualizar una vez el código del servicio de avisos (Ajustes → Avisos con la app cerrada → Comprobar)']],
   ['6.24.4', 'Ampliar el billete', ['Botón de lupa en el billete (o toca la imagen) para verlo a pantalla completa y ampliarlo: con + y −, pellizcando o con doble toque, y moviéndolo con el dedo; «Ajustar» lo deja como estaba']],
   ['6.24.3', 'Billete en tema oscuro', ['El billete abierto se veía mal con el tema oscuro (botones oscuros sobre fondo blanco): ahora todo va en claro, como un papel', 'Al editar un billete desde su vista, la hoja de edición vuelve a verse normal']],
@@ -3199,6 +3200,8 @@ const TKA = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !TKA[b.dataset.a]) return; e.preventDefault(); e.stopImmediatePropagation(); TKA[b.dataset.a](b.dataset.id, b); }, true);
 
+// 6.25.1: la tarjeta «Los dos» sale de Hoy (el calendario compartido ya está en la agenda); se puede volver a poner en «Elegir qué sale en Hoy»
+setTimeout(() => { if (db.settings.m6251) return; const p = db.settings.panels.find(x => x.id === 'pareja'); if (p) p.on = false; db.settings.m6251 = 1; commit(); }, 0);
 // Se abre solo si entras en la app poco antes de salir (una vez por billete)
 function tkAutoPop() {
   if (!sheet.hidden || document.hidden || document.getElementById('lock')) return;
