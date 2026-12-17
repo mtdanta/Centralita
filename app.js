@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.25.1';
+const VERSION = '6.26.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -472,7 +472,8 @@ const crossEnd = e => !e.allDay && e.repeat !== 'weekly' && !e.endDate && e.star
 const evEnd = e => e.endDate || crossEnd(e);
 function eventsOn(d) {
   return db.events.filter(e => { if (e.repeat === 'weekly') return (e.days || []).includes(wd(d)) && (!e.date || e.date <= d) && (!e.until || d <= e.until) && !(e.skip || []).includes(d);
-    const ed = evEnd(e); return e.date === d || (ed && e.date < d && (d < ed || (d === ed && e.end > '00:00'))); });
+    const ed = evEnd(e); if (e.allDay && ed) return e.date <= d && d <= ed; // «Termina el» de un evento tuyo de todo el día incluye ese día
+    return e.date === d || (ed && e.date < d && (d < ed || (d === ed && e.end > '00:00'))); });
 }
 function extEventsOn(d) {
   const out = [];
@@ -488,7 +489,7 @@ function agendaOn(d) {
   const span = (e, base) => {
     const eEnd = e.allDay ? e.endDate : evEnd(e);
     const multi = !e.allDay && eEnd && eEnd > e.date && e.repeat !== 'weekly';
-    if (e.allDay) { const many = e.endDate && daysBetween(e.date, e.endDate) > 1; const free = !many && (e.free || !e.src); /* un «todo el día» de un solo día (cumpleaños, recordatorio) no ocupa la agenda; uno de varios días (congreso, viaje) sí */ return Object.assign(base, { start: '', end: '', bs: free ? null : 0, be: free ? null : 1440 }); }
+    if (e.allDay) { const many = e.endDate && daysBetween(e.date, e.endDate) > (e.src ? 1 : 0); /* Google: el fin no cuenta; los tuyos: sí */ const free = !many && (e.free || !e.src); /* un «todo el día» de un solo día (cumpleaños, recordatorio) no ocupa la agenda; uno de varios días (congreso, viaje) sí */ return Object.assign(base, { start: '', end: '', bs: free ? null : 0, be: free ? null : 1440 }); }
     if (!multi) return Object.assign(base, { bs: base.start ? toMin(base.start) : null, be: base.end ? toMin(base.end) : null });
     if (d === e.date) return Object.assign(base, { end: '', sub: [(daysBetween(e.date, eEnd) === 1 ? 'hasta mañana a las ' : 'hasta el ' + fmt(eEnd, { weekday: 'short', day: 'numeric' }) + ' a las ') + e.end, base.sub].filter(Boolean).join(' · '), bs: toMin(e.start), be: 1440 });
     if (d === eEnd) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
@@ -933,17 +934,70 @@ function dayGrid(d) {
     ${top ? `<div class="dg-top">${top}</div>` : ''}
      <div class="dg" data-drop="${d}" data-hgrid="${d}" data-h0="${h0}" style="height:${y(h1 * 60)}px">${hours}<div class="dg-work" style="top:${y(toMin(w.start))}px;height:${y(toMin(w.end)) - y(toMin(w.start))}px"></div><div class="dg-col">${frees}${blocks}</div>${now}</div></div>`;
 }
+// Vista mes: etiquetas con el color de cada evento (fondo suave y un filo fino del color) y los de varios días
+// como una barra que cruza los días, arriba y siempre en el mismo carril. En el móvil, debajo, la lista de los próximos días.
 function monthGrid(ref) {
-  const r = fromDs(ref); const first = ds(new Date(r.getFullYear(), r.getMonth(), 1));
-  const start = mondayOf(first); let html = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(d => `<div class="mh">${d}</div>`).join('');
-  for (let i = 0; i < 42; i++) {
-    const d = addDays(start, i); const it = agendaOn(d); const tk = db.tasks.filter(t => !t.done && t.due === d);
-    const st = [...db.dates, ...extraDates()].filter(x => nextOcc(x) === d || (!x.yearly && x.date === d));
-    const lines = [...st.map(x => `<span style="background:${TINT('#be185d')}">★ ${md1(x.title)}</span>`), ...it.slice(0, 3).map(x => `<span style="background:${esc(TINT(x.color))}">${esc(x.start ? x.start + ' ' : '')}${md1(x.title)}</span>`), ...tk.slice(0, 2).map(t => `<span>☐ ${md1(t.title)}</span>`)];
-    const n = st.length + it.length + tk.length;
-    html += `<button class="mday ${d.slice(0, 7) !== first.slice(0, 7) ? 'out' : ''} ${d === T() ? 'today' : ''}" data-a="gotoWeek" data-d="${d}" data-drop="${d}"><b>${fromDs(d).getDate()}</b>${lines.join('')}${n ? `<em class="cnt">${n}</em>` : ''}</button>`;
+  const r = fromDs(ref); const first = ds(new Date(r.getFullYear(), r.getMonth(), 1)); const ym = first.slice(0, 7);
+  const start = mondayOf(first); const dim = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
+  const nw = Math.ceil((daysBetween(start, first) + dim) / 7); const mobile = matchMedia('(max-width:900px)').matches; const maxL = mobile ? 3 : 5;
+  const sel = ui.mSel && ui.mSel.slice(0, 7) === ym ? ui.mSel : (T().slice(0, 7) === ym ? T() : first);
+  // lo de cada día; los que siguen del día anterior (empiezan a las 00:00, mismo evento) se unen en una barra
+  const all = []; const runs = new Map(); const spans = [];
+  for (let i = 0; i < nw * 7; i++) {
+    const d = addDays(start, i); const items = agendaOn(d).filter(x => !x.done || x.k !== 'task');
+    const singles = [];
+    for (const it of items) {
+      const key = (it.k === 'tk' ? 'tk' : it.k) + ':' + it.id;
+      const run = runs.get(key);
+      if (run && run.e === i - 1 && it.bs === 0 && it.k !== 'task') { run.e = i; run.lastBe = it.be; continue; }
+      if ((it.k === 'event' || it.k === 'ext') && (it.bs === 0 && it.be === 1440 && !it.start || (it.be === 1440 && it.bs > 0))) { const nr = { key, s: i, e: i, it, firstBs: it.bs }; runs.set(key, nr); spans.push(nr); continue; }
+      singles.push(it);
+    }
+    const stars = [...db.dates, ...extraDates()].filter(x => nextOcc(x) === d || (!x.yearly && x.date === d)).map(x => ({ k: 'star', id: x.id, title: '★ ' + x.title, color: '#be185d', start: '' }));
+    const due = db.tasks.filter(t => !t.done && t.due === d && t.plan !== d).map(t => ({ k: 'task', id: t.id, title: '☐ ' + t.title, color: (proj(t.project) || {}).color || '#64748b', start: '' }));
+    all.push({ d, i, singles: [...stars, ...singles, ...due] });
   }
-  return `<div class="month">${html}</div>`;
+  // una «barra» de un solo día (todo el día, o un evento que cruza la medianoche pero dura menos de 24 h) vuelve a ser etiqueta
+  const bars = spans.filter(sp => sp.e > sp.s && !(sp.e === sp.s + 1 && sp.firstBs > 0 && sp.lastBe != null && sp.lastBe <= sp.firstBs));
+  for (const sp of spans) if (!bars.includes(sp)) { all[sp.s].singles.unshift(sp.it); }
+  const seg = (c, n, L, cls, t, color, act, id, title) => `<span class="${cls}" style="grid-column:${c} / span ${n};grid-row:${L + 2};--c:${esc(/^#[0-9a-f]{6}$/i.test(color || '') ? color : '#2747d0')}" title="${esc(title || t)}">${md1(t)}</span>`;
+  let html = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(d => `<div class="mh">${d}</div>`).join('');
+  html = `<div class="mhead">${html}</div>`;
+  for (let w = 0; w < nw; w++) {
+    const a = w * 7, b = a + 6; const used = Array.from({ length: 7 }, () => []); const out = [];
+    bars.filter(sp => sp.s <= b && sp.e >= a).sort((x, y) => x.s - y.s || (y.e - y.s) - (x.e - x.s)).forEach(sp => {
+      const s0 = Math.max(sp.s, a), e0 = Math.min(sp.e, b); let L = 0; while (used.slice(s0 - a, e0 - a + 1).some(u => u[L])) L++;
+      for (let i = s0; i <= e0; i++) used[i - a][L] = { bar: true };
+      out.push({ L, c: s0 - a + 1, n: e0 - s0 + 1, bar: true, first: s0 === sp.s, last: e0 === sp.e, it: sp.it });
+    });
+    for (let i = a; i <= b; i++) for (const it of all[i].singles) { let L = 0; while (used[i - a][L]) L++; used[i - a][L] = { bar: false }; out.push({ L, c: i - a + 1, n: 1, it }); }
+    const more = Array(7).fill(0); let segs = '';
+    for (const o of out) {
+      const fits = o.L < maxL - 1 || (o.L === maxL - 1 && [...Array(o.n).keys()].every(k => used[o.c - 1 + k].length <= maxL));
+      if (!fits) { for (let k = 0; k < o.n; k++) more[o.c - 1 + k]++; continue; }
+      const cls = o.bar ? 'mbar' + (o.first ? ' f' : '') + (o.last ? ' l' : '') : 'mch';
+      segs += seg(o.c, o.n, o.L, cls, o.bar && !o.first && o.c !== 1 ? '' : o.it.title, o.it.color, '', '', o.it.title);
+    }
+    more.forEach((m, k) => { if (m) segs += `<span class="mmore" style="grid-column:${k + 1};grid-row:${maxL + 1}">+${m}</span>`; });
+    let cells = '';
+    for (let i = a; i <= b; i++) {
+      const d = all[i].d; const n = agendaOn(d).length;
+      cells += `<button class="mday ${d.slice(0, 7) !== ym ? 'out' : ''} ${d === T() ? 'today' : ''} ${mobile && d === sel ? 'sel' : ''} ${i - a >= 5 ? 'we' : ''}" style="grid-column:${i - a + 1}" data-a="${mobile ? 'mSel' : 'gotoWeek'}" data-d="${d}" data-drop="${d}" aria-label="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (d === T() ? ', hoy' : '') + ', ' + (n ? n + (n === 1 ? ' cosa' : ' cosas') : 'libre'))}"><b>${fromDs(d).getDate()}</b></button>`;
+    }
+    html += `<div class="mwk ${mobile && sel >= all[a].d && sel <= all[b].d ? 'cur' : ''}" style="grid-template-rows:24px repeat(${maxL}, ${mobile ? 16 : 19}px) minmax(0,1fr)">${cells}${segs}</div>`;
+  }
+  let list = '';
+  if (mobile) {
+    for (let k = 0; k < 7; k++) {
+      const d = addDays(sel, k); if (d.slice(0, 7) !== ym && k > 0) break;
+      const its = agendaOn(d).filter(x => !x.done || x.k !== 'task');
+      const due = db.tasks.filter(t => !t.done && t.due === d && t.plan !== d);
+      const rows = its.map(it => `<button class="mli" style="--c:${esc(/^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#2747d0')}" data-a="${actFor(it.k)}" data-id="${esc(it.id)}"><span class="mlt">${esc(it.start || (it.bs === 0 && it.be != null && it.be < 1440 ? 'hasta ' + pad(Math.floor(it.be / 60)) + ':' + pad(it.be % 60) : 'Todo el día'))}</span><span class="mln">${md1(it.title)}</span></button>`).join('')
+        + due.map(t => `<button class="mli" style="--c:#64748b" data-a="editTask" data-id="${esc(t.id)}"><span class="mlt">Tarea</span><span class="mln">${md1(t.title)}</span></button>`).join('');
+      list += `<div class="mlday${d === T() ? ' today' : ''}"><div class="mld"><span>${esc(fmt(d, { weekday: 'short' }).replace('.', ''))}</span><b>${fromDs(d).getDate()}</b></div><div class="mlis">${rows || `<button class="mfree" data-a="newEvent" data-d="${d}">Libre · añadir</button>`}</div></div>`;
+    }
+  }
+  return `<div class="month2">${html}</div>${list ? `<div class="mlist">${list}</div>` : ''}`;
 }
 function visibleRange() {
   if (ui.view === 'agenda') {
@@ -1183,6 +1237,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.26', 'Vista mes nueva', ['Cada día enseña sus eventos como etiquetas con el color de su calendario (fondo suave y un filo fino del color)', 'Lo que dura varios días (un viaje, la semana de exámenes…) es una barra que une los días, arriba y en color pleno; si cruza de semana, sigue en la siguiente', 'En el móvil, al tocar un día, debajo del mes salen ese día y los siguientes con sus horas y los nombres enteros; en el ordenador, tocar un día sigue llevando a su semana', 'Arreglo: los eventos de todo el día con «Termina el» no salían el último día']],
   ['6.25.1', 'Hoy más limpio', ['La tarjeta «Los dos» ya no sale en Hoy: el calendario compartido ya está en tu agenda. «Buscar un hueco juntos» sigue en el buscador y en el «⋯» de Agenda, y la tarjeta se puede volver a poner en «Elegir qué sale en Hoy»']],
   ['6.25', 'Billetes compartidos', ['Al crear o editar un billete eliges el calendario: «Solo en Centralita», el tuyo o el compartido con tu pareja', 'En el compartido, tu pareja lo recibe en su Centralita con el PDF: en Hoy, en la agenda y en Billetes, y sin internet', 'El PDF viaja cifrado por tu servicio de avisos; la clave solo va en el evento del calendario, que solo veis vosotros', 'Si cambias la hora o el PDF, se le actualiza; si lo borras o lo vuelves «solo tuyo», desaparece de su lado', 'Para mandar el PDF hay que actualizar una vez el código del servicio de avisos (Ajustes → Avisos con la app cerrada → Comprobar)']],
   ['6.24.4', 'Ampliar el billete', ['Botón de lupa en el billete (o toca la imagen) para verlo a pantalla completa y ampliarlo: con + y −, pellizcando o con doble toque, y moviéndolo con el dedo; «Ajustar» lo deja como estaba']],
@@ -5194,6 +5249,7 @@ document.addEventListener('click', e => {
       <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="slotEvent" data-d="${esc(d)}" data-t="${esc(t)}" data-e="${esc(e)}">${ic('mas1', 15)}Nuevo evento aquí</button></div>`); },
     slotTask: () => { const t = byId('tasks', b.dataset.id); if (!t) return; t.plan = b.dataset.d; t.time = b.dataset.t; closeSheet(); commit(); toast('«' + t.title.slice(0, 40) + '» a las ' + t.time); },
     slotEvent: () => { const d = b.dataset.d, t = b.dataset.t, e = b.dataset.e; closeSheet(); editEvent(null, { date: d, start: t, end: toMin(e) - toMin(t) > 60 ? addMinutes(t, 60) : e }); },
+    mSel: () => { ui.mSel = b.dataset.d; render(); },
     gotoWeek: () => { ui.agMode = 'semana'; ui.week = mondayOf(b.dataset.d); if (ui.view !== 'agenda') location.hash = '#agenda'; else render(); },
     fixed: fixedList,
     huecos: huecosSheet,
