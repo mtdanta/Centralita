@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.26.1';
+const VERSION = '6.27.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -874,7 +874,7 @@ function vAgenda() {
   const tb = `<div class="toolbar"><button class="iconbtn" data-a="prev" aria-label="Anterior">${ic('izq')}</button><button class="iconbtn" data-a="next" aria-label="Siguiente">${ic('der')}</button>
     <button class="btn sm" data-a="thisWeek">Hoy</button><h2>${esc(title)}</h2>
     <div class="seg"><button class="${ui.agMode === 'dia' ? 'on' : ''}" data-a="agMode" data-m="dia">Día</button><button class="${ui.agMode === 'semana' ? 'on' : ''}" data-a="agMode" data-m="semana">Semana</button><button class="${ui.agMode === 'mes' ? 'on' : ''}" data-a="agMode" data-m="mes">Mes</button></div>
-    <span class="agextra"><button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">Horario fijo</button>${pj().sharedCal || pj().email ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</span><button class="iconbtn agmore" data-a="agMore" aria-label="Más opciones de la agenda">${ic('mas')}</button></div>`;
+    <span class="agextra"><button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">${ic('repe', 15)}Horario fijo</button>${(pj().sharedCal || icsSubs().some(x => x.uso === 'pareja')) ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</span><button class="iconbtn agmore" data-a="agMore" aria-label="Más opciones de la agenda">${ic('mas')}</button></div>`;
   const body = ui.agMode === 'dia' ? dayGrid(ui.day || T()) : ui.agMode === 'semana' ? weekGrid(ws) : monthGrid(ws);
   const queue = db.tasks.filter(t => !t.done && !t.plan).sort(taskSort);
   return topbar('Agenda') + tb + barometer() + `<div class="agwrap"><div class="swipe ${ui.slide || ''}" id="agswipe">${body}</div>
@@ -995,7 +995,7 @@ function monthGrid(ref) {
       const due = db.tasks.filter(t => !t.done && t.due === d && t.plan !== d);
       const rows = its.map(it => `<button class="mli" style="--c:${esc(/^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#2747d0')}" data-a="${actFor(it.k)}" data-id="${esc(it.id)}"><span class="mlt">${esc(it.start || (it.bs === 0 && it.be != null && it.be < 1440 ? 'hasta ' + pad(Math.floor(it.be / 60)) + ':' + pad(it.be % 60) : 'Todo el día'))}</span><span class="mln">${md1(it.title)}</span></button>`).join('')
         + due.map(t => `<button class="mli" style="--c:#64748b" data-a="editTask" data-id="${esc(t.id)}"><span class="mlt">Tarea</span><span class="mln">${md1(t.title)}</span></button>`).join('');
-      list += `<div class="mlday${d === T() ? ' today' : ''}"><div class="mld"><span>${esc(fmt(d, { weekday: 'short' }).replace('.', ''))}</span><b>${fromDs(d).getDate()}</b></div><div class="mlis">${rows || `<button class="mfree" data-a="newEvent" data-d="${d}">Libre · añadir</button>`}</div></div>`;
+      list += `<div class="mlday${d === T() ? ' today' : ''}"><div class="mld"><span>${esc(fmt(d, { weekday: 'short' }).replace('.', ''))}</span><b>${fromDs(d).getDate()}</b>${rows ? `<button class="mladd" data-a="newEvent" data-d="${d}" aria-label="Añadir el ${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}">${ic('mas1', 16)}</button>` : ''}</div><div class="mlis">${rows || `<button class="mfree" data-a="newEvent" data-d="${d}">Libre · añadir</button>`}</div></div>`;
     }
   }
   return `<div class="month2">${html}</div>${list ? `<div class="mlist">${list}</div>` : ''}`;
@@ -1199,10 +1199,10 @@ function parejaCard() {
     <form data-f="pareja">
       <label class="srow"><span class="grow">Su nombre</span><input type="text" name="name" value="${esc(p.name)}" placeholder="Para el panel" style="max-width:200px"></label>
       <label class="srow"><span class="grow">Calendario compartido</span><select name="sharedCal" style="${selStyle}"><option value="">${gcals.length ? 'Elige uno' : 'Conecta Google primero'}</option>${gcals.map(c => `<option value="${esc(c.id)}" ${p.sharedCal === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-      <label class="srow"><span class="grow">Su Gmail <span class="small muted">(para ver cuándo está libre)</span></span><input type="text" name="email" value="${esc(p.email)}" placeholder="nombre@gmail.com" inputmode="email" style="max-width:220px"></label>
-      <div class="foot"><button class="btn sm pri" type="submit">Guardar</button>${p.email && gOnline() ? '<button type="button" class="btn sm" data-a="fbTest">Comprobar su disponibilidad</button>' : ''}</div>
+      <input type="hidden" name="email" value="${esc(p.email)}">
+      <div class="foot"><button class="btn sm pri" type="submit">Guardar</button></div>
     </form>
-    <p class="small muted" style="margin:0">Para buscar huecos libres de los dos, ella tiene que compartir contigo su calendario con el permiso «Ver solo libre/ocupado». <a href="${REPO}GUIA-GOOGLE.md#8-ver-cuándo-está-libre-tu-novia" target="_blank" rel="noopener">Cómo se hace</a>.</p></section>`;
+    <p class="small muted" style="margin:0">«Buscar un hueco juntos» mira tu agenda, el calendario compartido y, si lo añades, su calendario por enlace (Ajustes → Calendarios por enlace, «Es de ${esc(p.name || 'tu pareja')}»). No hacen falta permisos de Google.</p></section>`;
 }
 const AJ_GROUPS = [
   ['cuentas', 'Cuentas y sincronización', 'Google, Outlook, los dos, dónde se guardan los eventos', 'sync'],
@@ -1238,6 +1238,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.27', 'Añadir desde el mes y huecos juntos', ['En la lista de debajo del mes, cada día con cosas tiene un + bajo la fecha para añadir algo ese día; los días libres siguen con «Libre · añadir»', '«Buscar un hueco juntos» usa lo que ya tiene Centralita: tu agenda, el calendario compartido y, si lo añades, el calendario de tu pareja por enlace. Ya no pide permisos de Google', 'El botón «Horario fijo» de la agenda queda alineado con los demás']],
   ['6.26.1', 'Mes en la tablet', ['En la tablet y el ordenador, tocar un día del mes ya no te cambia a la semana: lo marca y enseña debajo ese día y los siguientes', 'Arriba de esa lista, «Ver el día» y «Ver la semana» por si quieres ir a ellos']],
   ['6.26', 'Vista mes nueva', ['Cada día enseña sus eventos como etiquetas con el color de su calendario (fondo suave y un filo fino del color)', 'Lo que dura varios días (un viaje, la semana de exámenes…) es una barra que une los días, arriba y en color pleno; si cruza de semana, sigue en la siguiente', 'En el móvil, al tocar un día, debajo del mes salen ese día y los siguientes con sus horas y los nombres enteros; en el ordenador, tocar un día sigue llevando a su semana', 'Arreglo: los eventos de todo el día con «Termina el» no salían el último día']],
   ['6.25.1', 'Hoy más limpio', ['La tarjeta «Los dos» ya no sale en Hoy: el calendario compartido ya está en tu agenda. «Buscar un hueco juntos» sigue en el buscador y en el «⋯» de Agenda, y la tarjeta se puede volver a poner en «Elegir qué sale en Hoy»']],
@@ -1546,7 +1547,7 @@ function newChooser() {
     <button class="btn" data-a="newNote">${ic('notas', 18)}Nota</button><button class="btn" data-a="newDate">${ic('fechas', 18)}Fecha</button><button class="btn" data-a="newTicket">${ic('billete', 18)}Billete</button>${stu.length ? `<button class="btn" data-a="newClassPick">${ic('clases', 18)}Clase</button>` : ''}</div>
     <details class="moreadd"><summary>Más opciones</summary><div class="row">
     <button class="btn" data-a="newFixed">${ic('repe', 18)}Horario fijo</button><button class="btn" data-a="newLink">${ic('web', 18)}Acceso web</button>
-    <button class="btn" data-a="newProject">${ic('carpeta', 18)}Proyecto</button><button class="btn" data-a="photo">${ic('camara', 18)}Desde una foto</button><button class="btn" data-a="newPerson">${ic('personas', 18)}Persona</button>${pj().sharedCal || pj().email ? `<button class="btn" data-a="huecos">${ic('corazon', 18)}Plan juntos</button>` : ''}</div></details>
+    <button class="btn" data-a="newProject">${ic('carpeta', 18)}Proyecto</button><button class="btn" data-a="photo">${ic('camara', 18)}Desde una foto</button><button class="btn" data-a="newPerson">${ic('personas', 18)}Persona</button>${(pj().sharedCal || icsSubs().some(x => x.uso === 'pareja')) ? `<button class="btn" data-a="huecos">${ic('corazon', 18)}Plan juntos</button>` : ''}</div></details>
     ${db.templates.length ? `<div class="sec">Desde plantilla</div><div class="row">${db.templates.map(t => `<button class="btn" data-a="useTpl" data-id="${esc(t.id)}">${ic('plantilla', 18)}${esc(t.name)}</button>`).join('')}</div>` : ''}
     <p class="small muted" style="margin:0">Truco: en Hoy escribe directamente «cena el viernes a las 9» o «entregar reseña mañana !».</p>
     <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`);
@@ -1588,7 +1589,7 @@ function fixedList() {
 function huecosSheet() {
   const p = pj();
   openSheet(`<form data-f="huecos"><h2>${ic('corazon', 18)} Buscar un hueco juntos</h2>
-    <p class="small muted" style="margin:0">Mira tu agenda${p.email ? ' y la disponibilidad de ' + esc(p.name || 'tu novia') : ''} y te propone huecos libres.</p>
+    <p class="small muted" style="margin:0">Mira tu agenda${p.sharedCal ? ', el calendario compartido' : ''}${icsSubs().some(x => x.uso === 'pareja') ? ' y el calendario de ' + esc(p.name || 'tu pareja') : ''} y te propone huecos en los que estáis libres.</p>
     <div class="row"><label class="f">Cuándo<select name="days"><option value="7">Próximos 7 días</option><option value="14">Próximas 2 semanas</option><option value="30">Próximo mes</option></select></label>
       <label class="f">Franja<select name="win"><option value="tarde">Tardes (17–23 h)</option><option value="finde">Fines de semana (10–23 h)</option><option value="todo">Cualquier día (9–23 h)</option></select></label>
       <label class="f">Duración<select name="dur"><option value="60">1 hora</option><option value="120" selected>2 horas</option><option value="180">3 horas</option><option value="300">Media jornada</option></select></label></div>
@@ -1602,22 +1603,12 @@ async function findHuecos(f) {
   if (anyOnline()) { try { await fetchRange(from, to, true); } catch (e) { /* sigue con lo que haya */ } }
   const busy = {}; const add = (d, s, e) => { (busy[d] = busy[d] || []).push([s, e]); };
   for (let i = 0; i < days; i++) { const d = addDays(from, i); for (const it of agendaOn(d)) if (it.bs != null && it.be != null && !it.done && (!it.free || it.pareja)) add(d, it.bs, it.be); }
-  let note = '';
-  const p = pj();
-  if (p.email && gOnline()) {
-    try {
-      const r = await G.freeBusy([p.email], from, to); const c = r[p.email] || {};
-      if (c.errors && c.errors.length) note = `No puedo ver la disponibilidad de ${p.name || 'tu novia'}: tiene que compartir su calendario contigo («Ver solo libre/ocupado»). Te enseño solo tus huecos.`;
-      else (c.busy || []).forEach(b => {
-        const s = new Date(b.start), e = new Date(b.end);
-        for (let d = ds(s); d <= ds(e) && d <= to; d = addDays(d, 1)) {
-          const sm = d === ds(s) ? s.getHours() * 60 + s.getMinutes() : 0; const em = d === ds(e) ? e.getHours() * 60 + e.getMinutes() : 1440;
-          add(d, sm, em);
-        }
-      });
-    } catch (e) { note = 'No he podido consultar su disponibilidad (' + gErr(e) + '). Te enseño solo tus huecos.'; }
-  } else if (p.email) note = 'Conecta Google para tener en cuenta su disponibilidad. Te enseño solo tus huecos.';
-  else note = 'Añade su Gmail en Ajustes → Los dos para tener en cuenta también su disponibilidad.';
+  // todo sale de lo que ya ve Centralita: tu agenda, el calendario compartido y, si lo añadiste, su calendario por enlace
+  const p = pj(); const who = p.name || 'tu pareja';
+  const herIcs = icsSubs().some(x => x.uso === 'pareja');
+  const sharedName = p.sharedCal && gConnected() ? ((gs().cals.find(c => c.id === p.sharedCal) || {}).name || 'el compartido') : '';
+  let note = 'Miro tu agenda' + (sharedName ? `, «${sharedName}»` : '') + (herIcs ? ` y el calendario de ${who}` : '') + '.';
+  if (!herIcs) note += ` Para tener en cuenta también sus clases o su trabajo, añade su calendario por enlace (Ajustes → Calendarios por enlace, «Es de ${who}»).`;
   if (!$('#huecosRes')) return;
   const slots = [];
   const nowM = new Date().getHours() * 60 + new Date().getMinutes();
@@ -2794,7 +2785,7 @@ document.addEventListener('click', e => {
     fPlay: () => recallOrFocus(id),
     fOpen: () => { if (FS) { FS.open = true; saveFS(); renderFocus(); } },
     fMin: () => { if (FS) { FS.open = false; saveFS(); renderFocus(); render(); } },
-    agMore: () => openSheet(`<h2>Agenda</h2><div class="row moregrid"><button class="btn" data-a="organize">${ic('plan', 18)}Organizar hoy</button><button class="btn" data-a="fixed">${ic('repe', 18)}Horario fijo</button>${pj().sharedCal || pj().email ? `<button class="btn" data-a="huecos">${ic('corazon', 18)}Hueco juntos</button>` : ''}</div><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`),
+    agMore: () => openSheet(`<h2>Agenda</h2><div class="row moregrid"><button class="btn" data-a="organize">${ic('plan', 18)}Organizar hoy</button><button class="btn" data-a="fixed">${ic('repe', 18)}Horario fijo</button>${(pj().sharedCal || icsSubs().some(x => x.uso === 'pareja')) ? `<button class="btn" data-a="huecos">${ic('corazon', 18)}Hueco juntos</button>` : ''}</div><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`),
     newClassPick: () => { const xs = db.students.filter(s => !s.archived); openSheet(`<h2>Clase</h2><div class="results">${xs.map(s => `<div class="srow"><span class="grow"><b>${esc(s.name)}</b>${s.when ? ` <span class="small muted">· ${esc(s.when)}</span>` : ''}</span><button class="btn sm pri" data-a="newLesson" data-id="${esc(s.id)}">Registrar</button><button class="btn sm" data-a="stuSched" data-id="${esc(s.id)}">Agendar</button></div>`).join('')}</div><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); },
     fPause: () => { if (!FS) return; if (FS.paused != null) { FS.end = Date.now() + FS.paused; FS.paused = null; if (FS.phase === 'work') FS.seg = Date.now(); } else { FS.paused = fLeft(); closeSeg(); } saveFS(); renderFocus(); },
     fPlus: () => { if (!FS) return; if (FS.paused != null) FS.paused += 300000; else FS.end += 300000; saveFS(); renderFocus(); },

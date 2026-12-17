@@ -1003,3 +1003,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .mlhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 -4px}
 .mlhead b{font-size:16px}
 @media (min-width:901px){.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px 20px}.mlist .mlhead{grid-column:1 / -1}}
+.mladd{display:grid;place-items:center;width:36px;height:36px;margin:6px auto 0;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mute);cursor:pointer}
+.mladd:hover{border-style:solid;color:var(--accent-ink);background:var(--soft)}
+@media (pointer:coarse){.mladd{width:44px;height:44px}}
+@media (min-width:901px){.agextra{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}.agextra .btn{margin:0}}
