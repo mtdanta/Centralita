@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.27.0';
+const VERSION = '6.27.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1238,6 +1238,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
   ['6.27', 'Añadir desde el mes y huecos juntos', ['En la lista de debajo del mes, cada día con cosas tiene un + bajo la fecha para añadir algo ese día; los días libres siguen con «Libre · añadir»', '«Buscar un hueco juntos» usa lo que ya tiene Centralita: tu agenda, el calendario compartido y, si lo añades, el calendario de tu pareja por enlace. Ya no pide permisos de Google', 'El botón «Horario fijo» de la agenda queda alineado con los demás']],
   ['6.26.1', 'Mes en la tablet', ['En la tablet y el ordenador, tocar un día del mes ya no te cambia a la semana: lo marca y enseña debajo ese día y los siguientes', 'Arriba de esa lista, «Ver el día» y «Ver la semana» por si quieres ir a ellos']],
   ['6.26', 'Vista mes nueva', ['Cada día enseña sus eventos como etiquetas con el color de su calendario (fondo suave y un filo fino del color)', 'Lo que dura varios días (un viaje, la semana de exámenes…) es una barra que une los días, arriba y en color pleno; si cruza de semana, sigue en la siguiente', 'En el móvil, al tocar un día, debajo del mes salen ese día y los siguientes con sus horas y los nombres enteros; en el ordenador, tocar un día sigue llevando a su semana', 'Arreglo: los eventos de todo el día con «Termina el» no salían el último día']],
@@ -2966,8 +2967,9 @@ function tkHost(t, items) {
   const words = norm(t.title).split(/[^a-z0-9]+/).filter(w => w.length > 3);
   let best = null, bd = 1e9;
   for (const it of items) {
-    if (it.k === 'task' || it.k === 'tk' || !it.start || it.allDay) continue;
+    if (it.k === 'task' || it.k === 'tk') continue;
     const same = words.some(w => norm(it.title).includes(w));
+    if (!it.start || it.allDay) { if (!t.start && (same || norm(it.title) === norm(t.title))) { best = best || it; bd = Math.min(bd, 1); } continue; }
     const dm = t.start ? Math.abs(toMin(it.start) - toMin(t.start)) : (same ? 0 : 1e9);
     if ((dm <= 90 || (same && dm <= 240)) && dm < bd) { best = it; bd = dm; }
   }
@@ -3172,7 +3174,12 @@ async function tkWorkerPut(f, key, ttl) {
 }
 const tkWorkerDel = ids => Promise.all(ids.map(id => fetch(pushBase() + '/file/' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + pushCfg().token.trim() } }).catch(() => null)));
 function tkDropEvent(ge) { for (const [k, e] of GC.events) if (e.gid === ge.id && e.cal === ge.cal) GC.events.delete(k); }
-async function tkPublish(t) {
+const tkPubBusy = new Map();
+function tkPublish(t) {
+  if (tkPubBusy.has(t.id)) return tkPubBusy.get(t.id).then(() => (tkSig(t) !== t.pubSig ? tkPublish(t) : null));
+  const p = tkPublish0(t).finally(() => tkPubBusy.delete(t.id)); tkPubBusy.set(t.id, p); return p;
+}
+async function tkPublish0(t) {
   const prev = t.gEvent || null; const hasW = pushBase() && pushCfg().token;
   if (!t.cal) { // vuelve a ser solo tuyo: fuera el evento y el PDF del servicio de avisos
     if (prev) { await calApi(prev.src).remove(prev.cal, prev.id); tkDropEvent(prev); t.gEvent = null; }
@@ -3212,8 +3219,10 @@ async function tkScan(force) {
   if (!gOnline() || (!force && Date.now() - tkScanAt < 10 * 60000)) return; tkScanAt = Date.now();
   const from = addDays(T(), -30), seen = new Map(), scanned = new Set();
   const cals = gs().cals.filter(c => c.on !== false).map(c => ({ src: 'g', c })).concat(gxLive().flatMap(a => (a.cals || []).filter(c => c.on !== false).map(c => ({ src: 'gx:' + a.email, c }))));
-  for (const { src, c } of cals) { try { for (const e of await calApi(src).tickets(c, from)) { e.src = src; if (e.share.ctk) seen.set(e.share.ctk, e); } scanned.add(src + '|' + c.id); } catch (e) { /* ese calendario, en la próxima */ } }
+  const dups = [];
+  for (const { src, c } of cals) { try { for (const e of await calApi(src).tickets(c, from)) { e.src = src; if (!e.share.ctk) continue; const mine = byId('tickets', e.share.ctk); if (mine && !mine.imp && mine.gEvent && e.gid !== mine.gEvent.id) { dups.push(e); continue; } if (!seen.has(e.share.ctk)) seen.set(e.share.ctk, e); else dups.push(e); } scanned.add(src + '|' + c.id); } catch (e) { /* ese calendario, en la próxima */ } }
   let changed = false; const hide = db.settings.tkHide || [];
+  for (const e of dups) { const t = byId('tickets', e.share.ctk); if (t && !t.imp && t.gEvent && e.gid !== t.gEvent.id) { try { await calApi(e.src).remove(e.cal, e.gid); tkDropEvent({ cal: e.cal, id: e.gid }); } catch (er) { /* en la próxima */ } } }
   for (const [ctk, e] of seen) {
     const mine = byId('tickets', ctk); if ((mine && !mine.imp) || hide.includes(ctk)) continue;
     if (e.share.ctkw && e.share.ctkw === pushBase()) continue; // es tuyo, de otro de tus dispositivos: llega por la sincronización
