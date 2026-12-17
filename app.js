@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.26.0';
+const VERSION = '6.26.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -941,6 +941,7 @@ function monthGrid(ref) {
   const start = mondayOf(first); const dim = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
   const nw = Math.ceil((daysBetween(start, first) + dim) / 7); const mobile = matchMedia('(max-width:900px)').matches; const maxL = mobile ? 3 : 5;
   const sel = ui.mSel && ui.mSel.slice(0, 7) === ym ? ui.mSel : (T().slice(0, 7) === ym ? T() : first);
+  // tocar un día lo elige y enseña debajo ese día y los siguientes (en el móvil, la tablet y el ordenador); la semana, con su botón
   // lo de cada día; los que siguen del día anterior (empiezan a las 00:00, mismo evento) se unen en una barra
   const all = []; const runs = new Map(); const spans = [];
   for (let i = 0; i < nw * 7; i++) {
@@ -982,12 +983,12 @@ function monthGrid(ref) {
     let cells = '';
     for (let i = a; i <= b; i++) {
       const d = all[i].d; const n = agendaOn(d).length;
-      cells += `<button class="mday ${d.slice(0, 7) !== ym ? 'out' : ''} ${d === T() ? 'today' : ''} ${mobile && d === sel ? 'sel' : ''} ${i - a >= 5 ? 'we' : ''}" style="grid-column:${i - a + 1}" data-a="${mobile ? 'mSel' : 'gotoWeek'}" data-d="${d}" data-drop="${d}" aria-label="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (d === T() ? ', hoy' : '') + ', ' + (n ? n + (n === 1 ? ' cosa' : ' cosas') : 'libre'))}"><b>${fromDs(d).getDate()}</b></button>`;
+      cells += `<button class="mday ${d.slice(0, 7) !== ym ? 'out' : ''} ${d === T() ? 'today' : ''} ${d === sel ? 'sel' : ''} ${i - a >= 5 ? 'we' : ''}" style="grid-column:${i - a + 1}" data-a="mSel" data-d="${d}" data-drop="${d}" aria-label="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (d === T() ? ', hoy' : '') + ', ' + (n ? n + (n === 1 ? ' cosa' : ' cosas') : 'libre'))}"><b>${fromDs(d).getDate()}</b></button>`;
     }
-    html += `<div class="mwk ${mobile && sel >= all[a].d && sel <= all[b].d ? 'cur' : ''}" style="grid-template-rows:24px repeat(${maxL}, ${mobile ? 16 : 19}px) minmax(0,1fr)">${cells}${segs}</div>`;
+    html += `<div class="mwk ${sel >= all[a].d && sel <= all[b].d ? 'cur' : ''}" style="grid-template-rows:24px repeat(${maxL}, ${mobile ? 16 : 19}px) minmax(0,1fr)">${cells}${segs}</div>`;
   }
-  let list = '';
-  if (mobile) {
+  let list = `<div class="mlhead"><b>${esc(cap(fmt(sel, { weekday: 'long', day: 'numeric', month: 'long' })))}</b><span class="grow"></span><button class="btn sm" data-a="gotoDay" data-d="${sel}">Ver el día</button><button class="btn sm" data-a="gotoWeek" data-d="${sel}">Ver la semana</button></div>`;
+  {
     for (let k = 0; k < 7; k++) {
       const d = addDays(sel, k); if (d.slice(0, 7) !== ym && k > 0) break;
       const its = agendaOn(d).filter(x => !x.done || x.k !== 'task');
@@ -1237,6 +1238,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.26.1', 'Mes en la tablet', ['En la tablet y el ordenador, tocar un día del mes ya no te cambia a la semana: lo marca y enseña debajo ese día y los siguientes', 'Arriba de esa lista, «Ver el día» y «Ver la semana» por si quieres ir a ellos']],
   ['6.26', 'Vista mes nueva', ['Cada día enseña sus eventos como etiquetas con el color de su calendario (fondo suave y un filo fino del color)', 'Lo que dura varios días (un viaje, la semana de exámenes…) es una barra que une los días, arriba y en color pleno; si cruza de semana, sigue en la siguiente', 'En el móvil, al tocar un día, debajo del mes salen ese día y los siguientes con sus horas y los nombres enteros; en el ordenador, tocar un día sigue llevando a su semana', 'Arreglo: los eventos de todo el día con «Termina el» no salían el último día']],
   ['6.25.1', 'Hoy más limpio', ['La tarjeta «Los dos» ya no sale en Hoy: el calendario compartido ya está en tu agenda. «Buscar un hueco juntos» sigue en el buscador y en el «⋯» de Agenda, y la tarjeta se puede volver a poner en «Elegir qué sale en Hoy»']],
   ['6.25', 'Billetes compartidos', ['Al crear o editar un billete eliges el calendario: «Solo en Centralita», el tuyo o el compartido con tu pareja', 'En el compartido, tu pareja lo recibe en su Centralita con el PDF: en Hoy, en la agenda y en Billetes, y sin internet', 'El PDF viaja cifrado por tu servicio de avisos; la clave solo va en el evento del calendario, que solo veis vosotros', 'Si cambias la hora o el PDF, se le actualiza; si lo borras o lo vuelves «solo tuyo», desaparece de su lado', 'Para mandar el PDF hay que actualizar una vez el código del servicio de avisos (Ajustes → Avisos con la app cerrada → Comprobar)']],
