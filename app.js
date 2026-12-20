@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.31.1';
+const VERSION = '6.31.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1032,7 +1032,7 @@ function monthGrid(ref) {
     for (const o of out) {
       const fits = o.L < maxL - 1 || (o.L === maxL - 1 && [...Array(o.n).keys()].every(k => used[o.c - 1 + k].length <= maxL));
       if (!fits) { for (let k = 0; k < o.n; k++) more[o.c - 1 + k]++; continue; }
-      const cls = o.bar ? 'mbar' + (o.first ? ' f' : '') + (o.last ? ' l' : '') : 'mch';
+      const cls = o.bar ? 'mbar' + (o.first ? ' f' : '') + (o.last ? ' l' : '') + (o.c === 1 && !o.first ? ' cl' : '') + (o.c + o.n - 1 === 7 && !o.last ? ' cr' : '') : 'mch';
       segs += seg(o.c, o.n, o.L, cls, o.bar && !o.first && o.c !== 1 ? '' : o.it.title, o.it.color, '', '', o.it.title);
     }
     more.forEach((m, k) => { if (m) segs += `<span class="mmore" style="grid-column:${k + 1};grid-row:${maxL + 1}">+${m}</span>`; });
@@ -1300,6 +1300,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
+  ['6.31.2', 'Mes más limpio', ['Los títulos de la vista mes ya no se cortan de golpe: en el ordenador acaban en «…» y en el móvil se difuminan dentro de su color', 'Las barras de varios días ya no chocan con los bordes del calendario: si siguen en la otra semana, lo indican con el borde recto y un margen']],
   ['6.31.1', 'Más sencillo', ['Fuera la barra de carga de las semanas (holgada, justa, pasada) y «Mi tiempo» / «Qué cuenta como ocupado»: buscar huecos juntos vuelve a funcionar como antes']],
   ['6.31', 'Más aspectos y más vistas', ['Ajustes → Apariencia: modo claro, oscuro, como el sistema o según la hora (claro de 8 a 20)', 'Estilos claros (Normal, Papel, Pastel, Contraste) y oscuros (Normal, Pizarra, Cacao, Noche pura), más colores', 'Letra (Inter, la del móvil, Libro, Redonda, Mono), tamaño del texto, esquinas rectas, suaves o redondas, y tarjetas con sombra, planas o tintadas', '«Solo en este dispositivo»: por ejemplo, oscuro en la tablet y claro en el móvil', 'Hoy en tres estilos: Tarjetas, Minimal (ahora, lo siguiente y tres tareas) y Línea del día', 'Agenda: vistas de 3 días y de Año (cada día con el color de lo cargado que está); recuerda la última que usaste', 'Tareas: verlas en lista, por proyecto o en una matriz urgente/importante']],
   ['6.30', 'Listas compartidas', ['En el lápiz de una lista, «Compartir con mi pareja»: te da una invitación para mandarla por WhatsApp; en su Centralita, Listas → «Unirme» y pegarla (si la copia, la app también se la ofrece al abrir)', 'Lo que apunta o tacha cualquiera de los dos le llega al otro en unos segundos; si los dos cambiáis algo a la vez, se juntan los cambios', 'Va cifrada de punta a punta: tu servicio de avisos guarda un bloque que no puede leer', 'Hace falta actualizar el código del Worker de quien comparte (versión 6.29)']],

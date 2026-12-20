@@ -1134,3 +1134,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hoystyle{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
 .hoystyle .seg button{height:30px;font-size:12.5px}
 @media (max-width:700px){.year{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ym{padding:8px}.yd{font-size:9px;border-radius:4px}.ydw,.ygrid{gap:2px}.ymh{font-size:13px}}
+/* 6.31.2: mes, textos que acaban dentro de su color y barras que no tocan los bordes */
+.mbar,.mch{text-overflow:ellipsis;padding:0 5px}
+.mch{margin:0 3px}
+.mbar.f{margin-left:3px}
+.mbar.l{margin-right:3px}
+.mbar.cl{margin-left:3px;border-radius:0 0 0 0;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6px);mask-image:linear-gradient(90deg,transparent 0,#000 6px)}
+.mbar.cr{margin-right:3px;-webkit-mask-image:linear-gradient(270deg,transparent 0,#000 6px);mask-image:linear-gradient(270deg,transparent 0,#000 6px)}
+.mbar.f.cr{border-radius:4px 0 0 4px}
+.mbar.cl.l{border-radius:0 4px 4px 0}
+@media (max-width:900px){.mbar,.mch{text-overflow:clip;padding:0 3px 0 4px}}
+@media (max-width:900px){
+  .mch,.mbar{position:relative}
+  .mch::after,.mbar::after{content:"";position:absolute;top:0;right:0;bottom:0;width:9px;border-radius:inherit}
+  .mch::after{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--c) 24%,var(--card)) 75%)}
+  .mbar::after{background:linear-gradient(90deg,transparent,var(--c) 75%)}
+}
