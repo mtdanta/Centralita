@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.31.0';
+const VERSION = '6.31.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -270,19 +270,6 @@ const srcOnline = src => src === 'g' ? gOnline() : gxSrc(src) ? G.valid(gxSrc(sr
    Sin elegir, vale el general de Ajustes (10 min). Los de Google/Outlook se guardan aparte, por evento. */
 const leadDef = () => db.settings.lead == null ? 10 : db.settings.lead;
 const rmdMap = () => (db.settings.rmd = db.settings.rmd || {});
-// quién «ocupa» un evento: 'yo' (me ocupa), 'pareja' (lo hace ella: no cuenta para mi tiempo, sí para buscar huecos juntos) o 'nada' (solo un recordatorio)
-const whoMap = () => (db.settings.who = db.settings.who || {});
-const whoSeries = e => e.rid ? 's|' + e.src + '|' + e.cal + '|' + e.rid : '';
-const whoCal = (src, cal) => 'c|' + src + '|' + cal;
-function whoOf(e) {
-  if (!e.src) return e.who || 'yo';
-  const m = whoMap(); const k = evKey(e);
-  if (m[k]) return m[k];
-  if (e.rid && !e.ics && m[whoSeries(e)]) return m[whoSeries(e)];
-  if (e.ics) return e.pareja ? 'pareja' : e.free ? 'nada' : 'yo';
-  return m[whoCal(e.src, e.cal)] || (e.free ? 'nada' : 'yo');
-}
-const WHO_OPTS = () => [['yo', 'Me ocupa'], ['pareja', 'Lo hace mi pareja'], ['nada', 'No me ocupa (solo es un recordatorio)']];
 function remOf(it) {
   let v;
   if (it.k === 'task') v = (byId('tasks', it.id) || {}).remind;
@@ -508,9 +495,8 @@ function agendaOn(d) {
     if (d === eEnd) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
     return Object.assign(base, { start: '', end: '', sub: ['continúa · todo el día', base.sub].filter(Boolean).join(' · '), bs: 0, be: 1440 });
   };
-  const whoB = (e, base) => { const w = whoOf(e); if (w === 'yo') return base; return Object.assign(base, { free: true, pareja: w === 'pareja', who: w, sub: [w === 'pareja' ? 'de tu pareja' : '', base.sub].filter(Boolean).join(' · ') }); };
-  const items = eventsOn(d).map(e => whoB(e, span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') })));
-  for (const e of extEventsOn(d)) items.push(whoB(e, span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal, free: false, pareja: false, ics: !!e.ics })));
+  const items = eventsOn(d).map(e => span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') }));
+  for (const e of extEventsOn(d)) items.push(span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal, free: !!(e.ics && e.free), pareja: !!e.pareja, ics: !!e.ics }));
   for (const t of db.tasks) if (t.plan === d && t.time) {
     const p = proj(t.project);
     const em = toMin(t.time) + (t.est || 60); const late = em > 1440;
@@ -751,7 +737,7 @@ function vHoy() {
   if (st === 'minimal' || st === 'linea') return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' }))) + `<div>${capture()}</div>${clipChip()}${tkHoy()}` + (st === 'minimal' ? hoyMinimal() : hoyLinea()) + hoySeg;
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="hoybaro">${barometer()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>${hoySeg}`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>${hoySeg}`;
 }
 // Hoy «Minimal»: lo que pasa ahora, lo siguiente y tres tareas
 function hoyMinimal() {
@@ -934,7 +920,7 @@ function vAgenda() {
     <span class="agextra"><button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">${ic('repe', 15)}Horario fijo</button>${(pj().sharedCal || icsSubs().some(x => x.uso === 'pareja')) ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</span><button class="iconbtn agmore" data-a="agMore" aria-label="Más opciones de la agenda">${ic('mas')}</button></div>`;
   const body = ui.agMode === 'dia' ? dayGrid(ui.day || T()) : ui.agMode === 'semana' ? weekGrid(ws) : ui.agMode === 'tres' ? weekGrid(ws, 3) : ui.agMode === 'ano' ? yearGrid(ws.slice(0, 4)) : monthGrid(ws);
   const queue = db.tasks.filter(t => !t.done && !t.plan).sort(taskSort);
-  return topbar('Agenda') + tb + barometer() + `<div class="agwrap"><div class="swipe ${ui.slide || ''}" id="agswipe">${body}</div>
+  return topbar('Agenda') + tb + `<div class="agwrap"><div class="swipe ${ui.slide || ''}" id="agswipe">${body}</div>
     <aside class="card queue"><div class="card-h"><h2>Por planificar</h2><span class="small muted">${queue.length}</span></div>
     <p class="small muted" style="margin:0">Arrastra una tarea a un día, o pulsa «Hoy».</p>
     ${queue.length ? `<ul class="tasks">${queue.slice(0, 30).map(t => taskRow(t, { drag: true, quick: true })).join('')}</ul>` : '<p class="empty">Todo planificado.</p>'}</aside></div>`;
@@ -1209,7 +1195,6 @@ function googleCard() {
     ${encRow()}
     <div class="sec">Calendarios que se muestran</div>
     ${g.cals.map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="g" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span>${c.primary ? '<span class="small muted">principal</span>' : ''}</label>`).join('') || '<p class="empty">Cargando calendarios…</p>'}
-    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Para organizar tu día, la carga de la semana y los huecos juntos. «Es de mi pareja» cuenta al buscar huecos juntos, pero no te ocupa a ti. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="blocks" ${g.blocks ? 'checked' : ''}><span class="grow">Copiar los bloques de trabajo a Google Calendar <span class="small muted">(salen en Samsung y en el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="tasksMirror" ${g.tasksMirror ? 'checked' : ''}><span class="grow">Copiar las tareas con fecha a Google Tasks <span class="small muted">(para el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="mail" ${g.mail ? 'checked' : ''}><span class="grow">Mostrar mi Gmail</span></label>
@@ -1315,6 +1300,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
+  ['6.31.1', 'Más sencillo', ['Fuera la barra de carga de las semanas (holgada, justa, pasada) y «Mi tiempo» / «Qué cuenta como ocupado»: buscar huecos juntos vuelve a funcionar como antes']],
   ['6.31', 'Más aspectos y más vistas', ['Ajustes → Apariencia: modo claro, oscuro, como el sistema o según la hora (claro de 8 a 20)', 'Estilos claros (Normal, Papel, Pastel, Contraste) y oscuros (Normal, Pizarra, Cacao, Noche pura), más colores', 'Letra (Inter, la del móvil, Libro, Redonda, Mono), tamaño del texto, esquinas rectas, suaves o redondas, y tarjetas con sombra, planas o tintadas', '«Solo en este dispositivo»: por ejemplo, oscuro en la tablet y claro en el móvil', 'Hoy en tres estilos: Tarjetas, Minimal (ahora, lo siguiente y tres tareas) y Línea del día', 'Agenda: vistas de 3 días y de Año (cada día con el color de lo cargado que está); recuerda la última que usaste', 'Tareas: verlas en lista, por proyecto o en una matriz urgente/importante']],
   ['6.30', 'Listas compartidas', ['En el lápiz de una lista, «Compartir con mi pareja»: te da una invitación para mandarla por WhatsApp; en su Centralita, Listas → «Unirme» y pegarla (si la copia, la app también se la ofrece al abrir)', 'Lo que apunta o tacha cualquiera de los dos le llega al otro en unos segundos; si los dos cambiáis algo a la vez, se juntan los cambios', 'Va cifrada de punta a punta: tu servicio de avisos guarda un bloque que no puede leer', 'Hace falta actualizar el código del Worker de quien comparte (versión 6.29)']],
   ['6.29', 'Listas nuevas', ['Cada lista es una tarjeta con su icono y su color, una barra de progreso y casillas redondas; lo hecho se pliega al final', 'Tipos de lista: compra (cantidades como «2 leche», lo comprado baja al carro y se reutiliza), checklist para repetir («Empezar de nuevo»), lectura, pelis y series (por ver, viendo, vista) y regalos (para quién y precio: «libro para mamá 20 €»)', 'Toca un elemento para editarlo, ponerle enlace o moverlo a otra lista']],
@@ -1551,7 +1537,6 @@ function editEvent(id, preset = {}, ext) {
     <div class="row"><label class="f">Empieza<input type="time" name="start" value="${esc(e.start || '')}"></label><label class="f">Termina<input type="time" name="end" value="${esc(e.end || '')}"></label>${remSelect(ext ? rmdMap()[evKey(ext)] : e.remind)}</div>
     <label class="check"><input type="checkbox" name="allDay" ${e.allDay ? 'checked' : ''}>Todo el día</label>
     ${calSelect(curCal)}
-    <label class="f">Mi tiempo ${ext && ext.rid ? '<span class="small muted">(para todas sus repeticiones)</span>' : ''}<select name="who">${WHO_OPTS().map(([v, n]) => `<option value="${v}" ${(ext ? whoOf(ext) : (e.who || 'yo')) === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <label class="f">Lugar<input name="place" value="${esc(e.place || '')}"></label>
     <div class="f" data-cal-g ${/^gx?[:|]|^g\|/.test(curCal) ? '' : 'hidden'}>Color en Google Calendar<div class="chips"><label class="swatch swauto" title="El del calendario"><input type="radio" name="gcolor" value="" ${!(ext && ext.colorId) ? 'checked' : ''} aria-label="Color del calendario"></label>${Object.entries(G.GCOL || {}).map(([k, c]) => `<label class="swatch" style="background:${c}"><input type="radio" name="gcolor" value="${k}" ${ext && String(ext.colorId) === k ? 'checked' : ''} aria-label="Color ${k}"></label>`).join('')}</div></div>
     <p class="small muted" data-cal-ms ${/^ms:/.test(curCal) ? '' : 'hidden'} style="margin:0">En Outlook, el color lo pone el calendario (o sus categorías, que se eligen en Outlook).</p>
@@ -1665,17 +1650,6 @@ function fixedList() {
 }
 
 /* ---------- huecos libres de los dos ---------- */
-// «Qué cuenta como ocupado», calendario a calendario (lo marcado en un evento suelto manda sobre esto)
-function whoCalsHtml() {
-  const rows = []; const optsW = cur => WHO_OPTS().map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(v === 'nada' ? 'No me ocupa' : v === 'pareja' ? 'Es de mi pareja' : n)}</option>`).join('');
-  const row = (color, name, sel) => `<label class="srow whorow"><i class="dot" style="background:${esc(color)};width:12px;height:12px"></i><span class="grow">${esc(name)}</span>${sel}</label>`;
-  const add = (src, c) => { if (c.on === false) return; rows.push(row(c.color, c.name, `<select data-ch="whoCal" data-k="${esc(whoCal(src, c.id))}" aria-label="Cómo cuenta ${esc(c.name)}">${optsW(whoMap()[whoCal(src, c.id)] || 'yo')}</select>`)); };
-  if (gConnected()) gs().cals.forEach(c => add('g', c));
-  gxs().forEach(a => (a.cals || []).forEach(c => add('gx:' + a.email, c)));
-  (ms().accounts || []).forEach(a => (a.cals || []).forEach(c => add('ms:' + a.id, c)));
-  icsSubs().filter(x => x.on !== false).forEach(x => rows.push(row(x.color || COLORS[5], x.name, `<select data-ch="whoIcs" data-id="${esc(x.id)}" aria-label="Cómo cuenta ${esc(x.name)}">${optsW(x.uso === 'pareja' ? 'pareja' : x.uso === 'info' ? 'nada' : 'yo')}</select>`)));
-  return rows.length ? rows.join('') : '<p class="small muted" style="margin:0">Aún no tienes calendarios conectados: solo cuenta tu agenda de la Centralita.</p>';
-}
 function huecosSheet() {
   const p = pj();
   openSheet(`<form data-f="huecos"><h2>${ic('corazon', 18)} Buscar un hueco juntos</h2>
@@ -1683,7 +1657,6 @@ function huecosSheet() {
     <div class="row"><label class="f">Cuándo<select name="days"><option value="7">Próximos 7 días</option><option value="14">Próximas 2 semanas</option><option value="30">Próximo mes</option></select></label>
       <label class="f">Franja<select name="win"><option value="tarde">Tardes (17–23 h)</option><option value="finde">Fines de semana (10–23 h)</option><option value="todo">Cualquier día (9–23 h)</option></select></label>
       <label class="f">Duración<select name="dur"><option value="60">1 hora</option><option value="120" selected>2 horas</option><option value="180">3 horas</option><option value="300">Media jornada</option></select></label></div>
-    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Lo de tu pareja cuenta al buscar huecos juntos, pero no para tu tiempo al organizar tu día. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
     <div class="foot"><span class="grow"></span><button type="button" class="btn" data-a="close">Cerrar</button><button class="btn pri" type="submit">Buscar</button></div>
     <div id="huecosRes" class="results" aria-live="polite"></div></form>`, { kind: 'huecos' });
 }
@@ -1730,7 +1703,7 @@ async function saveForm(f) {
     else db.tasks.push(Object.assign({ id: uid(), created: Date.now(), done: false }, data));
   } else if (c.kind === 'event' || c.kind === 'ext') {
     const repeat = g('repeat') === 'weekly' ? 'weekly' : 'none';
-    const data = { title: g('title') || 'Sin título', repeat, until: repeat === 'weekly' ? (g('until') || null) : null, date: repeat === 'none' ? (g('date') || T()) : (g('from') || (c.id && byId('events', c.id) && byId('events', c.id).date) || T()), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes'), who: ['pareja', 'nada'].includes(g('who')) ? g('who') : null };
+    const data = { title: g('title') || 'Sin título', repeat, until: repeat === 'weekly' ? (g('until') || null) : null, date: repeat === 'none' ? (g('date') || T()) : (g('from') || (c.id && byId('events', c.id) && byId('events', c.id).date) || T()), days: fd.getAll('days').map(Number), start: g('start') || null, end: g('end') || null, allDay: !!fd.get('allDay'), place: g('place'), color: g('color') || COLORS[0], notes: g('notes') };
     if (data.start && !data.end) data.end = addMinutes(data.start, 60);
     if (!data.start) data.allDay = true;
     data.endDate = repeat === 'none' && g('endDate') && g('endDate') > data.date ? g('endDate') : null;
@@ -1739,9 +1712,6 @@ async function saveForm(f) {
     const remV = f.elements.remind ? (g('remind') === '' ? null : +g('remind')) : undefined;
     const setRem = key => { if (remV === undefined) return; if (remV == null) delete rmdMap()[key]; else rmdMap()[key] = remV; };
     if (remV !== undefined) data.remind = remV;
-    // en Google/Outlook, «mi tiempo» se guarda solo en la Centralita (no lo cambia para tu pareja): por evento o, si se repite, por serie
-    const setWho = it => { const w = g('who') || 'yo'; const m = whoMap(); const k = it.rid ? whoSeries(it) : evKey(it); delete m[evKey(it)]; if (it.rid) delete m[k];
-      const dflt = m[whoCal(it.src, it.cal)] || (it.free ? 'nada' : 'yo'); if (w !== dflt) m[k] = w; };
     if (repeat === 'weekly' && !data.days.length) { toast('Elige al menos un día'); return; }
     if (data.until && data.until < data.date) { toast('La fecha «Hasta» es anterior a «Desde»'); return; }
     const target = f.elements.cal ? f.elements.cal.value : (c.kind === 'ext' ? c.ext.src + '|' + c.ext.cal : 'local');
@@ -1760,9 +1730,9 @@ async function saveForm(f) {
       // si falla: un evento nuevo se guarda aquí y se reintenta al sincronizar; una edición deja el formulario abierto para no perder lo escrito
       const ok = await gTry(async () => {
         delete ev.remind;
-        if (ext && ext.src === src && ext.cal === cal) { const r = await calApi(src).update(cal, ext.gid, ev); { const it = putItem(r, src, cal); setRem(evKey(it)); setWho(it); } }
+        if (ext && ext.src === src && ext.cal === cal) { const r = await calApi(src).update(cal, ext.gid, ev); setRem(evKey(putItem(r, src, cal))); }
         else {
-          const r = await calApi(src).create(cal, ev); const it = putItem(r, src, cal); setRem(evKey(it)); setWho(it);
+          const r = await calApi(src).create(cal, ev); setRem(evKey(putItem(r, src, cal)));
           if (ext) await dropExt();
           if (c.kind === 'event' && c.id) db.events = db.events.filter(e => e.id !== c.id);
           if (repeat === 'weekly') GC.ranges = {};
@@ -5729,8 +5699,6 @@ document.addEventListener('change', e => {
   if (t.dataset.ch === 'accent') setLook('accent', t.value);
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
   if (t.dataset.ch === 'impCal' && t.files[0]) { const f0 = t.files[0]; t.value = ''; f0.text().then(txt => calImportPreview(f0.name, txt)).catch(() => toast('No he podido leer el archivo')); }
-  if (t.dataset.ch === 'whoCal') { const m = whoMap(); if (t.value === 'yo') delete m[t.dataset.k]; else m[t.dataset.k] = t.value; commit(); return; }
-  if (t.dataset.ch === 'whoIcs') { const x = icsSub(t.dataset.id); if (x) { x.uso = t.value === 'pareja' ? 'pareja' : t.value === 'nada' ? 'info' : 'mio'; icsMemo = null; } commit(); return; }
   if (t.dataset.ch === 'gxMail') { const a = gxs().find(x => x.email === t.dataset.id); if (a) a.mail = t.checked; GC.mailAt = 0; commit(); refreshMail(true).then(render); return; }
   if (t.dataset.ch === 'calOn') { const real = t.dataset.src === 'g' ? gs().cals.find(x => x.id === t.dataset.id) : gxSrc(t.dataset.src) ? ((gxs().find(a => a.email === gxSrc(t.dataset.src)) || {}).cals || []).find(x => x.id === t.dataset.id) : ((msAcc(t.dataset.src.slice(3)) || {}).cals || []).find(x => x.id === t.dataset.id); if (real) real.on = t.checked; GC.ranges = {}; commit(); }
   if (t.dataset.ch === 'target') { db.settings.target = t.value; commit(); }
