@@ -68,3 +68,14 @@ Para que un billete que pones en el calendario compartido le llegue a tu pareja 
 4. En la Centralita: **Ajustes → Avisos con la app cerrada → Comprobar**. Debe salir «Código al día (6.25)».
 
 No hace falta tocar nada más (ni secretos ni el KV). El PDF se cifra en tu móvil antes de subirlo; la clave solo va en el evento del calendario compartido, así que el Worker no puede leerlo. Se borra solo unas semanas después del viaje.
+
+
+## Listas compartidas (desde la 6.30)
+
+Para compartir una lista con tu pareja (la compra, por ejemplo):
+
+1. Actualiza el código de tu Worker con el de `worker/centralita-avisos.js` (versión 6.29 o posterior) y pulsa **Deploy**. No hace falta cambiar nada más: usa el mismo `TOKEN` y el mismo `KV`.
+2. En Centralita, abre la lista → lápiz → **Compartir con mi pareja** y manda la invitación (Copiar o Compartir…).
+3. Tu pareja, en su Centralita: **Listas → Unirme** y pega la invitación.
+
+La lista se guarda en tu Worker cifrada con una clave que solo está en la invitación, así que ni Cloudflare ni nadie sin la invitación puede leerla. Quien la comparte puede **Dejar de compartir** (la borra del Worker; cada uno se queda con su copia) y quien la recibe puede **Salir de la lista**.

@@ -1061,3 +1061,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lacts{justify-content:flex-start;gap:4px}
 .lacts .btn{font-size:13.5px;padding:0 10px;min-height:34px}
 .lemojis .chip:first-child{font-size:14px}
+/* 6.30: listas compartidas */
+.lsh{display:inline-flex;align-items:center;gap:3px;color:color-mix(in srgb,var(--lc) 75%,var(--ink));font-weight:600}
+.lscode{width:100%;min-height:150px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--ink);padding:10px 12px;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical;word-break:break-all}

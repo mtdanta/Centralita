@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.29.0';
+const VERSION = '6.30.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -210,7 +210,7 @@ function stamp() {
 function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
-function commit() { save(); render(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); notifSweep(); }, 1500); }
+function commit() { save(); render(); if (typeof lsSoon === 'function' && db.lists.some(l => l.sh && !l.sh.gone && lsDirty(l))) lsSoon(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); notifSweep(); }, 1500); }
 rebuildSnap();
 try {
   if (!localStorage.getItem('centralita.fix-olfw')) {
@@ -1254,6 +1254,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
+  ['6.30', 'Listas compartidas', ['En el lápiz de una lista, «Compartir con mi pareja»: te da una invitación para mandarla por WhatsApp; en su Centralita, Listas → «Unirme» y pegarla (si la copia, la app también se la ofrece al abrir)', 'Lo que apunta o tacha cualquiera de los dos le llega al otro en unos segundos; si los dos cambiáis algo a la vez, se juntan los cambios', 'Va cifrada de punta a punta: tu servicio de avisos guarda un bloque que no puede leer', 'Hace falta actualizar el código del Worker de quien comparte (versión 6.29)']],
   ['6.29', 'Listas nuevas', ['Cada lista es una tarjeta con su icono y su color, una barra de progreso y casillas redondas; lo hecho se pliega al final', 'Tipos de lista: compra (cantidades como «2 leche», lo comprado baja al carro y se reutiliza), checklist para repetir («Empezar de nuevo»), lectura, pelis y series (por ver, viendo, vista) y regalos (para quién y precio: «libro para mamá 20 €»)', 'Toca un elemento para editarlo, ponerle enlace o moverlo a otra lista']],
   ['6.28.1', 'Qué cuenta como ocupado', ['Cada evento tiene «Mi tiempo»: me ocupa, lo hace tu pareja o no me ocupa (solo un recordatorio). En los que se repiten vale para toda la serie', 'Lo que hace tu pareja sale con «de …» y no cuenta para organizar tu día ni para la carga de la semana, pero sí para «Buscar un hueco juntos»', 'Calendario a calendario, en «Buscar un hueco juntos» o en Ajustes → Google: «Qué cuenta como ocupado»', 'Los eventos que en Google Calendar están como «Disponible» ya no te ocupan']],
   ['6.27', 'Añadir desde el mes y huecos juntos', ['En la lista de debajo del mes, cada día con cosas tiene un + bajo la fecha para añadir algo ese día; los días libres siguen con «Libre · añadir»', '«Buscar un hueco juntos» usa lo que ya tiene Centralita: tu agenda, el calendario compartido y, si lo añades, el calendario de tu pareja por enlace. Ya no pide permisos de Google', 'El botón «Horario fijo» de la agenda queda alineado con los demás']],
@@ -2382,7 +2383,7 @@ function addSubRow() { $('#subs').insertAdjacentHTML('beforeend', subRow(null));
 /* =========================================================
    ETAPA 4 · que te organice casi solo
    ========================================================= */
-const PLUS_FORMS = new Set(['habitAdd', 'habit', 'liAdd', 'listNew', 'listEdit', 'liItem', 'work', 'pl2add']);
+const PLUS_FORMS = new Set(['habitAdd', 'habit', 'liAdd', 'listNew', 'listEdit', 'liItem', 'lsJoin', 'work', 'pl2add']);
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const W = () => db.settings.work;
 const allTags = () => { const m = new Map(); db.tasks.filter(t => !t.done).forEach(t => (t.tags || []).forEach(g => m.set(g, (m.get(g) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]); };
@@ -2737,13 +2738,13 @@ function liRow(l, x) {
     ${sc ? `<button class="rst rst-${esc(sc[0])}" data-a="readCycle" data-id="${esc(l.id)}" data-i="${esc(x.id)}" title="Toca para cambiar">${esc(sc[1])}</button>` : ''}${x.url ? `<a class="mini" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener" aria-label="Abrir enlace">${ic('abrir', 14)}</a>` : ''}<button class="mini lx" data-a="liDel" data-id="${esc(l.id)}" data-i="${esc(x.id)}" aria-label="Quitar ${esc(x.t)}">${ic('x', 14)}</button></li>`;
 }
 function vListas() {
-  return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">La compra, la maleta, papers, pelis, regalos…</span><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
+  return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">La compra, la maleta, papers, pelis, regalos…</span><button class="btn sm" data-a="lsJoinA">${ic('personas', 16)}Unirme</button><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
     <div class="notes lists2">${db.lists.map(l => {
       const all = l.items || []; const done = all.filter(x => x.d); const keep = l.kind === 'check';
       const open = keep ? all : all.filter(x => !x.d); const pct = all.length ? Math.round(100 * done.length / all.length) : 0;
       const acts = l.kind === 'compra' && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">Volver a la lista</button><button class="btn sm ghost" data-a="liClear" data-id="${esc(l.id)}">Quitar lo comprado</button>`
         : keep && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">${ic('repe', 14)}Empezar de nuevo</button>` : '';
-      return `<section class="card lcard2" style="--lc:${esc(lColor(l))}"><div class="lhead"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}</span></div><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
+      return `<section class="card lcard2" style="--lc:${esc(lColor(l))}"><div class="lhead"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}${l.sh && !l.sh.gone ? ` · <span class="lsh" title="Compartida y cifrada">${ic('personas', 13)}compartida</span>` : ''}${l.sh && l.sh.err ? ` · <span class="od" title="${esc(l.sh.err)}">sin sincronizar</span>` : ''}</span></div><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
         ${all.length ? `<div class="lbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Hecho"><i style="width:${pct}%"></i></div>` : ''}
         <ul class="litems">${open.map(x => liRow(l, x)).join('')}</ul>
         <form class="ladd" data-f="liAdd" data-id="${esc(l.id)}"><span class="lplus" aria-hidden="true">${ic('mas1', 16)}</span><input name="t" placeholder="${esc(lk(l).ph)}" aria-label="Añadir a ${esc(l.name)}" enterkeyhint="done"></form>
@@ -2757,6 +2758,8 @@ function editList(id) {
     <div class="f">Tipo<div class="lkinds">${Object.entries(LKINDS).map(([k, x]) => `<label class="lkind"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span class="lemo" style="--lc:${x.c}">${x.e}</span><span><b>${esc(x.n)}</b><span class="small muted">${esc(x.d)}</span></span></label>`).join('')}</div></div>
     <div class="f">Icono <span class="small muted">(si no eliges, el del tipo)</span><div class="chips lemojis"><label class="chip"><input type="radio" name="emoji" value="" ${!l.emoji ? 'checked' : ''}>Del tipo</label>${LEMOJI.map(e => `<label class="chip"><input type="radio" name="emoji" value="${e}" ${l.emoji === e ? 'checked' : ''}>${e}</label>`).join('')}</div></div>
     <div class="f">Color<div class="chips"><label class="swatch swauto" title="El del tipo"><input type="radio" name="color" value="" ${!l.color ? 'checked' : ''} aria-label="Color del tipo"></label>${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${l.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
+    ${id ? `<div class="f">Compartir${l.sh && !l.sh.gone ? `<p class="small muted" style="margin:0">${l.sh.own ? 'La compartes tú, cifrada a través de tu servicio de avisos.' : 'Te la han compartido. Lo que cambies le llega a la otra persona.'}</p><div class="row" style="gap:8px">${l.sh.own ? '<button type="button" class="btn sm" data-a="lsInviteA">Enviar la invitación otra vez</button>' : ''}<button type="button" class="btn sm ghost danger" data-a="lsStopA">${l.sh.own ? 'Dejar de compartir' : 'Salir de la lista'}</button></div>`
+      : `<p class="small muted" style="margin:0">Tu pareja la verá en su Centralita y los dos podréis apuntar y tachar. Va cifrada: tu servicio de avisos guarda un bloque que no puede leer.</p><div><button type="button" class="btn sm" data-a="lsStartA">${ic('personas', 15)}Compartir con mi pareja</button></div>`}</div>` : ''}
     <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
 }
 // recordar si «N hechas» está abierto al volver a pintar
@@ -2769,6 +2772,120 @@ function editLiItem(lid, iid) {
     <label class="f">Enlace <span class="small muted">(opcional)</span><input name="url" type="url" value="${esc(x.url || '')}" placeholder="https://…"></label>
     <label class="f">Mover a<select name="to">${db.lists.map(o => `<option value="${esc(o.id)}" ${o.id === l.id ? 'selected' : ''}>${esc(lEmoji(o) + ' ' + o.name)}</option>`).join('')}</select></label>
     <div class="foot"><button type="button" class="btn danger" data-a="liItemDel">Quitar</button><span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'liItem', id: lid, i: iid });
+}
+
+/* ---------- listas compartidas (cifradas, a través del Worker de quien la comparte) ---------- */
+// La lista viaja cifrada con una clave que solo está en la invitación: el Worker guarda un bloque que no puede leer.
+// Cada uno guarda su copia; al sincronizar se mezclan elemento a elemento (gana el cambio más reciente) y lo borrado deja una marca.
+const LSP = 'centralita-lista:';
+function lsShared() { return db.lists.filter(l => l.sh && !l.sh.gone); }
+function lsStrip(x) { return JSON.stringify(Object.assign({}, x, { u: undefined })); }
+function lsMeta(l) { return JSON.stringify({ name: l.name, kind: l.kind || '', emoji: l.emoji || '', color: l.color || '' }); }
+function lsDirty(l) { const b = l.sh.base || {}; const it = l.items || []; return lsMeta(l) !== l.sh.bm || it.length !== Object.keys(b).length || it.some(x => b[x.id] !== lsStrip(x)); }
+async function lsCrypt(k) { return crypto.subtle.importKey('raw', unb64(k), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function lsSeal(k, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lsCrypt(k), new TextEncoder().encode(JSON.stringify(obj)))); return b64(iv) + '.' + b64(ct); }
+async function lsOpen(k, t) { const [iv, ct] = String(t).split('.'); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await lsCrypt(k), unb64(ct)))); }
+const lsUrl = sh => sh.w + '/list/' + sh.id + '?s=' + sh.s;
+async function lsFetch(sh, opt) { const r = await fetch(lsUrl(sh), Object.assign({ cache: 'no-store' }, opt || {})); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } return { st: r.status, j }; }
+const lsBusy = new Map();
+function lsSync(l) {
+  if (!l || !l.sh || l.sh.gone) return Promise.resolve(false);
+  if (lsBusy.has(l.sh.id)) { lsBusy.get(l.sh.id).again = true; return lsBusy.get(l.sh.id).p; }
+  const o = { again: false }; o.p = (async () => { let ch = false; try { do { o.again = false; ch = (await lsSync0(l)) || ch; } while (o.again); } finally { lsBusy.delete(l.sh.id); } return ch; })();
+  lsBusy.set(l.sh.id, o); return o.p;
+}
+async function lsSync0(l) {
+  const sh = l.sh; const now = Date.now(); const base = sh.base || {}; const tomb = Object.assign({}, sh.tomb || {});
+  // 1) lo que ha cambiado aquí desde la última vez se marca con la hora de ahora
+  const items = (l.items || []).map(x => base[x.id] === lsStrip(x) ? x : Object.assign({}, x, { u: now }));
+  const here = new Set(items.map(x => x.id)); for (const id of Object.keys(base)) if (!here.has(id)) tomb[id] = Math.max(tomb[id] || 0, now);
+  let mu = sh.mu || 0; if (lsMeta(l) !== sh.bm) mu = now;
+  const mine = { meta: JSON.parse(lsMeta(l)), mu, items, tomb };
+  let res = await lsFetch(sh);
+  if (res.st === 404 && !sh.own) { sh.gone = true; toast(`«${l.name}» ya no está compartida: te queda tu copia`); return true; }
+  if (res.st !== 200 && res.st !== 404) throw new Error(res.j.error || 'El servicio de avisos respondió ' + res.st);
+  for (let tries = 0; tries < 4; tries++) {
+    const ver = res.st === 200 ? res.j.ver : 0;
+    const R = res.st === 200 && res.j.ct ? await lsOpen(sh.k, res.j.ct) : { meta: mine.meta, mu: 0, items: [], tomb: {} };
+    // 2) mezcla: por elemento gana la versión más reciente; una marca de borrado gana a lo anterior a ella
+    const T2 = Object.assign({}, R.tomb || {}); for (const [id, t] of Object.entries(mine.tomb)) T2[id] = Math.max(T2[id] || 0, t);
+    const rm = new Map((R.items || []).map(x => [x.id, x])); const out = [];
+    for (const x of mine.items) { const y = rm.get(x.id); const w = y && (y.u || 0) > (x.u || 0) ? y : x; if (!(T2[x.id] && T2[x.id] >= (w.u || 0))) out.push(w); rm.delete(x.id); }
+    for (const y of rm.values()) if (!(T2[y.id] && T2[y.id] >= (y.u || 0))) out.push(y);
+    const cut = now - 60 * 864e5; for (const id of Object.keys(T2)) if (T2[id] < cut) delete T2[id];
+    const useR = (R.mu || 0) > mine.mu; const meta = useR ? R.meta : mine.meta; const mu2 = Math.max(R.mu || 0, mine.mu);
+    const merged = { meta, mu: mu2, items: out, tomb: T2 };
+    const same = JSON.stringify({ m: R.meta, mu: R.mu || 0, i: R.items || [], t: R.tomb || {} }) === JSON.stringify({ m: meta, mu: mu2, i: out, t: T2 });
+    if (!same || res.st === 404) {
+      const put = await lsFetch(sh, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ver, ct: await lsSeal(sh.k, merged) }) });
+      if (put.st === 409) { res = { st: put.j.ct ? 200 : 404, j: put.j }; continue; }
+      if (put.st !== 200) throw new Error(put.j.error || 'No se pudo guardar (' + put.st + ')');
+      sh.ver = put.j.ver;
+    } else sh.ver = ver;
+    // 3) se aplica aquí y se recuerda cómo quedó, para saber qué cambias después
+    const before = JSON.stringify([l.items, lsMeta(l)]);
+    l.items = out; Object.assign(l, { name: meta.name || l.name, kind: meta.kind || '', emoji: meta.emoji || '', color: meta.color || '' });
+    if (!l.emoji) delete l.emoji; if (!l.color) delete l.color;
+    sh.base = Object.fromEntries(out.map(x => [x.id, lsStrip(x)])); sh.bm = lsMeta(l); sh.mu = mu2; sh.tomb = T2; sh.at = now; delete sh.err;
+    return before !== JSON.stringify([l.items, lsMeta(l)]);
+  }
+  throw new Error('La otra persona está cambiando la lista; prueba en un momento');
+}
+let lsTimer = null;
+function lsSoon(ms = 700) { clearTimeout(lsTimer); lsTimer = setTimeout(lsAll, ms); }
+async function lsAll(force) {
+  const ls = lsShared().filter(l => force || lsDirty(l) || Date.now() - (l.sh.at || 0) > 25000); if (!ls.length || !navigator.onLine) return;
+  let ch = false;
+  for (const l of ls) { try { ch = (await lsSync(l)) || ch; } catch (e) { if (l.sh.err !== e.message) { l.sh.err = e.message; ch = true; } } }
+  if (ch) { save(); render(); } else if (ls.length) save();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lsShared().length) lsSoon(300); });
+setInterval(() => { if (!document.hidden && lsShared().length && ['listas', 'hoy'].includes(ui.view)) lsAll(); }, 30000);
+setTimeout(() => { if (lsShared().length) lsAll(true); }, 2500);
+const lsCode = l => LSP + b64(new TextEncoder().encode(JSON.stringify({ w: l.sh.w, id: l.sh.id, s: l.sh.s, k: l.sh.k, n: l.name }))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function lsParse(txt) {
+  const m = String(txt || '').match(/centralita-lista:([A-Za-z0-9_-]{40,})/); if (!m) return null;
+  try { let t = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const o = JSON.parse(new TextDecoder().decode(unb64(t))); return o.w && o.id && o.s && o.k ? o : null; } catch (e) { return null; }
+}
+async function lsStart(l) {
+  const base = pushBase(); const tok = pushCfg().token;
+  if (!base || !tok) { toast('Para compartir listas hace falta el servicio de avisos (Ajustes → Avisos)'); return; }
+  const id = uid() + uid(); let r;
+  try { r = await fetch(base + '/list/' + id, { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { toast('No se pudo conectar con tu servicio de avisos'); return; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.s) { toast(r.status === 404 ? 'Actualiza el código de tu Worker (versión 6.29) para compartir listas' : (j.error || 'Error ' + r.status)); return; }
+  l.sh = { w: base, id, s: j.s, k: b64(crypto.getRandomValues(new Uint8Array(32))), own: true, ver: 0, base: {}, bm: '' };
+  try { await lsSync(l); } catch (e) { delete l.sh; toast('No se pudo compartir: ' + e.message); return; }
+  commit(); lsInvite(l);
+}
+function lsInvite(l) {
+  const code = lsCode(l);
+  const msg = `Te comparto la lista «${l.name}» de Centralita.\nÁbrela en Centralita → Listas → «Unirme» y pega esto:\n\n${code}`;
+  openSheet(`<h2>${esc(lEmoji(l))} Invitar a «${esc(l.name)}»</h2>
+    <p class="small muted" style="margin:0">Mándaselo a tu pareja por WhatsApp. En su Centralita: Listas → «Unirme» y pegar. Lo que apunte cualquiera de los dos le sale al otro en unos segundos.</p>
+    <textarea class="lscode" readonly aria-label="Invitación">${esc(msg)}</textarea>
+    <p class="small muted" style="margin:0">La invitación lleva la clave de la lista: quien la tenga puede verla y cambiarla. No la pegues en sitios públicos.</p>
+    <div class="foot"><span class="grow"></span>${navigator.share ? '<button class="btn" data-a="lsShareMsg">Compartir…</button>' : ''}<button class="btn pri" data-a="lsCopyMsg">Copiar</button></div>`, { kind: 'lsInvite', msg });
+}
+function lsJoinSheet(pre) {
+  openSheet(`<form data-f="lsJoin"><h2>Unirme a una lista compartida</h2>
+    <p class="small muted" style="margin:0">Pega aquí la invitación que te han mandado (empieza por «${LSP}»).</p>
+    <label class="f">Invitación<textarea name="code" rows="4" required placeholder="${LSP}…">${esc(pre || '')}</textarea></label>
+    <div class="foot">${navigator.clipboard && navigator.clipboard.readText ? '<button type="button" class="btn" data-a="lsPaste">Pegar</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Unirme</button></div></form>`, { kind: 'lsJoin' });
+}
+async function lsJoin(code) {
+  const o = lsParse(code); if (!o) { toast('Eso no parece una invitación de lista'); return; }
+  if (db.lists.some(l => l.sh && l.sh.id === o.id && !l.sh.gone)) { closeSheet(); location.hash = '#listas'; toast('Ya tienes esa lista'); return; }
+  const l = { id: uid(), name: o.n || 'Lista compartida', items: [], sh: { w: String(o.w).replace(/\/+$/, ''), id: o.id, s: o.s, k: o.k, own: false, ver: 0, base: {}, bm: '' } };
+  l.sh.bm = lsMeta(l); // al unirse, el nombre y el tipo los pone quien la comparte
+  try { await lsSync(l); } catch (e) { toast('No se pudo abrir: ' + e.message); return; }
+  if (l.sh.gone) return;
+  db.lists.push(l); closeSheet(); commit(); location.hash = '#listas'; toast(`Ya tienes «${l.name}»`);
+}
+async function lsStop(l) {
+  if (!l.sh) return; const sh = l.sh;
+  if (sh.own) { try { await lsFetch(sh, { method: 'DELETE' }); } catch (e) { /* caduca sola */ } }
+  delete l.sh; commit(); toast(sh.own ? 'Ya no está compartida: tu pareja se queda con su copia' : 'Has salido: te quedas con tu copia');
 }
 
 /* ---------- tablero (kanban) ---------- */
@@ -2890,9 +3007,17 @@ document.addEventListener('click', e => {
     editHabit: () => editHabit(id),
     habitDel: () => { const c = sheetCtx; closeSheet(); remove('habits', c.id); },
     listNew: () => editList(null), listEdit: () => editList(id),
-    listDel: () => { const c = sheetCtx; closeSheet(); remove('lists', c.id); },
+    listDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l && l.sh && l.sh.own && !l.sh.gone) lsFetch(l.sh, { method: 'DELETE' }).catch(() => {}); remove('lists', c.id); },
     liDel: () => { const l = byId('lists', id); if (l) { l.items = l.items.filter(x => x.id !== b.dataset.i); commit(); } },
     liItem: () => editLiItem(id, b.dataset.i),
+    lsJoinA: () => lsJoinSheet(''),
+    lsStartA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l) lsStart(l); },
+    lsInviteA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l && l.sh) lsInvite(l); },
+    lsStopA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l) lsStop(l); },
+    lsCopyMsg: () => { const m = sheetCtx.msg; (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject()).then(() => toast('Copiada: pégala en WhatsApp')).catch(() => { const t = $('#panel .lscode'); if (t) { t.select(); document.execCommand('copy'); toast('Copiada'); } }); },
+    lsShareMsg: () => { navigator.share({ text: sheetCtx.msg }).catch(() => {}); },
+    lsPaste: () => { navigator.clipboard.readText().then(t => { const a = $('#panel textarea[name=code]'); if (a) a.value = t; }).catch(() => toast('No se pudo leer el portapapeles')); },
+    clipJoin: () => { const c = ui.clip; ui.clip = null; render(); lsJoin(c.text); },
     liItemDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l) { l.items = l.items.filter(x => x.id !== c.i); commit(); } },
     liUncheck: () => { const l = byId('lists', id); if (l) { (l.items || []).forEach(x => { x.d = false; if (LST[l.kind]) x.st = 'pendiente'; }); commit(); } },
     liClear: () => { const l = byId('lists', id); if (!l) return; const before = l.items.slice(); l.items = l.items.filter(x => !x.d); commit(); toast('Quitado lo comprado', 'Deshacer', () => { l.items = before; commit(); }); },
@@ -2912,6 +3037,7 @@ document.addEventListener('submit', e => {
   else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url)); l.items = (l.items || []).concat([Object.assign({ id: uid(), d: false }, liParse(l.kind, t), url ? { url } : {}, LST[l.kind] ? { st: 'pendiente' } : {})]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
   else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; const data = { name, kind: String(fd.get('kind') || ''), emoji: String(fd.get('emoji') || ''), color: String(fd.get('color') || '') };
     if (c.id) { const l = byId('lists', c.id); Object.assign(l, data); if (LST[l.kind]) (l.items || []).forEach(x => { if (!x.st) x.st = x.d ? 'leido' : 'pendiente'; }); } else db.lists.push(Object.assign({ id: uid(), items: [] }, data)); closeSheet(); commit(); }
+  else if (k === 'lsJoin') { lsJoin(String(fd.get('code') || '')); }
   else if (k === 'liItem') { const c = sheetCtx; const l = byId('lists', c.id); const x = l && l.items.find(y => y.id === c.i); if (!x) { closeSheet(); return; } const g = n => String(fd.get(n) || '').trim();
     x.t = g('t') || x.t; ['q', 'para', 'precio', 'url'].forEach(n => { if (f.elements[n]) { if (g(n)) x[n] = n === 'url' ? safeUrl(g(n)) : g(n); else delete x[n]; } });
     const to = byId('lists', g('to')); if (to && to !== l) { l.items = l.items.filter(y => y !== x); if (LST[to.kind] && !x.st) x.st = x.d ? 'leido' : 'pendiente'; to.items = (to.items || []).concat([x]); toast('Movido a ' + to.name); }
@@ -3417,6 +3543,7 @@ function shareFiles() {
     r.onerror = () => res([]); } catch (e) { res([]); } });
 }
 function handleIncoming() {
+  if (/^#lista=/.test(location.hash)) { const code = LSP + location.hash.slice(7); history.replaceState(null, '', location.pathname + '#listas'); setTimeout(() => lsJoinSheet(code), 300); return; }
   const q = new URLSearchParams(location.search);
   if (q.get('vincular')) { handleLink(q.get('vincular')); return; }
   // un PDF o una foto compartidos desde otra app (Renfe, el correo…): se guardan como billete
@@ -4567,6 +4694,7 @@ I have tutored ${db.students.length} students in mathematics${first ? ' since ' 
 /* ---------- Portapapeles vivo ---------- */
 const CLIPK = 'centralita.clip';
 function clipAnalyze(txt) {
+  if (lsParse(txt)) { const o = lsParse(txt); return { kind: 'lista', text: txt, label: 'una invitación a «' + (o.n || 'una lista') + '»' }; }
   const arx = txt.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?(?=$|[\s?#])/i) || txt.match(/\b(?:arXiv:\s?)?(\d{4}\.\d{4,5})(?:v\d+)?\b/i);
   const doi = txt.match(/\b10\.\d{4,9}\/[^\s"<>]+/);
   const url = txt.match(/https?:\/\/[^\s<>"]+/);
@@ -4589,7 +4717,7 @@ async function clipCheck(gesture) {
 }
 function clipChip() {
   const c = ui.clip; if (!c) return '';
-  const acts = { paper: [['clipPaper', 'A lecturas'], ['clipLink', 'Acceso']], link: [['clipLink', 'Acceso'], ['clipNote', 'Nota']], item: [['clipAdd', 'Añadir']], text: [['clipAdd', 'Tarea'], ['clipNote', 'Nota']] }[c.kind];
+  const acts = { lista: [['clipJoin', 'Unirme']], paper: [['clipPaper', 'A lecturas'], ['clipLink', 'Acceso']], link: [['clipLink', 'Acceso'], ['clipNote', 'Nota']], item: [['clipAdd', 'Añadir']], text: [['clipAdd', 'Tarea'], ['clipNote', 'Nota']] }[c.kind];
   return `<div class="clipchip">${ic('pegar', 16)}<span class="grow">Has copiado <b>${esc(c.label)}</b></span>${acts.map(([a, n], i) => `<button class="btn sm ${i ? '' : 'pri'}" data-a="${a}">${n}</button>`).join('')}<button class="mini" data-a="clipX" aria-label="Descartar">${ic('x', 14)}</button></div>`;
 }
 

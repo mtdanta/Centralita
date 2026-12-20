@@ -14,6 +14,9 @@
    - GET  /file/<id>?s=<firma> → lo descarga quien tiene la firma (tu pareja, desde el evento del calendario compartido).
                        Llega cifrado: la clave solo está en ese evento, así que el Worker no puede leerlo.
    - DELETE /file/<id> → lo borra (requiere TOKEN). Además caduca solo unas semanas después del viaje.
+   - POST /list/<id>  → firma de una lista compartida nueva (requiere TOKEN)
+   - GET/PUT/DELETE /list/<id>?s=<firma> → leer y guardar esa lista (quien tenga la invitación). Llega cifrada
+                       con una clave que solo está en la invitación: el Worker guarda un bloque que no puede leer.
    - Cron (cada minuto) → envía los avisos que tocan.
    Variables: VAPID_PUBLIC, VAPID_PRIVATE (JWK), TOKEN, SUBJECT (opcional, mailto:…), ORIGIN (opcional)
    Enlace KV: KV
@@ -83,7 +86,7 @@ export default {
     if (url.pathname === '/estado') {
       let atrasados = 0, masAntiguo = 0, programados = 0;
       if (env.KV) { const all = JSON.parse(await env.KV.get('all') || '{}'); const now = Date.now(); for (const d of Object.values(all)) for (const i of d.items || []) { programados++; if (i.at < now - 120000) { atrasados++; masAntiguo = Math.max(masAntiguo, Math.round((now - i.at) / 60000)); } } }
-      return json({ version: '6.25', archivos: true, TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
+      return json({ version: '6.29', archivos: true, listas: true, TOKEN: !!String(env.TOKEN || '').trim(), VAPID_PUBLIC: !!env.VAPID_PUBLIC, VAPID_PRIVATE: !!env.VAPID_PRIVATE, KV: !!env.KV, programados, atrasados, minutosDeRetraso: masAntiguo, nombres: Object.keys(env).sort() });
     }
     // botones de los avisos: llegan del propio móvil (sin la clave), con una firma que solo pudo hacer quien tiene el TOKEN
     if (req.method === 'POST' && (url.pathname === '/ack' || url.pathname === '/snooze')) {
@@ -107,6 +110,20 @@ export default {
       if (url.searchParams.get('s') !== await sigOf(tk, 'file:' + fm[1])) return json({ error: 'Firma' }, 403);
       const buf = await env.KV.get('f:' + fm[1], 'arrayBuffer'); if (!buf) return json({ error: 'Ya no está' }, 404);
       return new Response(buf, { headers: { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
+    }
+    // listas compartidas: con la firma de la invitación (sin TOKEN); versión para no pisar cambios del otro
+    const lm = url.pathname.match(/^\/list\/([A-Za-z0-9_-]{6,64})$/);
+    if (lm && url.searchParams.has('s') && ['GET', 'PUT', 'DELETE'].includes(req.method)) {
+      const tk = String(env.TOKEN || '').trim(); if (!tk || !env.KV) return json({ error: 'Worker sin configurar' }, 400);
+      if (url.searchParams.get('s') !== await sigOf(tk, 'list:' + lm[1])) return json({ error: 'Firma' }, 403);
+      const key = 'l:' + lm[1]; const cur = JSON.parse(await env.KV.get(key) || 'null');
+      if (req.method === 'GET') return cur ? json({ ver: cur.ver, ct: cur.ct }) : json({ error: 'Ya no está' }, 404);
+      if (req.method === 'DELETE') { await env.KV.delete(key); return json({ ok: true }); }
+      const txt = await req.text(); if (txt.length > 300000) return json({ error: 'La lista es demasiado grande' }, 413);
+      let b; try { b = JSON.parse(txt); } catch (e) { return json({ error: 'Formato' }, 400); }
+      if (typeof b.ct !== 'string' || !b.ct) return json({ error: 'Vacía' }, 400);
+      const v = cur ? cur.ver : 0; if ((+b.ver || 0) !== v) return json({ conflict: true, ver: v, ct: cur ? cur.ct : '' }, 409);
+      await env.KV.put(key, JSON.stringify({ ver: v + 1, ct: b.ct, t: Date.now() }), { expirationTtl: 400 * 86400 }); return json({ ok: true, ver: v + 1 });
     }
     const want = String(env.TOKEN || '').trim();
     if (!want) return json({ error: 'No autorizado: el Worker no tiene el secreto TOKEN (Settings → Variables and Secrets, nombre exactamente TOKEN)' }, 401);
@@ -155,6 +172,7 @@ export default {
       const ttl = Math.min(Math.max(+url.searchParams.get('ttl') || 0, 86400), 400 * 86400);
       await env.KV.put('f:' + fm[1], buf, { expirationTtl: ttl }); return json({ ok: true, s: await sigOf(want, 'file:' + fm[1]) });
     }
+    if (lm && req.method === 'POST') return json({ ok: true, s: await sigOf(want, 'list:' + lm[1]) });
     if (fm && req.method === 'DELETE') { if (env.KV) await env.KV.delete('f:' + fm[1]); return json({ ok: true }); }
     if (req.method === 'POST' && url.pathname === '/readq') {
       const q = JSON.parse(await env.KV.get('readq') || '[]'); if (q.length) await env.KV.put('readq', '[]'); return json({ ids: q });
