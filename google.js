@@ -147,7 +147,7 @@
       gid: e.id, cal: cal.id, calName: cal.name, title: e.summary || '(sin título)', allDay,
       date: allDay ? sd : localDate(e.start.dateTime), endDate: allDay ? ed : localDate(e.end.dateTime || e.start.dateTime),
       start: allDay ? '' : hm(e.start.dateTime), end: allDay ? '' : hm(e.end.dateTime), place: e.location || '', notes: e.description || '',
-      color: e.colorId && GCOL[e.colorId] ? GCOL[e.colorId] : cal.color, colorId: e.colorId || '', recurring: !!e.recurringEventId, link: e.htmlLink || '', free: e.transparency === 'transparent',
+      color: e.colorId && GCOL[e.colorId] ? GCOL[e.colorId] : cal.color, colorId: e.colorId || '', recurring: !!e.recurringEventId, rid: e.recurringEventId || '', link: e.htmlLink || '', free: e.transparency === 'transparent',
       src: 'g', taskId: (e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.centralitaTask) || null
     };
   }
