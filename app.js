@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.28.1';
+const VERSION = '6.29.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -144,7 +144,7 @@ function upgrade(d) {
   out.habits = d.habits || []; out.focus = d.focus || []; out.students = d.students || []; out.lessons = d.lessons || []; out.apps = d.apps || [];
   for (const c of ['merits', 'people', 'confs', 'groups', 'questions', 'iq', 'cvdoc']) out[c] = d[c] || [];
   out.settings.hiddenViews = ds0.hiddenViews || [];
-  out.lists.forEach(l => { if (!l.kind && /paper|lectura|leer/i.test(l.name)) l.kind = 'lectura'; });
+  out.lists.forEach(l => { if (!out.settings.m628 && !l.kind) { if (/paper|lectura|leer/i.test(l.name)) l.kind = 'lectura'; else if (!out.settings.m628 && /peli|serie/i.test(l.name)) l.kind = 'pelis'; else if (!out.settings.m628 && /compra|s[uú]per/i.test(l.name)) l.kind = 'compra'; else if (!out.settings.m628 && /regalo/i.test(l.name)) l.kind = 'regalos'; } }); out.settings.m628 = 1;
   out.settingsU = d.settingsU || {};
   if (d.isNew) out.isNew = true;
   out.v = 4;
@@ -1254,6 +1254,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
+  ['6.29', 'Listas nuevas', ['Cada lista es una tarjeta con su icono y su color, una barra de progreso y casillas redondas; lo hecho se pliega al final', 'Tipos de lista: compra (cantidades como «2 leche», lo comprado baja al carro y se reutiliza), checklist para repetir («Empezar de nuevo»), lectura, pelis y series (por ver, viendo, vista) y regalos (para quién y precio: «libro para mamá 20 €»)', 'Toca un elemento para editarlo, ponerle enlace o moverlo a otra lista']],
   ['6.28.1', 'Qué cuenta como ocupado', ['Cada evento tiene «Mi tiempo»: me ocupa, lo hace tu pareja o no me ocupa (solo un recordatorio). En los que se repiten vale para toda la serie', 'Lo que hace tu pareja sale con «de …» y no cuenta para organizar tu día ni para la carga de la semana, pero sí para «Buscar un hueco juntos»', 'Calendario a calendario, en «Buscar un hueco juntos» o en Ajustes → Google: «Qué cuenta como ocupado»', 'Los eventos que en Google Calendar están como «Disponible» ya no te ocupan']],
   ['6.27', 'Añadir desde el mes y huecos juntos', ['En la lista de debajo del mes, cada día con cosas tiene un + bajo la fecha para añadir algo ese día; los días libres siguen con «Libre · añadir»', '«Buscar un hueco juntos» usa lo que ya tiene Centralita: tu agenda, el calendario compartido y, si lo añades, el calendario de tu pareja por enlace. Ya no pide permisos de Google', 'El botón «Horario fijo» de la agenda queda alineado con los demás']],
   ['6.26.1', 'Mes en la tablet', ['En la tablet y el ordenador, tocar un día del mes ya no te cambia a la semana: lo marca y enseña debajo ese día y los siguientes', 'Arriba de esa lista, «Ver el día» y «Ver la semana» por si quieres ir a ellos']],
@@ -2381,7 +2382,7 @@ function addSubRow() { $('#subs').insertAdjacentHTML('beforeend', subRow(null));
 /* =========================================================
    ETAPA 4 · que te organice casi solo
    ========================================================= */
-const PLUS_FORMS = new Set(['habitAdd', 'habit', 'liAdd', 'listNew', 'listEdit', 'work', 'pl2add']);
+const PLUS_FORMS = new Set(['habitAdd', 'habit', 'liAdd', 'listNew', 'listEdit', 'liItem', 'work', 'pl2add']);
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const W = () => db.settings.work;
 const allTags = () => { const m = new Map(); db.tasks.filter(t => !t.done).forEach(t => (t.tags || []).forEach(g => m.set(g, (m.get(g) || 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]); };
@@ -2707,16 +2708,67 @@ function editHabit(id) {
 function bestStreak(h) { const ds0 = Object.keys(h.log || {}).sort(); let best = 0, cur = 0, prev = null; for (const d of ds0) { if (prev) { let gap = addDays(prev, 1); while (gap < d && !hDays(h).includes(wd(gap))) gap = addDays(gap, 1); cur = gap === d ? cur + 1 : 1; } else cur = 1; best = Math.max(best, cur); prev = d; } return best; }
 
 /* ---------- listas ---------- */
+// tipos de lista: cada uno con su icono, su color y su forma de tratar los elementos
+const LKINDS = {
+  '': { n: 'Normal', e: '📝', c: '#64748b', d: 'Casillas y ya está', ph: 'Añadir…' },
+  compra: { n: 'Compra', e: '🛒', c: '#0f8a5f', d: 'Cantidades («2 leche»); lo comprado baja al carro y se reutiliza', ph: 'Añadir: 2 leche, pan…' },
+  check: { n: 'Checklist', e: '🧳', c: '#0e7490', d: 'Para repetir (la maleta, antes de un examen): «Empezar de nuevo» lo desmarca todo', ph: 'Añadir paso…' },
+  lectura: { n: 'Lectura', e: '📚', c: '#a16207', d: 'Pendiente → leyendo → leído; pega un enlace de arXiv y lo reconoce', ph: 'Título o enlace…' },
+  pelis: { n: 'Pelis y series', e: '🎬', c: '#7c3aed', d: 'Por ver → viendo → vista', ph: 'Título…' },
+  regalos: { n: 'Regalos', e: '🎁', c: '#be185d', d: 'Para quién y precio («libro para mamá 20 €»)', ph: 'Idea: libro para mamá 20 €' }
+};
+const LST = { lectura: [['pendiente', 'Pendiente'], ['leyendo', 'Leyendo'], ['leido', 'Leído']], pelis: [['pendiente', 'Por ver'], ['leyendo', 'Viendo'], ['leido', 'Vista']] };
+const LEMOJI = ['📝', '🛒', '🧳', '📚', '🎬', '📺', '🎁', '🎵', '✈️', '🍳', '🏠', '💡', '🎓', '🧪', '🏃', '❤️'];
+const lk = l => LKINDS[l.kind || ''] || LKINDS[''];
+const lColor = l => l.color || lk(l).c;
+const lEmoji = l => l.emoji || lk(l).e;
+// «2 leche», «leche x2», «500 g de harina» → cantidad aparte
+function liParse(kind, v) {
+  const o = {};
+  if (kind === 'compra') { let m = v.match(/^(\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|uds?|paquetes?|latas?|botellas?)?)\s+(?:de\s+)?(.+)$/i); if (m) { o.q = m[1].trim(); v = m[2]; } else if ((m = v.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { o.q = m[2]; v = m[1]; } }
+  if (kind === 'regalos') { let m = v.match(/\s*(\d+(?:[.,]\d+)?)\s*(?:€|eur(?:os)?)\s*/i); if (m) { o.precio = m[1].replace('.', ',') + ' €'; v = v.replace(m[0], ' ').trim(); } if ((m = v.match(/\s+para\s+(.+)$/i))) { o.para = m[1].trim(); v = v.slice(0, m.index).trim(); } }
+  o.t = v.trim(); return o;
+}
+function liRow(l, x) {
+  const st = LST[l.kind]; const sc = st && (st.find(s => s[0] === (x.st || 'pendiente')) || st[0]);
+  const meta = [x.para ? 'para ' + x.para : '', x.precio || ''].filter(Boolean).join(' · ');
+  return `<li class="${x.d ? 'done' : ''}"><input type="checkbox" class="lchk" data-ch="liChk" data-id="${esc(l.id)}" data-i="${esc(x.id)}" ${x.d ? 'checked' : ''} aria-label="${x.d ? 'Desmarcar' : 'Marcar'} ${esc(x.t)}">
+    <button class="lit" data-a="liItem" data-id="${esc(l.id)}" data-i="${esc(x.id)}">${x.q ? `<b class="lq">${esc(x.q)}</b>` : ''}<span class="md">${MD.inline(x.t)}</span>${meta ? `<span class="lmeta">${esc(meta)}</span>` : ''}</button>
+    ${sc ? `<button class="rst rst-${esc(sc[0])}" data-a="readCycle" data-id="${esc(l.id)}" data-i="${esc(x.id)}" title="Toca para cambiar">${esc(sc[1])}</button>` : ''}${x.url ? `<a class="mini" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener" aria-label="Abrir enlace">${ic('abrir', 14)}</a>` : ''}<button class="mini lx" data-a="liDel" data-id="${esc(l.id)}" data-i="${esc(x.id)}" aria-label="Quitar ${esc(x.t)}">${ic('x', 14)}</button></li>`;
+}
 function vListas() {
-  return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">Papers por leer, libros, pelis para ver juntos, regalos, la compra…</span><label class="check small"><input type="checkbox" data-ch="liHide" ${ui.liHide ? 'checked' : ''}>Ocultar lo hecho</label><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
-    <div class="notes">${db.lists.map(l => { const items = (l.items || []).filter(x => !(ui.liHide && x.d)); const done = (l.items || []).filter(x => x.d).length; return `<section class="card lcard"><div class="card-h"><h2>${esc(l.name)}</h2><span class="small muted">${done}/${(l.items || []).length}</span><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
-      <ul class="sublist">${items.map(x => `<li><label><input type="checkbox" data-ch="liChk" data-id="${esc(l.id)}" data-i="${esc(x.id)}" ${x.d ? 'checked' : ''}><span class="${x.d ? 'md-done' : ''} md">${MD.inline(x.t)}</span></label>${l.kind === 'lectura' ? `<button class="rst rst-${esc(x.st || 'pendiente')}" data-a="readCycle" data-id="${esc(l.id)}" data-i="${esc(x.id)}" title="Toca para cambiar">${esc((ST_READ.find(s => s[0] === (x.st || 'pendiente')) || ST_READ[0])[1])}</button>` : ''}${x.url ? `<a class="mini" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener" aria-label="Abrir">${ic('abrir', 14)}</a>` : ''}<button class="mini" data-a="liDel" data-id="${esc(l.id)}" data-i="${esc(x.id)}" aria-label="Quitar">${ic('x', 14)}</button></li>`).join('')}</ul>
-      ${!items.length ? '<p class="empty" style="padding:0">Vacía.</p>' : ''}<form class="inline-add" data-f="liAdd" data-id="${esc(l.id)}"><input name="t" placeholder="Añadir a ${esc(l.name)}" aria-label="Añadir a ${esc(l.name)}"></form></section>`; }).join('') || '<p class="empty">Crea tu primera lista.</p>'}</div>`;
+  return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">La compra, la maleta, papers, pelis, regalos…</span><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
+    <div class="notes lists2">${db.lists.map(l => {
+      const all = l.items || []; const done = all.filter(x => x.d); const keep = l.kind === 'check';
+      const open = keep ? all : all.filter(x => !x.d); const pct = all.length ? Math.round(100 * done.length / all.length) : 0;
+      const acts = l.kind === 'compra' && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">Volver a la lista</button><button class="btn sm ghost" data-a="liClear" data-id="${esc(l.id)}">Quitar lo comprado</button>`
+        : keep && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">${ic('repe', 14)}Empezar de nuevo</button>` : '';
+      return `<section class="card lcard2" style="--lc:${esc(lColor(l))}"><div class="lhead"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}</span></div><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
+        ${all.length ? `<div class="lbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Hecho"><i style="width:${pct}%"></i></div>` : ''}
+        <ul class="litems">${open.map(x => liRow(l, x)).join('')}</ul>
+        <form class="ladd" data-f="liAdd" data-id="${esc(l.id)}"><span class="lplus" aria-hidden="true">${ic('mas1', 16)}</span><input name="t" placeholder="${esc(lk(l).ph)}" aria-label="Añadir a ${esc(l.name)}" enterkeyhint="done"></form>
+        ${!keep && done.length ? `<details class="ldone" ${ui.open.has('ld' + l.id) ? 'open' : ''} data-lid="${esc(l.id)}"><summary>${l.kind === 'compra' ? 'En el carro' : done.length === 1 ? '1 hecha' : done.length + ' hechas'}${l.kind === 'compra' ? ' · ' + done.length : ''}</summary><ul class="litems">${done.map(x => liRow(l, x)).join('')}</ul></details>` : ''}
+        ${acts ? `<div class="lacts">${acts}</div>` : ''}</section>`; }).join('') || '<p class="empty">Crea tu primera lista: la compra, la maleta, pelis para ver juntos…</p>'}</div>`;
 }
 function editList(id) {
-  const l = id ? byId('lists', id) : { name: '' };
-  openSheet(`<form data-f="listEdit"><h2>${id ? 'Lista' : 'Nueva lista'}</h2><label class="f">Nombre<input name="name" value="${esc(l.name)}" required autofocus placeholder="Papers por leer"></label>
+  const l = id ? byId('lists', id) : { name: '', kind: '' };
+  const kind = l.kind || '';
+  openSheet(`<form data-f="listEdit"><h2>${id ? 'Lista' : 'Nueva lista'}</h2><label class="f">Nombre<input name="name" value="${esc(l.name)}" required autofocus placeholder="La compra"></label>
+    <div class="f">Tipo<div class="lkinds">${Object.entries(LKINDS).map(([k, x]) => `<label class="lkind"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span class="lemo" style="--lc:${x.c}">${x.e}</span><span><b>${esc(x.n)}</b><span class="small muted">${esc(x.d)}</span></span></label>`).join('')}</div></div>
+    <div class="f">Icono <span class="small muted">(si no eliges, el del tipo)</span><div class="chips lemojis"><label class="chip"><input type="radio" name="emoji" value="" ${!l.emoji ? 'checked' : ''}>Del tipo</label>${LEMOJI.map(e => `<label class="chip"><input type="radio" name="emoji" value="${e}" ${l.emoji === e ? 'checked' : ''}>${e}</label>`).join('')}</div></div>
+    <div class="f">Color<div class="chips"><label class="swatch swauto" title="El del tipo"><input type="radio" name="color" value="" ${!l.color ? 'checked' : ''} aria-label="Color del tipo"></label>${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${l.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
     <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
+}
+// recordar si «N hechas» está abierto al volver a pintar
+document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.classList && d.classList.contains('ldone')) { if (d.open) ui.open.add('ld' + d.dataset.lid); else ui.open.delete('ld' + d.dataset.lid); } }, true);
+function editLiItem(lid, iid) {
+  const l = byId('lists', lid); const x = l && (l.items || []).find(y => y.id === iid); if (!x) return;
+  openSheet(`<form data-f="liItem"><h2>${esc(lEmoji(l))} ${esc(l.name)}</h2><label class="f">Qué<input class="big" name="t" value="${esc(x.t)}" required autofocus></label>
+    ${l.kind === 'compra' ? `<label class="f">Cantidad<input name="q" value="${esc(x.q || '')}" placeholder="2, 500 g, 1 paquete…"></label>` : ''}
+    ${l.kind === 'regalos' ? `<div class="row"><label class="f">Para<input name="para" value="${esc(x.para || '')}"></label><label class="f">Precio<input name="precio" value="${esc(x.precio || '')}" placeholder="20 €"></label></div>` : ''}
+    <label class="f">Enlace <span class="small muted">(opcional)</span><input name="url" type="url" value="${esc(x.url || '')}" placeholder="https://…"></label>
+    <label class="f">Mover a<select name="to">${db.lists.map(o => `<option value="${esc(o.id)}" ${o.id === l.id ? 'selected' : ''}>${esc(lEmoji(o) + ' ' + o.name)}</option>`).join('')}</select></label>
+    <div class="foot"><button type="button" class="btn danger" data-a="liItemDel">Quitar</button><span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'liItem', id: lid, i: iid });
 }
 
 /* ---------- tablero (kanban) ---------- */
@@ -2840,6 +2892,10 @@ document.addEventListener('click', e => {
     listNew: () => editList(null), listEdit: () => editList(id),
     listDel: () => { const c = sheetCtx; closeSheet(); remove('lists', c.id); },
     liDel: () => { const l = byId('lists', id); if (l) { l.items = l.items.filter(x => x.id !== b.dataset.i); commit(); } },
+    liItem: () => editLiItem(id, b.dataset.i),
+    liItemDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l) { l.items = l.items.filter(x => x.id !== c.i); commit(); } },
+    liUncheck: () => { const l = byId('lists', id); if (l) { (l.items || []).forEach(x => { x.d = false; if (LST[l.kind]) x.st = 'pendiente'; }); commit(); } },
+    liClear: () => { const l = byId('lists', id); if (!l) return; const before = l.items.slice(); l.items = l.items.filter(x => !x.d); commit(); toast('Quitado lo comprado', 'Deshacer', () => { l.items = before; commit(); }); },
     kMove: () => kMove(id, b.dataset.k),
     pview: () => { ui.pview = b.dataset.k; render(); },
     tag: () => { ui.tag = b.dataset.k; ui.tp = null; render(); }
@@ -2853,15 +2909,20 @@ document.addEventListener('submit', e => {
   const fd = new FormData(f);
   if (k === 'habitAdd') { if (v) { db.habits.push({ id: uid(), title: v, days: fd.getAll('days').map(Number), log: {}, color: COLORS[db.habits.length % COLORS.length] }); commit(); setTimeout(() => { const i = $('[data-f=habitAdd] input'); if (i) i.focus(); }, 0); } }
   else if (k === 'habit') { const h = byId('habits', sheetCtx.id); if (h) { h.title = String(fd.get('title') || '').trim() || h.title; h.days = fd.getAll('days').map(Number); h.color = fd.get('color') || h.color; h.min = String(fd.get('min') || '').trim(); h.steps = String(fd.get('steps') || '').split('\n').map(x => x.trim()).filter(Boolean); } closeSheet(); commit(); }
-  else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url)); l.items = (l.items || []).concat([Object.assign({ id: uid(), t, d: false }, url ? { url } : {}, l.kind === 'lectura' ? { st: 'pendiente' } : {})]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
-  else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; if (c.id) byId('lists', c.id).name = name; else db.lists.push({ id: uid(), name, items: [] }); closeSheet(); commit(); }
+  else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url)); l.items = (l.items || []).concat([Object.assign({ id: uid(), d: false }, liParse(l.kind, t), url ? { url } : {}, LST[l.kind] ? { st: 'pendiente' } : {})]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
+  else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; const data = { name, kind: String(fd.get('kind') || ''), emoji: String(fd.get('emoji') || ''), color: String(fd.get('color') || '') };
+    if (c.id) { const l = byId('lists', c.id); Object.assign(l, data); if (LST[l.kind]) (l.items || []).forEach(x => { if (!x.st) x.st = x.d ? 'leido' : 'pendiente'; }); } else db.lists.push(Object.assign({ id: uid(), items: [] }, data)); closeSheet(); commit(); }
+  else if (k === 'liItem') { const c = sheetCtx; const l = byId('lists', c.id); const x = l && l.items.find(y => y.id === c.i); if (!x) { closeSheet(); return; } const g = n => String(fd.get(n) || '').trim();
+    x.t = g('t') || x.t; ['q', 'para', 'precio', 'url'].forEach(n => { if (f.elements[n]) { if (g(n)) x[n] = n === 'url' ? safeUrl(g(n)) : g(n); else delete x[n]; } });
+    const to = byId('lists', g('to')); if (to && to !== l) { l.items = l.items.filter(y => y !== x); if (LST[to.kind] && !x.st) x.st = x.d ? 'leido' : 'pendiente'; to.items = (to.items || []).concat([x]); toast('Movido a ' + to.name); }
+    closeSheet(); commit(); }
   else if (k === 'work') { const w = W(); w.start = fd.get('start') || w.start; w.end = fd.get('end') || w.end; w.gap = +fd.get('gap'); db.settings.focusLen = { work: +fd.get('work'), brk: +fd.get('brk') }; db.settings.notify = !!fd.get('notify'); db.settings.mailNotify = !!fd.get('mailNotify'); if (db.settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => render()).catch(() => {}); commit(); toast('Guardado'); }
   else if (k === 'pl2add') { if (v) { const p = parse(v, new Date(), db.projects); const t = { id: uid(), created: Date.now(), done: false, title: p.title || v, due: p.date, plan: T(), time: null, est: p.minutes, prio: p.prio, project: p.project, repeat: null, subtasks: [], notes: '', tags: p.tags || [] }; db.tasks.push(t); planState.picks.add(t.id); save(); renderPlan(); setTimeout(() => { const i = $('[data-f=pl2add] input'); if (i) i.focus(); }, 0); } }
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.ch === 'plPick' && planState) { if (t.checked) planState.picks.add(t.dataset.id); else planState.picks.delete(t.dataset.id); renderPlan(); }
-  if (t.dataset.ch === 'liChk') { const l = byId('lists', t.dataset.id); const x = l && l.items.find(x => x.id === t.dataset.i); if (x) { x.d = t.checked; commit(); } }
+  if (t.dataset.ch === 'liChk') { const l = byId('lists', t.dataset.id); const x = l && l.items.find(x => x.id === t.dataset.i); if (x) { x.d = t.checked; if (LST[l.kind]) x.st = t.checked ? 'leido' : 'pendiente'; const li = t.closest('li'); if (li && l.kind !== 'check') { li.classList.add('going'); setTimeout(commit, 260); } else commit(); } }
   if (t.dataset.ch === 'liHide') { ui.liHide = t.checked; render(); }
 });
 document.addEventListener('dragstart', e => { if (typeof TD !== 'undefined' && TD.el) { e.preventDefault(); return; } const el = e.target.closest && e.target.closest('[data-kdrag]'); if (el) e.dataTransfer.setData('text/kanban', el.dataset.kdrag); });
@@ -3744,7 +3805,7 @@ document.addEventListener('click', e => {
     statNext: () => { const [y, m] = (ui.statMonth || monthKey(T())).split('-').map(Number); ui.statMonth = monthKey(ds(new Date(y, m, 1))); render(); },
     desk: () => { closeSheet(); location.hash = '#escritorio'; },
     deskExit: () => { wakeOff(); location.hash = '#hoy'; },
-    readCycle: () => { const l = byId('lists', id); const x = l && l.items.find(x => x.id === b.dataset.i); if (!x) return; const order = ST_READ.map(s => s[0]); x.st = order[(order.indexOf(x.st || 'pendiente') + 1) % 3]; x.d = x.st === 'leido'; commit(); },
+    readCycle: () => { const l = byId('lists', id); const x = l && l.items.find(x => x.id === b.dataset.i); if (!x) return; const order = (LST[l.kind] || ST_READ).map(s => s[0]); x.st = order[(order.indexOf(x.st || 'pendiente') + 1) % 3]; x.d = x.st === 'leido'; commit(); },
     newRoutine: () => { const h = { id: uid(), title: 'Rutina de mañana', days: [], log: {}, color: COLORS[db.habits.length % COLORS.length], steps: ['Hacer la cama', 'Desayunar', 'Mirar la agenda del día'] }; db.habits.push(h); commit(); editHabit(h.id); },
     fold: () => { const k = b.dataset.k; const f = foldsGet(); if (f[k]) delete f[k]; else f[k] = 1; foldsSet(f); const sec = $(`#main section.card[data-ck="${CSS.escape(k)}"]`); if (sec) { sec.classList.toggle('folded', !!f[k]); const fb = sec.querySelector('.foldbtn'); if (fb) { fb.setAttribute('aria-expanded', String(!f[k])); fb.setAttribute('aria-label', (f[k] ? 'Desplegar' : 'Plegar') + fb.getAttribute('aria-label').replace(/^(Plegar|Desplegar)/, '')); } } },
     cardHide: () => { const k = b.dataset.k; const h = Object.assign({}, db.settings.hiddenCards); if (h[k]) delete h[k]; else h[k] = 1; db.settings.hiddenCards = h; commit(); setTimeout(() => { const x = $(`[data-a=cardHide][data-k="${CSS.escape(k)}"]`); if (x) x.focus(); }, 30); },
