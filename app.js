@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.30.0';
+const VERSION = '6.31.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -207,7 +207,7 @@ function stamp() {
   if (changed) hlcMax = now;
   return changed;
 }
-function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { const st = db.settings; localStorage.setItem('centralita.theme', JSON.stringify({ theme: st.theme, accent: st.accent, density: st.density })); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
+function persist() { if (loadBroken) return; try { LS.set(KEY, JSON.stringify(db)); try { localStorage.setItem('centralita.look', JSON.stringify(lookNow())); } catch (e) { /* nada */ } } catch (e) { toast('No se ha podido guardar en este dispositivo'); } }
 let saveT = null;
 function save(quiet) { const changed = stamp(); clearTimeout(saveT); saveT = setTimeout(persist, 120); if (changed && !quiet) schedulePush(); }
 function commit() { save(); render(); if (typeof lsSoon === 'function' && db.lists.some(l => l.sh && !l.sh.gone && lsDirty(l))) lsSoon(); clearTimeout(commit.pt); commit.pt = setTimeout(() => { if (typeof pushSchedule === 'function') pushSchedule(false, true); notifSweep(); }, 1500); }
@@ -547,6 +547,8 @@ const projStats = id => { const ts = db.tasks.filter(t => t.project === id); con
 /* ---------- navegación ---------- */
 const VIEWS = [['hoy', 'Hoy'], ['agenda', 'Agenda'], ['tareas', 'Tareas'], ['correo', 'Correo'], ['habitos', 'Hábitos'], ['listas', 'Listas'], ['clases', 'Clases'], ['candidaturas', 'Máster'], ['carrera', 'Carrera'], ['personas', 'Personas'], ['fechas', 'Fechas'], ['notas', 'Notas'], ['web', 'Web'], ['resumen', 'Resumen']];
 const ui = { tag: null, pview: 'lista', liHide: false, view: 'hoy', pid: null, week: mondayOf(T()), agMode: 'semana', tf: 'hoy', tp: null, webEdit: false, open: new Set(), mailSrc: 'all' };
+// la vista que usaste por última vez en la agenda y en tareas se recuerda
+try { const m = db.settings.agLast; if (['dia', 'tres', 'mes', 'ano'].includes(m)) { ui.agMode = m; ui.day = T(); ui.week = m === 'tres' ? T() : m === 'mes' ? T().slice(0, 8) + '01' : m === 'ano' ? T().slice(0, 4) + '-01-01' : mondayOf(T()); } ui.tv = db.settings.tv || ''; } catch (e) { /* nada */ }
 function route() {
   const pv = ui.view; const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith('p-') && proj(h.slice(2))) { ui.view = 'proyecto'; ui.pid = h.slice(2); }
@@ -716,6 +718,19 @@ function taskRow(t, opts = {}) {
   }
   return html;
 }
+function taskByProject(list) {
+  const xs = list.filter(t => !t.done); let body = '';
+  for (const p of [...db.projects, null]) { const ts = xs.filter(t => (t.project || null) === (p ? p.id : null) || (p === null && t.project && !proj(t.project))).sort(taskSort); if (!ts.length) continue;
+    body += `<div class="sec tvp"><i class="dot" style="background:${esc(p ? p.color : 'var(--faint)')}"></i>${esc(p ? p.name : 'Sin proyecto')} · ${ts.length}</div><ul class="tasks">${ts.map(t => taskRow(t, { noProject: true })).join('')}</ul>`; }
+  return body;
+}
+// Matriz urgente/importante: importante = prioridad «Importante» o «Urgente»; urgente = «Urgente», atrasada o vence hoy o mañana
+function taskMatrix(list) {
+  const xs = list.filter(t => !t.done); const tm = addDays(T(), 1);
+  const urg = t => t.prio === 2 || isOverdue(t) || (t.due && t.due <= tm); const imp = t => (t.prio || 0) >= 1;
+  const Q = [['Hazlo ya', 'Urgente e importante', t => urg(t) && imp(t), 'var(--danger)'], ['Planifícalo', 'Importante, sin prisa', t => !urg(t) && imp(t), 'var(--accent-ink)'], ['Rápido', 'Urgente, poco importante', t => urg(t) && !imp(t), '#d97706'], ['Después', 'Ni urgente ni importante', t => !urg(t) && !imp(t), 'var(--faint)']];
+  return `<div class="matrix">${Q.map(([n, d, f, c]) => { const ts = xs.filter(f).sort(taskSort); return `<div class="mq" style="--qc:${c}"><div class="mqh"><b>${n}</b><span class="small muted">${d} · ${ts.length}</span></div>${ts.length ? `<ul class="tasks">${ts.slice(0, 40).map(t => taskRow(t)).join('')}</ul>` : '<p class="small muted" style="margin:0">Nada aquí.</p>'}</div>`; }).join('')}</div><p class="small muted" style="margin:0">Cambia la prioridad de una tarea (Normal, Importante, Urgente) para moverla de cuadro.</p>`;
+}
 function taskGroups(list, opts = {}) {
   let body = '';
   const groups = [['Atrasadas', t => isOverdue(t)], ['Hoy', t => !isOverdue(t) && isToday(t)], ['Próximas', t => !isToday(t) && (t.plan || t.due)], ['Sin fecha', t => !t.plan && !t.due]];
@@ -731,9 +746,35 @@ function vHoy() {
   const h = new Date().getHours();
   const hello = (h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches') + (db.settings.name ? ', ' + db.settings.name : '');
   const F = { paseo: pPaseo, habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
+  const st = lookNow().hoy || '';
+  const hoySeg = `<div class="hoystyle"><span class="small muted">Estilo de Hoy</span><div class="seg">${[['', 'Tarjetas'], ['minimal', 'Minimal'], ['linea', 'Línea del día']].map(([k, n]) => `<button class="${st === k ? 'on' : ''}" data-a="look" data-k="hoy" data-v="${k}">${n}</button>`).join('')}</div></div>`;
+  if (st === 'minimal' || st === 'linea') return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' }))) + `<div>${capture()}</div>${clipChip()}${tkHoy()}` + (st === 'minimal' ? hoyMinimal() : hoyLinea()) + hoySeg;
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="hoybaro">${barometer()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="hoybaro">${barometer()}</div><div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>${hoySeg}`;
+}
+// Hoy «Minimal»: lo que pasa ahora, lo siguiente y tres tareas
+function hoyMinimal() {
+  const items = agendaOn(T()).filter(i => i.bs != null && i.be != null && !(i.bs === 0 && i.be === 1440) && !i.done); const m = toMin(nowHM());
+  const now = items.find(i => i.bs <= m && m < i.be); const next = items.filter(i => i.bs > m).sort((a, b) => a.bs - b.bs)[0];
+  const big = (lbl, it, extra) => `<button class="hmbig" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="--ic:${esc(it.color)}"><span class="hmlbl">${lbl}</span><b>${md1(it.title)}</b><span class="small muted">${esc(extra)}</span></button>`;
+  const ts = db.tasks.filter(isToday).sort(taskSort); const done = db.tasks.filter(t => t.done && t.doneAt === T()).length;
+  const rest = items.filter(i => i !== now && i !== next && i.bs > m).length; const tm = agendaOn(addDays(T(), 1)).length;
+  return `<section class="card hmin">${now ? big('Ahora', now, now.end ? 'hasta las ' + now.end : '') : ''}${next ? big(now ? 'Después' : 'Lo siguiente', next, 'a las ' + next.start + (next.bs - m < 90 ? ' · en ' + minLabel(next.bs - m) : '')) : ''}
+    ${!now && !next ? `<div class="hmbig hmfree"><span class="hmlbl">Agenda</span><b>Nada más con hora hoy</b><span class="small muted">Tienes el resto del día libre.</span></div>` : ''}
+    ${rest ? `<a class="small" href="#agenda">y ${rest} ${rest === 1 ? 'cosa más' : 'cosas más'} en la agenda ›</a>` : ''}</section>
+    <section class="card"><div class="card-h"><h2>Para hoy</h2><a href="#tareas">${done} de ${ts.length + done} hechas</a></div>
+    ${ts.length ? `<ul class="tasks">${ts.slice(0, 3).map(t => taskRow(t, { hidePlan: true, play: true })).join('')}</ul>${ts.length > 3 ? `<a class="small" href="#tareas">+${ts.length - 3} más ›</a>` : ''}` : '<p class="empty" style="padding:0">Nada pendiente. 🎉</p>'}
+    <button class="tmline" data-a="stories" data-d="${addDays(T(), 1)}">${ic('luna', 14)}<span class="grow">Mañana: ${tm ? tm + (tm === 1 ? ' cosa' : ' cosas') + ' en la agenda' : 'nada con hora'}</span><span class="small">Ver mañana ›</span></button></section>`;
+}
+// Hoy «Línea del día»: todo el día en una sola línea de tiempo, y debajo lo que no tiene hora
+function hoyLinea() {
+  const loose = db.tasks.filter(t => isToday(t) && !t.time).sort(taskSort); const tm = agendaOn(addDays(T(), 1)).length;
+  const hab = db.habits.filter(h => hDays(h).includes(wd(T())));
+  return `<section class="card hlin"><div class="card-h"><h2>Tu día</h2><a href="#agenda">Agenda ›</a></div>${agendaList(T(), true)}
+    ${loose.length ? `<div class="sec">Sin hora · ${loose.length}</div><ul class="tasks">${loose.map(t => taskRow(t, { hidePlan: true, play: true })).join('')}</ul>` : ''}
+    ${hab.length ? `<div class="sec">Hábitos</div>${hChips(hab)}` : ''}
+    <button class="tmline" data-a="stories" data-d="${addDays(T(), 1)}">${ic('luna', 14)}<span class="grow">Mañana: ${tm ? tm + (tm === 1 ? ' cosa' : ' cosas') + ' en la agenda' : 'nada con hora'}</span><span class="small">Ver mañana ›</span></button></section>`;
 }
 const actFor = k => ({ event: 'editEvent', ext: 'editExt', task: 'editTask', tk: 'tkOpen' }[k]);
 function agendaList(d, withNow) {
@@ -882,23 +923,25 @@ function pSemana() {
 /* Agenda */
 function vAgenda() {
   const ws = ui.week; const we = addDays(ws, 6);
+  const w3 = addDays(ws, 2);
   const title = ui.agMode === 'dia' ? cap(fmt(ui.day || T(), { weekday: 'long', day: 'numeric', month: 'long' })) : ui.agMode === 'semana'
     ? `${fromDs(ws).getDate()} ${fmt(ws, { month: 'short' })} – ${fromDs(we).getDate()} ${fmt(we, { month: 'short', year: 'numeric' })}`
-    : cap(fmt(ws, { month: 'long', year: 'numeric' }));
+    : ui.agMode === 'tres' ? `${fromDs(ws).getDate()} ${fmt(ws, { month: 'short' })} – ${fromDs(w3).getDate()} ${fmt(w3, { month: 'short', year: 'numeric' })}`
+    : ui.agMode === 'ano' ? ws.slice(0, 4) : cap(fmt(ws, { month: 'long', year: 'numeric' }));
   const tb = `<div class="toolbar"><button class="iconbtn" data-a="prev" aria-label="Anterior">${ic('izq')}</button><button class="iconbtn" data-a="next" aria-label="Siguiente">${ic('der')}</button>
     <button class="btn sm" data-a="thisWeek">Hoy</button><h2>${esc(title)}</h2>
-    <div class="seg"><button class="${ui.agMode === 'dia' ? 'on' : ''}" data-a="agMode" data-m="dia">Día</button><button class="${ui.agMode === 'semana' ? 'on' : ''}" data-a="agMode" data-m="semana">Semana</button><button class="${ui.agMode === 'mes' ? 'on' : ''}" data-a="agMode" data-m="mes">Mes</button></div>
+    <div class="seg agseg">${[['dia', 'Día'], ['tres', '3 días'], ['semana', 'Semana'], ['mes', 'Mes'], ['ano', 'Año']].map(([m, n]) => `<button class="${ui.agMode === m ? 'on' : ''}" data-a="agMode" data-m="${m}">${n}</button>`).join('')}</div>
     <span class="agextra"><button class="btn sm" data-a="organize">${ic('plan', 15)}Organizar hoy</button><button class="btn sm" data-a="fixed">${ic('repe', 15)}Horario fijo</button>${(pj().sharedCal || icsSubs().some(x => x.uso === 'pareja')) ? `<button class="btn sm" data-a="huecos">${ic('corazon', 15)}Hueco juntos</button>` : ''}</span><button class="iconbtn agmore" data-a="agMore" aria-label="Más opciones de la agenda">${ic('mas')}</button></div>`;
-  const body = ui.agMode === 'dia' ? dayGrid(ui.day || T()) : ui.agMode === 'semana' ? weekGrid(ws) : monthGrid(ws);
+  const body = ui.agMode === 'dia' ? dayGrid(ui.day || T()) : ui.agMode === 'semana' ? weekGrid(ws) : ui.agMode === 'tres' ? weekGrid(ws, 3) : ui.agMode === 'ano' ? yearGrid(ws.slice(0, 4)) : monthGrid(ws);
   const queue = db.tasks.filter(t => !t.done && !t.plan).sort(taskSort);
   return topbar('Agenda') + tb + barometer() + `<div class="agwrap"><div class="swipe ${ui.slide || ''}" id="agswipe">${body}</div>
     <aside class="card queue"><div class="card-h"><h2>Por planificar</h2><span class="small muted">${queue.length}</span></div>
     <p class="small muted" style="margin:0">Arrastra una tarea a un día, o pulsa «Hoy».</p>
     ${queue.length ? `<ul class="tasks">${queue.slice(0, 30).map(t => taskRow(t, { drag: true, quick: true })).join('')}</ul>` : '<p class="empty">Todo planificado.</p>'}</aside></div>`;
 }
-function weekGrid(ws) {
+function weekGrid(ws, n = 7) {
   let html = '';
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < n; i++) {
     const d = addDays(ws, i);
     const items = agendaOn(d).map(it => `<button class="ev" data-a="${actFor(it.k)}" data-id="${esc(it.id)}" style="background:${esc(TINT(it.color))};box-shadow:inset 3px 0 0 ${esc(it.color)}"><span>${esc(it.start ? it.start + (it.end ? '–' + it.end : '') : 'Todo el día')}</span><b style="${it.done ? 'text-decoration:line-through' : ''}">${md1(it.title)}</b></button>`).join('');
     const tasks = db.tasks.filter(t => (t.due === d && !(t.plan === d && t.time)) || (t.plan === d && !t.time && t.due !== d)).sort(taskSort)
@@ -907,7 +950,20 @@ function weekGrid(ws) {
     html += `<section class="day ${d === T() ? 'today' : ''}" data-drop="${d}"><button class="dh" data-a="gotoDay" data-d="${d}" title="Ver el día por horas"><b>${fromDs(d).getDate()}</b><span>${esc(fmt(d, { weekday: 'long' }))}</span></button>${stars}${items}${tasks}
       <button class="addday" data-a="newEvent" data-d="${d}" aria-label="Añadir el ${esc(fmt(d, { weekday: 'long', day: 'numeric' }))}">+</button></section>`;
   }
-  return `<div class="week">${html}</div>`;
+  return `<div class="week ${n === 3 ? 'n3' : ''}">${html}</div>`;
+}
+// Año: doce meses en pequeño, cada día con el color de lo cargado que está; toca un día para abrirlo
+function yearGrid(y) {
+  const load = d => { const a = agendaOn(d).filter(i => !i.free && !i.done).length; const t = db.tasks.filter(x => !x.done && (x.plan || x.due) === d).length; return a + t; };
+  let html = '';
+  for (let m = 0; m < 12; m++) {
+    const first = `${y}-${pad(m + 1)}-01`; const n = new Date(+y, m + 1, 0).getDate(); const off = (wd(first) + 6) % 7;
+    let cells = '<i></i>'.repeat(off);
+    for (let k = 1; k <= n; k++) { const d = `${y}-${pad(m + 1)}-${pad(k)}`; const c = load(d); const lv = c === 0 ? 0 : c <= 1 ? 1 : c <= 3 ? 2 : c <= 5 ? 3 : 4;
+      cells += `<button class="yd l${lv}${d === T() ? ' today' : ''}${d < T() ? ' past' : ''}" data-a="gotoDay" data-d="${d}" title="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}${c ? ' · ' + c + (c === 1 ? ' cosa' : ' cosas') : ''}" aria-label="${esc(fmt(d, { day: 'numeric', month: 'long' }))}${c ? ', ' + c : ''}">${k}</button>`; }
+    html += `<section class="ym"><button class="ymh" data-a="gotoMonth" data-d="${first}">${esc(cap(fmt(first, { month: 'long' })))}</button><div class="ydw">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div><div class="ygrid">${cells}</div></section>`;
+  }
+  return `<div class="year">${html}</div><div class="ylegend small muted">Menos <i class="yd l0"></i><i class="yd l1"></i><i class="yd l2"></i><i class="yd l3"></i><i class="yd l4"></i> Más · toca un día para abrirlo</div>`;
 }
 /* Vista de día: rejilla por horas, con los huecos libres marcados y el aviso de cada cosa */
 const HPX = 56; // píxeles por hora
@@ -1018,6 +1074,8 @@ function visibleRange() {
   if (ui.view === 'agenda') {
     if (ui.agMode === 'dia') return [ui.day || T(), ui.day || T()];
     if (ui.agMode === 'semana') return [ui.week, addDays(ui.week, 6)];
+    if (ui.agMode === 'tres') return [ui.week, addDays(ui.week, 2)];
+    if (ui.agMode === 'ano') return [ui.week.slice(0, 4) + '-01-01', ui.week.slice(0, 4) + '-12-31'];
     const r = fromDs(ui.week); const st = mondayOf(ds(new Date(r.getFullYear(), r.getMonth(), 1))); return [st, addDays(st, 41)];
   }
   return [T(), addDays(T(), 21)];
@@ -1043,9 +1101,12 @@ function vTareas() {
   else { heading = F[ui.tf][0]; list = db.tasks.filter(F[ui.tf][1]); }
   let body = '';
   if (ui.tf === 'hechas' && !ui.tp && !ui.tag) { list.sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')); body = list.length ? `<ul class="tasks">${list.slice(0, 100).map(t => taskRow(t)).join('')}</ul>` : '<p class="empty">Aún no has completado tareas.</p>'; }
+  else if (ui.tv === 'proyecto' && !ui.tp) body = taskByProject(list) || '<p class="empty">Nada por aquí. Añade una tarea arriba.</p>';
+  else if (ui.tv === 'matriz') body = taskMatrix(list);
   else body = taskGroups(list, { noProject: !!ui.tp }) || '<p class="empty">Nada por aquí. Añade una tarea arriba.</p>';
+  const tvSeg = ui.tf === 'hechas' && !ui.tp && !ui.tag ? '' : `<div class="seg tvseg">${[['', 'Lista'], ...(ui.tp ? [] : [['proyecto', 'Por proyecto']]), ['matriz', 'Matriz']].map(([k, n]) => `<button class="${(ui.tv || '') === k ? 'on' : ''}" data-a="tv" data-k="${k}">${n}</button>`).join('')}</div>`;
   return topbar('Tareas') + `<div class="split"><nav class="filters" aria-label="Filtros">${flt}</nav>
-    <section class="card"><div class="card-h"><h2>${esc(heading)}</h2>${ui.tp ? `<a href="#p-${esc(ui.tp)}">Abrir página del proyecto</a>` : ''}</div>
+    <section class="card"><div class="card-h"><h2>${esc(heading)}</h2>${tvSeg}${ui.tp ? `<a href="#p-${esc(ui.tp)}">Abrir página del proyecto</a>` : ''}</div>
     <form class="inline-add" data-f="addTask"><input name="t" placeholder="Nueva tarea: «leer Hatcher 1.2 el viernes 2h»" aria-label="Nueva tarea"></form>${body}</section></div>`;
 }
 
@@ -1254,6 +1315,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
+  ['6.31', 'Más aspectos y más vistas', ['Ajustes → Apariencia: modo claro, oscuro, como el sistema o según la hora (claro de 8 a 20)', 'Estilos claros (Normal, Papel, Pastel, Contraste) y oscuros (Normal, Pizarra, Cacao, Noche pura), más colores', 'Letra (Inter, la del móvil, Libro, Redonda, Mono), tamaño del texto, esquinas rectas, suaves o redondas, y tarjetas con sombra, planas o tintadas', '«Solo en este dispositivo»: por ejemplo, oscuro en la tablet y claro en el móvil', 'Hoy en tres estilos: Tarjetas, Minimal (ahora, lo siguiente y tres tareas) y Línea del día', 'Agenda: vistas de 3 días y de Año (cada día con el color de lo cargado que está); recuerda la última que usaste', 'Tareas: verlas en lista, por proyecto o en una matriz urgente/importante']],
   ['6.30', 'Listas compartidas', ['En el lápiz de una lista, «Compartir con mi pareja»: te da una invitación para mandarla por WhatsApp; en su Centralita, Listas → «Unirme» y pegarla (si la copia, la app también se la ofrece al abrir)', 'Lo que apunta o tacha cualquiera de los dos le llega al otro en unos segundos; si los dos cambiáis algo a la vez, se juntan los cambios', 'Va cifrada de punta a punta: tu servicio de avisos guarda un bloque que no puede leer', 'Hace falta actualizar el código del Worker de quien comparte (versión 6.29)']],
   ['6.29', 'Listas nuevas', ['Cada lista es una tarjeta con su icono y su color, una barra de progreso y casillas redondas; lo hecho se pliega al final', 'Tipos de lista: compra (cantidades como «2 leche», lo comprado baja al carro y se reutiliza), checklist para repetir («Empezar de nuevo»), lectura, pelis y series (por ver, viendo, vista) y regalos (para quién y precio: «libro para mamá 20 €»)', 'Toca un elemento para editarlo, ponerle enlace o moverlo a otra lista']],
   ['6.28.1', 'Qué cuenta como ocupado', ['Cada evento tiene «Mi tiempo»: me ocupa, lo hace tu pareja o no me ocupa (solo un recordatorio). En los que se repiten vale para toda la serie', 'Lo que hace tu pareja sale con «de …» y no cuenta para organizar tu día ni para la carga de la semana, pero sí para «Buscar un hueco juntos»', 'Calendario a calendario, en «Buscar un hueco juntos» o en Ajustes → Google: «Qué cuenta como ocupado»', 'Los eventos que en Google Calendar están como «Disponible» ya no te ocupan']],
@@ -1381,10 +1443,7 @@ function vAjustes() {
     ${db.templates.map(t => `<div class="srow"><span class="grow">${esc(t.name)} <span class="small muted">${t.subtasks.length} subtareas</span></span><button class="btn sm" data-a="editTpl" data-id="${esc(t.id)}">Editar</button></div>`).join('') || '<p class="empty">Crea plantillas desde cualquier tarea con «Guardar como plantilla».</p>'}</section>` + studyCard())}
   ${ajGroup('avisos', 'Avisos y captura', `<section class="card"><h2>Avisos</h2>${leadRow()}${notifRow()}${badgeRow()}</section>` + pushKindsCard() + pushCard() + inboxCard())}
   ${ajGroup('privacidad', 'Privacidad y seguridad', lockCard())}
-  ${ajGroup('aspecto', 'Apariencia', seccionesCard() + `<section class="card"><h2>Apariencia</h2>
-    <div class="srow"><span class="grow">Tema</span><div class="seg">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Auto']].map(([k, n]) => `<button class="${s.theme === k ? 'on' : ''}" data-a="theme" data-k="${k}">${n}</button>`).join('')}</div></div>
-    <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).map(c => `<button class="swatch" style="background:${c};${s.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(s.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
-    <div class="srow"><span class="grow">Densidad</span><div class="seg">${[['normal', 'Aireada'], ['compact', 'Compacta']].map(([k, n]) => `<button class="${s.density === k ? 'on' : ''}" data-a="density" data-k="${k}">${n}</button>`).join('')}</div></div></section>`)}
+  ${ajGroup('aspecto', 'Apariencia', lookCard() + seccionesCard())}
   ${ajGroup('datos', 'Datos y app', `<section class="card"><h2>Importar calendario o lista</h2><p class="small muted" style="margin:0">Archivos <b>.ics</b> (calendarios: Google, Outlook, Apple…) o <b>.csv</b> (hojas de cálculo con columnas como Fecha, Título, Tipo, Notas). Antes de añadir nada te enseño qué va a entrar.</p>
     <div class="foot"><label class="btn pri" for="impCal">${ic('mas1', 15)}Elegir archivo</label><input id="impCal" type="file" accept=".ics,.csv,text/calendar,text/csv,text/plain" data-ch="impCal" class="sr"></div></section>
     <section class="card"><h2>Copia de seguridad</h2>
@@ -1892,7 +1951,7 @@ function commands() {
     ['Nuevo horario fijo', () => editEvent(null, { repeat: 'weekly', days: [wd(T())] })], ['Nueva nota', go('#notas')], ['Nuevo proyecto', () => editProject(null)],
     ['Buscar un hueco juntos', () => huecosSheet()], ['Planificar mi día', () => openPlan(1)], ['Organizar hoy en mi agenda', () => openPlan(3)], ['Revisión semanal', () => openReview()], ['Modo enfoque', () => focusChooser()], ['Nueva lista', () => editList(null)], ['Cerrar el día', () => openClose()], ['Modo escritorio', () => { closeSheet(); location.hash = '#escritorio'; }], ['Vincular otro dispositivo', () => gOnline() ? linkSheet() : toast('Conecta antes Google en Ajustes')], ['Nuevo alumno', () => editStudent(null)], ['Abrir mi CV', () => { closeSheet(); ui.ctab = 'meritos'; location.hash = '#carrera'; }], ['Publicar mi CV en la web', () => ghCfg().token ? ghPublish() : ghConnectSheet()], ['Descargar CV en español (.tex)', () => cvData() && dl('cv-es.tex', CVBuild.tex(cvData(), 'es'), 'application/x-tex')], ['Descargar CV en inglés (.tex)', () => cvData() && dl('cv-en.tex', CVBuild.tex(cvData(), 'en'), 'application/x-tex')], ['Nueva persona', () => editPerson(null)], ['Nuevo congreso', () => editConf(null)], ['Nuevo grupo de investigación', () => editGroup(null)], ['Practicar entrevista', () => { seedIQ(); iqPractice(db.iq[Math.floor(Math.random() * db.iq.length)].id); }], ['Vigía de arXiv', () => { closeSheet(); ui.ctab = 'arxiv'; location.hash = '#carrera'; }], ['Preguntas abiertas', () => { closeSheet(); ui.ctab = 'preguntas'; location.hash = '#carrera'; }], ['Ver mañana', () => { closeSheet(); openStories(); }], ['Nuevo comienzo', () => openFresh()], ['Máquina del tiempo', () => openTM()], ['Leer una foto', () => { closeSheet(); photoPick(); }], ['Pegar lo copiado', () => { closeSheet(); clipCheck(true); }], ...db.people.map(p => ['Ficha de ' + p.name, () => openPerson(p.id)]), ['Nueva candidatura', () => editApp(null)], ['Nueva rutina', () => { closeSheet(); location.hash = '#habitos'; }], ...db.students.filter(s => !s.archived).map(s => ['Registrar clase con ' + s.name, () => editLesson(s.id, null)]),
     ...VIEWS.map(([id, n]) => ['Ir a ' + n, go('#' + id)]), ['Ir a Ajustes', go('#ajustes')],
-    ['Tema oscuro', () => { db.settings.theme = 'dark'; applySettings(); commit(); closeSheet(); }], ['Tema claro', () => { db.settings.theme = 'light'; applySettings(); commit(); closeSheet(); }],
+    ['Tema oscuro', () => { setLook('theme', 'dark'); closeSheet(); }], ['Tema claro', () => { setLook('theme', 'light'); closeSheet(); }],
     ['Sincronizar', () => { closeSheet(); syncAll(true); }], ['Descargar copia de seguridad', () => { closeSheet(); exportData(); }],
     ...db.templates.map(t => ['Plantilla: ' + t.name, () => useTpl(t.id)]),
     ...db.projects.map(p => ['Proyecto: ' + p.name, go('#p-' + p.id)])
@@ -2366,12 +2425,45 @@ async function importTodo(accId) {
 }
 
 /* ---------- ajustes visuales ---------- */
-function applySettings() {
-  const s = db.settings, r = document.documentElement;
-  r.dataset.theme = s.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : s.theme;
-  r.style.setProperty('--accent', s.accent); r.dataset.density = s.density;
-  const m = $('meta[name=theme-color]'); if (m) m.content = r.dataset.theme === 'dark' ? '#0b0e13' : '#151a2b';
+const PAL_L = [['', 'Normal', '#f4f5f8', '#ffffff', '#151a2b'], ['papel', 'Papel', '#f5f0e6', '#fffdf8', '#2a2419'], ['pastel', 'Pastel', 'pastel', '#ffffff', '#151a2b'], ['contraste', 'Contraste', '#ffffff', '#ffffff', '#000000']];
+const PAL_D = [['', 'Normal', '#0f1218', '#181c25', '#e8ebf2'], ['pizarra', 'Pizarra', '#1d232c', '#262e39', '#e6ebf2'], ['cacao', 'Cacao', '#1a1613', '#24201b', '#efe8de'], ['noche', 'Noche pura', '#000000', '#0d0d0f', '#ededf0']];
+function lookCard() {
+  const L = lookNow(); const loc = !!lookLocal();
+  const seg = (k, opts) => `<div class="seg segwrap">${opts.map(([v, n, st]) => `<button class="${(L[k] || '') === v ? 'on' : ''}" data-a="look" data-k="${k}" data-v="${v}" ${st ? `style="${st}"` : ''}>${n}</button>`).join('')}</div>`;
+  const pals = (k, list) => `<div class="palrow">${list.map(([v, n, bg, card, ink]) => `<button class="paltile ${(L[k] || '') === v ? 'on' : ''}" data-a="look" data-k="${k}" data-v="${v}" aria-pressed="${(L[k] || '') === v}"><span class="palprev" style="background:${bg === 'pastel' ? `color-mix(in srgb,${esc(L.accent)} 12%,#f7f7fb)` : bg}"><i style="background:${card};color:${ink}">Aa</i><b style="background:${esc(L.accent)}"></b></span>${n}</button>`).join('')}</div>`;
+  return `<section class="card"><h2>Apariencia</h2>
+    <div class="srow"><span class="grow">Estilo de Hoy</span>${seg('hoy', [['', 'Tarjetas'], ['minimal', 'Minimal'], ['linea', 'Línea del día']])}</div>
+    <div class="srow"><span class="grow">Modo</span>${seg('theme', [['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Como el sistema'], ['hora', 'Según la hora']])}</div>
+    <p class="small muted" style="margin:-6px 0 0">${L.theme === 'hora' ? 'Claro de 8:00 a 20:00 y oscuro el resto.' : L.theme === 'auto' ? 'Sigue el modo claro u oscuro del móvil.' : ''}</p>
+    <div class="f">Estilo claro${pals('pLight', PAL_L)}</div>
+    <div class="f">Estilo oscuro${pals('pDark', PAL_D)}</div>
+    <div class="srow"><span class="grow">Color</span><div class="chips">${COLORS.slice(0, 6).concat(['#db2777', '#059669', '#ea580c', '#4f46e5']).map(c => `<button class="swatch" style="background:${c};${L.accent === c ? 'border-color:var(--ink)' : ''}" data-a="accent" data-c="${c}" aria-label="Color ${c}"></button>`).join('')}<input type="color" value="${esc(L.accent)}" data-ch="accent" aria-label="Otro color" style="width:34px;height:34px;border:0;background:none;padding:0"></div></div>
+    <div class="f">Letra${seg('font', [['', 'Inter'], ['sistema', 'La del móvil', 'font-family:system-ui'], ['libro', 'Libro', 'font-family:Literata,Georgia,serif'], ['redonda', 'Redonda', 'font-family:Nunito,ui-rounded,sans-serif'], ['mono', 'Mono', 'font-family:\'JetBrains Mono\',ui-monospace,monospace']])}</div>
+    <div class="srow"><span class="grow">Tamaño del texto</span>${seg('size', [['s', 'A−'], ['', 'A'], ['l', 'A+'], ['xl', 'A++']])}</div>
+    <div class="srow"><span class="grow">Esquinas</span>${seg('shape', [['recta', 'Rectas'], ['', 'Suaves'], ['redonda', 'Redondas']])}</div>
+    <div class="srow"><span class="grow">Tarjetas</span>${seg('cards', [['', 'Con sombra'], ['plana', 'Planas'], ['tinta', 'Tintadas']])}</div>
+    <div class="srow"><span class="grow">Densidad</span>${seg('density', [['normal', 'Aireada'], ['compact', 'Compacta']])}</div>
+    <label class="srow check"><input type="checkbox" data-a="lookLocalT" ${loc ? 'checked' : ''}><span class="grow">Solo en este dispositivo <span class="small muted">(${loc ? 'este dispositivo tiene su propio aspecto' : 'ahora el aspecto es igual en todos tus dispositivos'})</span></span></label></section>`;
 }
+// Aspecto: se guarda en los ajustes (igual en todos tus dispositivos) o, si eliges «solo en este dispositivo», aquí
+const LOOK_DEF = { hoy: '', theme: 'auto', pLight: '', pDark: '', accent: '#2747d0', density: 'normal', font: '', size: '', shape: '', cards: '' };
+const LOOKK = 'centralita.looklocal';
+function lookLocal() { try { return JSON.parse(localStorage.getItem(LOOKK) || 'null'); } catch (e) { return null; } }
+function lookNow() { const s = db.settings, o = {}; for (const k of Object.keys(LOOK_DEF)) o[k] = s[k] != null && s[k] !== undefined ? s[k] : LOOK_DEF[k]; return Object.assign(o, lookLocal() || {}); }
+function lookMode(L) { if (L.theme === 'hora') { const h = new Date().getHours(); return h >= 8 && h < 20 ? 'light' : 'dark'; } return L.theme === 'auto' || !L.theme ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : L.theme; }
+function setLook(k, v) { const loc = lookLocal(); if (loc) { loc[k] = v; localStorage.setItem(LOOKK, JSON.stringify(loc)); } else db.settings[k] = v; applySettings(); commit(); }
+const FONT_CSS = { libro: 'Literata:opsz,wght@7..72,400;7..72,600;7..72,700', redonda: 'Nunito:wght@400;600;700;800', mono: 'JetBrains+Mono:wght@400;600;700' };
+function applySettings() {
+  const L = lookNow(), r = document.documentElement; const mode = lookMode(L);
+  r.dataset.theme = mode; const pal = mode === 'dark' ? L.pDark : L.pLight;
+  if (pal) r.dataset.palette = pal; else delete r.dataset.palette;
+  r.style.setProperty('--accent', L.accent); r.dataset.density = L.density;
+  for (const k of ['font', 'size', 'shape', 'cards']) { if (L[k]) r.dataset[k] = L[k]; else delete r.dataset[k]; }
+  if (FONT_CSS[L.font] && !document.getElementById('font-' + L.font)) { const ln = document.createElement('link'); ln.id = 'font-' + L.font; ln.rel = 'stylesheet'; ln.href = 'https://fonts.googleapis.com/css2?family=' + FONT_CSS[L.font] + '&display=swap'; document.head.appendChild(ln); }
+  const m = $('meta[name=theme-color]'); if (m) m.content = (getComputedStyle(r).getPropertyValue('--side') || '').trim() || (mode === 'dark' ? '#0b0e13' : '#151a2b');
+  try { localStorage.setItem('centralita.look', JSON.stringify(L)); } catch (e) { /* nada */ }
+}
+setInterval(() => { if (lookNow().theme === 'hora') { const was = document.documentElement.dataset.theme; applySettings(); if (was !== document.documentElement.dataset.theme) render(); } }, 5 * 60000);
 const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return false; [arr[i], arr[j]] = [arr[j], arr[i]]; return true; };
 const reord = arr => arr.forEach((x, i) => { x.ord = i; });
 function toggleMdCheck(text, n) {
@@ -2686,7 +2778,10 @@ function pct30(h) { let s = 0, ok = 0; for (let i = 0; i < 30; i++) { const d = 
 function pHabitos() {
   const hs = db.habits.filter(h => hDays(h).includes(wd(T())));
   return `<section class="card"><div class="card-h"><h2>Hábitos de hoy</h2><a href="#habitos">${db.habits.length ? 'Ver todos' : 'Crear'}</a></div>${gentleHabits()}
-    ${hs.length ? `<div class="hchips">${hs.map(h => { const on = (h.log || {})[T()]; return `<button class="hchip ${on ? 'on' : ''}" data-a="${(h.steps || []).length ? 'openRoutine' : 'hLog'}" data-id="${esc(h.id)}" data-d="${T()}" style="--hc:${esc(h.color || '#0f8a5f')}" aria-pressed="${!!on}">${on ? ic('check', 15) : ''}<span>${esc(h.title)}${(h.steps || []).length && !on ? ` · ${((h.steps_log || {})[T()] || []).length}/${h.steps.length}` : ''}</span><em>${streak(h) ? streak(h) + ' d' : ''}</em></button>`; }).join('')}</div>` : `<p class="empty">${db.habits.length ? 'Hoy no toca ningún hábito.' : 'Estudiar cada día, ajedrez, música, deporte… Crea tus hábitos y sigue tus rachas.'}</p>`}</section>`;
+    ${hs.length ? hChips(hs) : `<p class="empty">${db.habits.length ? 'Hoy no toca ningún hábito.' : 'Estudiar cada día, ajedrez, música, deporte… Crea tus hábitos y sigue tus rachas.'}</p>`}</section>`;
+}
+function hChips(hs) {
+  return `<div class="hchips">${hs.map(h => { const on = (h.log || {})[T()]; return `<button class="hchip ${on ? 'on' : ''}" data-a="${(h.steps || []).length ? 'openRoutine' : 'hLog'}" data-id="${esc(h.id)}" data-d="${T()}" style="--hc:${esc(h.color || '#0f8a5f')}" aria-pressed="${!!on}">${on ? ic('check', 15) : ''}<span>${esc(h.title)}${(h.steps || []).length && !on ? ` · ${((h.steps_log || {})[T()] || []).length}/${h.steps.length}` : ''}</span><em>${streak(h) ? streak(h) + ' d' : ''}</em></button>`; }).join('')}</div>`;
 }
 function vHabitos() {
   const days = [...Array(14)].map((_, i) => addDays(T(), i - 13));
@@ -3023,6 +3118,7 @@ document.addEventListener('click', e => {
     liClear: () => { const l = byId('lists', id); if (!l) return; const before = l.items.slice(); l.items = l.items.filter(x => !x.d); commit(); toast('Quitado lo comprado', 'Deshacer', () => { l.items = before; commit(); }); },
     kMove: () => kMove(id, b.dataset.k),
     pview: () => { ui.pview = b.dataset.k; render(); },
+    tv: () => { ui.tv = b.dataset.k; db.settings.tv = ui.tv; save(); render(); },
     tag: () => { ui.tag = b.dataset.k; ui.tp = null; render(); }
   };
   if (A[a]) A[a]();
@@ -5365,6 +5461,8 @@ function agShift(dir) {
   ui.slide = dir > 0 ? 'from-right' : 'from-left';
   if (ui.agMode === 'dia') ui.day = addDays(ui.day || T(), dir);
   else if (ui.agMode === 'semana') ui.week = addDays(ui.week, 7 * dir);
+  else if (ui.agMode === 'tres') ui.week = addDays(ui.week, 3 * dir);
+  else if (ui.agMode === 'ano') ui.week = (+ui.week.slice(0, 4) + dir) + '-01-01';
   else { const d = fromDs(ui.week); ui.week = ds(new Date(d.getFullYear(), d.getMonth() + dir, 1)); }
   render(); ui.slide = '';
 }
@@ -5464,8 +5562,14 @@ document.addEventListener('click', e => {
     toastAct: () => { const f = toastFn; hideToast(); if (f) f(); },
     prev: () => agShift(-1),
     next: () => agShift(1),
-    thisWeek: () => { ui.day = T(); ui.week = ui.agMode === 'mes' ? T().slice(0, 8) + '01' : mondayOf(T()); render(); },
-    agMode: () => { const was = ui.agMode; ui.agMode = b.dataset.m; if (ui.agMode === 'dia') { ui.day = was === 'dia' ? ui.day : (ui.week <= T() && T() <= addDays(ui.week, was === 'mes' ? 41 : 6) ? T() : ui.week); } else { const ref = was === 'dia' ? (ui.day || T()) : ui.week; ui.week = ui.agMode === 'semana' ? mondayOf(ref) : ref.slice(0, 8) + '01'; } render(); },
+    thisWeek: () => { ui.day = T(); ui.week = ui.agMode === 'mes' ? T().slice(0, 8) + '01' : ui.agMode === 'tres' ? T() : ui.agMode === 'ano' ? T().slice(0, 4) + '-01-01' : mondayOf(T()); render(); },
+    gotoMonth: () => { ui.agMode = 'mes'; ui.week = b.dataset.d; render(); },
+    agMode: () => { const was = ui.agMode; ui.agMode = b.dataset.m; db.settings.agLast = ui.agMode;
+      const span = { dia: 0, tres: 2, semana: 6, mes: 41, ano: 365 }[was] || 6; const inView = was !== 'dia' && ui.week <= T() && T() <= addDays(ui.week, span);
+      const ref = was === 'dia' ? (ui.day || T()) : inView ? T() : ui.week;
+      if (ui.agMode === 'dia') ui.day = was === 'dia' ? ui.day : ref;
+      else ui.week = ui.agMode === 'semana' ? mondayOf(ref) : ui.agMode === 'tres' ? ref : ui.agMode === 'ano' ? ref.slice(0, 4) + '-01-01' : ref.slice(0, 8) + '01';
+      save(); render(); },
     gotoDay: () => { ui.agMode = 'dia'; ui.day = b.dataset.d; if (ui.view !== 'agenda') location.hash = '#agenda'; else render(); },
     slotNew: () => { const d = b.dataset.d, t = b.dataset.t, e = b.dataset.e; openSheet(`<h2>Hueco libre · ${esc(t)}–${esc(e)}</h2><p class="small muted" style="margin:0">${esc(cap(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })))} · ${esc(minLabel(toMin(e) - toMin(t)))} libres</p>
       ${(() => { const c = planCandidates(d).filter(x => !x.time).slice(0, 6); return c.length ? `<div class="sec">Meter aquí una tarea</div>${c.map(x => `<button class="srow linkrow" data-a="slotTask" data-id="${esc(x.id)}" data-d="${esc(d)}" data-t="${esc(t)}"><span class="grow">${md1(x.title)}</span><span class="small muted">${x.est ? minLabel(x.est) : ''}</span></button>`).join('')}` : ''; })()}
@@ -5493,9 +5597,11 @@ document.addEventListener('click', e => {
     linkUp: () => { if (move(db.links, +b.dataset.i, -1)) { reord(db.links); commit(); } }, linkDown: () => { if (move(db.links, +b.dataset.i, 1)) { reord(db.links); commit(); } },
     panelUp: () => { move(db.settings.panels, +b.dataset.i, -1); commit(); }, panelDown: () => { move(db.settings.panels, +b.dataset.i, 1); commit(); },
     projLinkDel: () => { const p = proj(id); p.links = p.links.filter((_, i) => i !== +b.dataset.i); commit(); },
-    theme: () => { db.settings.theme = b.dataset.k; applySettings(); commit(); },
-    accent: () => { db.settings.accent = b.dataset.c; applySettings(); commit(); },
-    density: () => { db.settings.density = b.dataset.k; applySettings(); commit(); },
+    theme: () => setLook('theme', b.dataset.k),
+    accent: () => setLook('accent', b.dataset.c),
+    density: () => setLook('density', b.dataset.k),
+    look: () => setLook(b.dataset.k, b.dataset.v),
+    lookLocalT: () => { if (lookLocal()) localStorage.removeItem(LOOKK); else localStorage.setItem(LOOKK, JSON.stringify(lookNow())); applySettings(); commit(); },
     export: exportData,
     wipe: () => {
       if (!wipeArmed) { wipeArmed = true; b.textContent = 'Pulsa otra vez para borrarlo todo'; setTimeout(() => { wipeArmed = false; if (b.isConnected) b.textContent = 'Borrar todo'; }, 4000); return; }
@@ -5620,7 +5726,7 @@ document.addEventListener('change', e => {
   if (t.name === 'repeat' && t.type === 'radio') { $$('[data-show]', panel).forEach(el => { el.hidden = el.dataset.show !== t.value; }); }
   if (t.name === 'cal' && t.tagName === 'SELECT') { const sh = (sel, on) => { const el = $(sel, panel); if (el) el.hidden = !on; }; sh('[data-cal-local]', t.value === 'local'); sh('[data-cal-g]', /^gx?[:|]/.test(t.value)); sh('[data-cal-ms]', /^ms:/.test(t.value)); }
   if (t.dataset.ch === 'panel') { const p = db.settings.panels.find(p => p.id === t.dataset.id); p.on = t.checked; commit(); }
-  if (t.dataset.ch === 'accent') { db.settings.accent = t.value; applySettings(); commit(); }
+  if (t.dataset.ch === 'accent') setLook('accent', t.value);
   if (t.dataset.ch === 'import' && t.files[0]) importData(t.files[0]);
   if (t.dataset.ch === 'impCal' && t.files[0]) { const f0 = t.files[0]; t.value = ''; f0.text().then(txt => calImportPreview(f0.name, txt)).catch(() => toast('No he podido leer el archivo')); }
   if (t.dataset.ch === 'whoCal') { const m = whoMap(); if (t.value === 'yo') delete m[t.dataset.k]; else m[t.dataset.k] = t.value; commit(); return; }
