@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.28.0';
+const VERSION = '6.28.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -282,8 +282,7 @@ function whoOf(e) {
   if (e.ics) return e.pareja ? 'pareja' : e.free ? 'nada' : 'yo';
   return m[whoCal(e.src, e.cal)] || (e.free ? 'nada' : 'yo');
 }
-const pjName = () => pj().name || 'tu pareja';
-const WHO_OPTS = () => [['yo', 'Me ocupa'], ['pareja', 'Lo hace ' + pjName()], ['nada', 'No me ocupa (solo es un recordatorio)']];
+const WHO_OPTS = () => [['yo', 'Me ocupa'], ['pareja', 'Lo hace mi pareja'], ['nada', 'No me ocupa (solo es un recordatorio)']];
 function remOf(it) {
   let v;
   if (it.k === 'task') v = (byId('tasks', it.id) || {}).remind;
@@ -509,7 +508,7 @@ function agendaOn(d) {
     if (d === eEnd) return Object.assign(base, { start: '', end: '', sub: ['continúa · termina a las ' + e.end, base.sub].filter(Boolean).join(' · '), bs: 0, be: toMin(e.end) });
     return Object.assign(base, { start: '', end: '', sub: ['continúa · todo el día', base.sub].filter(Boolean).join(' · '), bs: 0, be: 1440 });
   };
-  const whoB = (e, base) => { const w = whoOf(e); if (w === 'yo') return base; return Object.assign(base, { free: true, pareja: w === 'pareja', who: w, sub: [w === 'pareja' ? 'de ' + pjName() : '', base.sub].filter(Boolean).join(' · ') }); };
+  const whoB = (e, base) => { const w = whoOf(e); if (w === 'yo') return base; return Object.assign(base, { free: true, pareja: w === 'pareja', who: w, sub: [w === 'pareja' ? 'de tu pareja' : '', base.sub].filter(Boolean).join(' · ') }); };
   const items = eventsOn(d).map(e => whoB(e, span(e, { k: 'event', id: e.id, title: e.title, start: e.allDay ? '' : e.start || '', end: e.allDay ? '' : e.end || '', color: e.color || (e.repeat === 'weekly' ? '#64748b' : COLORS[0]), sub: [e.place, e.repeat === 'weekly' ? 'horario fijo' : ''].filter(Boolean).join(' · ') })));
   for (const e of extEventsOn(d)) items.push(whoB(e, span(e, { k: 'ext', id: evKey(e), title: e.title, start: e.start, end: e.end, color: e.color, sub: [e.place, e.calName].filter(Boolean).join(' · '), allDay: e.allDay, src: e.src, cal: e.cal, free: false, pareja: false, ics: !!e.ics })));
   for (const t of db.tasks) if (t.plan === d && t.time) {
@@ -1149,7 +1148,7 @@ function googleCard() {
     ${encRow()}
     <div class="sec">Calendarios que se muestran</div>
     ${g.cals.map(c => `<label class="srow check"><input type="checkbox" data-ch="calOn" data-src="g" data-id="${esc(c.id)}" ${c.on !== false ? 'checked' : ''}><i class="dot" style="background:${esc(c.color)};width:12px;height:12px"></i><span class="grow">${esc(c.name)}</span>${c.primary ? '<span class="small muted">principal</span>' : ''}</label>`).join('') || '<p class="empty">Cargando calendarios…</p>'}
-    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Para organizar tu día, la carga de la semana y los huecos juntos. «Es de ${esc(pjName())}» la ocupa a ella pero no a ti. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
+    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Para organizar tu día, la carga de la semana y los huecos juntos. «Es de mi pareja» cuenta al buscar huecos juntos, pero no te ocupa a ti. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="blocks" ${g.blocks ? 'checked' : ''}><span class="grow">Copiar los bloques de trabajo a Google Calendar <span class="small muted">(salen en Samsung y en el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="tasksMirror" ${g.tasksMirror ? 'checked' : ''}><span class="grow">Copiar las tareas con fecha a Google Tasks <span class="small muted">(para el widget)</span></span></label>
     <label class="srow check"><input type="checkbox" data-ch="gopt" data-k="mail" ${g.mail ? 'checked' : ''}><span class="grow">Mostrar mi Gmail</span></label>
@@ -1255,7 +1254,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.27.1', 'Billetes compartidos sin repetir', ['Al guardar un billete en el calendario compartido podía crearse el evento dos veces (si subir el PDF tardaba): ya no', 'Los repetidos que ya hubiera se quitan solos en la siguiente sincronización', 'Un billete sin hora va pegado a su evento de todo el día, en vez de salir dos veces']],
-  ['6.28', 'Qué cuenta como ocupado', ['Cada evento tiene «Mi tiempo»: me ocupa, lo hace tu pareja o no me ocupa (solo un recordatorio). En los que se repiten vale para toda la serie', 'Lo que hace tu pareja sale con «de …» y no cuenta para organizar tu día ni para la carga de la semana, pero sí para «Buscar un hueco juntos» (ella está ocupada)', 'Calendario a calendario, en «Buscar un hueco juntos» o en Ajustes → Google: «Qué cuenta como ocupado»', 'Los eventos que en Google Calendar están como «Disponible» ya no te ocupan']],
+  ['6.28.1', 'Qué cuenta como ocupado', ['Cada evento tiene «Mi tiempo»: me ocupa, lo hace tu pareja o no me ocupa (solo un recordatorio). En los que se repiten vale para toda la serie', 'Lo que hace tu pareja sale con «de …» y no cuenta para organizar tu día ni para la carga de la semana, pero sí para «Buscar un hueco juntos»', 'Calendario a calendario, en «Buscar un hueco juntos» o en Ajustes → Google: «Qué cuenta como ocupado»', 'Los eventos que en Google Calendar están como «Disponible» ya no te ocupan']],
   ['6.27', 'Añadir desde el mes y huecos juntos', ['En la lista de debajo del mes, cada día con cosas tiene un + bajo la fecha para añadir algo ese día; los días libres siguen con «Libre · añadir»', '«Buscar un hueco juntos» usa lo que ya tiene Centralita: tu agenda, el calendario compartido y, si lo añades, el calendario de tu pareja por enlace. Ya no pide permisos de Google', 'El botón «Horario fijo» de la agenda queda alineado con los demás']],
   ['6.26.1', 'Mes en la tablet', ['En la tablet y el ordenador, tocar un día del mes ya no te cambia a la semana: lo marca y enseña debajo ese día y los siguientes', 'Arriba de esa lista, «Ver el día» y «Ver la semana» por si quieres ir a ellos']],
   ['6.26', 'Vista mes nueva', ['Cada día enseña sus eventos como etiquetas con el color de su calendario (fondo suave y un filo fino del color)', 'Lo que dura varios días (un viaje, la semana de exámenes…) es una barra que une los días, arriba y en color pleno; si cruza de semana, sigue en la siguiente', 'En el móvil, al tocar un día, debajo del mes salen ese día y los siguientes con sus horas y los nombres enteros; en el ordenador, tocar un día sigue llevando a su semana', 'Arreglo: los eventos de todo el día con «Termina el» no salían el último día']],
@@ -1607,7 +1606,7 @@ function fixedList() {
 /* ---------- huecos libres de los dos ---------- */
 // «Qué cuenta como ocupado», calendario a calendario (lo marcado en un evento suelto manda sobre esto)
 function whoCalsHtml() {
-  const rows = []; const optsW = cur => WHO_OPTS().map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(v === 'nada' ? 'No me ocupa' : v === 'pareja' ? 'Es de ' + pjName() : n)}</option>`).join('');
+  const rows = []; const optsW = cur => WHO_OPTS().map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${esc(v === 'nada' ? 'No me ocupa' : v === 'pareja' ? 'Es de mi pareja' : n)}</option>`).join('');
   const row = (color, name, sel) => `<label class="srow whorow"><i class="dot" style="background:${esc(color)};width:12px;height:12px"></i><span class="grow">${esc(name)}</span>${sel}</label>`;
   const add = (src, c) => { if (c.on === false) return; rows.push(row(c.color, c.name, `<select data-ch="whoCal" data-k="${esc(whoCal(src, c.id))}" aria-label="Cómo cuenta ${esc(c.name)}">${optsW(whoMap()[whoCal(src, c.id)] || 'yo')}</select>`)); };
   if (gConnected()) gs().cals.forEach(c => add('g', c));
@@ -1623,7 +1622,7 @@ function huecosSheet() {
     <div class="row"><label class="f">Cuándo<select name="days"><option value="7">Próximos 7 días</option><option value="14">Próximas 2 semanas</option><option value="30">Próximo mes</option></select></label>
       <label class="f">Franja<select name="win"><option value="tarde">Tardes (17–23 h)</option><option value="finde">Fines de semana (10–23 h)</option><option value="todo">Cualquier día (9–23 h)</option></select></label>
       <label class="f">Duración<select name="dur"><option value="60">1 hora</option><option value="120" selected>2 horas</option><option value="180">3 horas</option><option value="300">Media jornada</option></select></label></div>
-    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Lo de ${esc(pjName())} la ocupa a ella (sale en los huecos juntos) pero no cuenta para tu tiempo al organizar tu día. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
+    <details class="whobox"><summary>Qué cuenta como ocupado</summary><p class="small muted" style="margin:0">Lo de tu pareja cuenta al buscar huecos juntos, pero no para tu tiempo al organizar tu día. Un evento suelto se cambia abriéndolo, en «Mi tiempo».</p>${whoCalsHtml()}</details>
     <div class="foot"><span class="grow"></span><button type="button" class="btn" data-a="close">Cerrar</button><button class="btn pri" type="submit">Buscar</button></div>
     <div id="huecosRes" class="results" aria-live="polite"></div></form>`, { kind: 'huecos' });
 }
