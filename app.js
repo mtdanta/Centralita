@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.32.0';
+const VERSION = '6.32.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1299,7 +1299,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
-  ['6.32.0', 'Tu CV, también de vuelta', ['En Carrera → CV hay un botón nuevo, «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es distinto y lo pone aquí igual', 'Si tu web tiene un diseño hecho a mano, publicar solo cambia los PDF del CV y no toca las secciones de la página']],
+  ['6.32', 'Traer el CV de tu web', ['Carrera → CV → «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es nuevo, qué cambia y qué se quita, y lo deja aquí igual que en la web (se puede deshacer)', 'Si tu web tiene secciones hechas a mano, publicar solo actualiza los PDF del CV y no toca esas secciones']],
   ['6.31.2', 'Mes más limpio', ['Los títulos de la vista mes ya no se cortan de golpe: en el ordenador acaban en «…» y en el móvil se difuminan dentro de su color', 'Las barras de varios días ya no chocan con los bordes del calendario: si siguen en la otra semana, lo indican con el borde recto y un margen']],
   ['6.31.1', 'Más sencillo', ['Fuera la barra de carga de las semanas (holgada, justa, pasada) y «Mi tiempo» / «Qué cuenta como ocupado»: buscar huecos juntos vuelve a funcionar como antes']],
   ['6.31', 'Más aspectos y más vistas', ['Ajustes → Apariencia: modo claro, oscuro, como el sistema o según la hora (claro de 8 a 20)', 'Estilos claros (Normal, Papel, Pastel, Contraste) y oscuros (Normal, Pizarra, Cacao, Noche pura), más colores', 'Letra (Inter, la del móvil, Libro, Redonda, Mono), tamaño del texto, esquinas rectas, suaves o redondas, y tarjetas con sombra, planas o tintadas', '«Solo en este dispositivo»: por ejemplo, oscuro en la tablet y claro en el móvil', 'Hoy en tres estilos: Tarjetas, Minimal (ahora, lo siguiente y tres tareas) y Línea del día', 'Agenda: vistas de 3 días y de Año (cada día con el color de lo cargado que está); recuerda la última que usaste', 'Tareas: verlas en lista, por proyecto o en una matriz urgente/importante']],
@@ -4120,7 +4120,7 @@ function cCV() {
   const l = ui.cvl || 'es'; const gh = ghCfg();
   return `<div class="toolbar"><div class="seg"><button class="${l === 'es' ? 'on' : ''}" data-a="cvLang" data-k="es">Español</button><button class="${l === 'en' ? 'on' : ''}" data-a="cvLang" data-k="en">English</button></div><span class="grow"></span>
       <button class="btn sm" data-a="cvHead">${ic('ajustes', 15)}Datos personales</button><button class="btn sm" data-a="cvTexDl" data-k="${l}">Descargar .tex</button><button class="btn sm" data-a="aneca">Resumen ANECA</button>
-      <button class="btn sm" data-a="cvPull">Traer de mi web</button><button class="btn sm" data-a="ghPreview">${ic('ojo', 15)}Vista previa</button>${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
+      <button class="btn sm" data-a="cvPull">${ic('sync', 15)}Traer de mi web</button><button class="btn sm" data-a="ghPreview">${ic('ojo', 15)}Vista previa</button>${gh.token ? `<button class="btn sm pri" data-a="ghPublish">${ic('web', 15)}Publicar en mi web</button>` : `<button class="btn sm pri" data-a="ghConnect">${ic('web', 15)}Conectar mi web</button>`}</div>
     ${gh.token && cvDoc().edited > (gh.published || 0) ? `<p class="small next" style="margin:0 0 8px">Tienes cambios sin publicar en tu web.</p>` : gh.published ? `<p class="small muted" style="margin:0 0 8px">Publicado en tu web ${esc(ago(gh.published))}.</p>` : ''}
     ${cv.sections.map((s, si) => { const es = s.entries || []; return `<section class="card cvsec ${s.cv === false ? 'webonly' : ''}"><div class="card-h"><h2>${esc(L2(s.title, l))}</h2><span class="small muted">${s.cv === false ? 'solo en la web, no sale en el CV' : ''}${s.web ? ` · web: ${esc((WEB_T.find(w => w[0] === s.web) || [])[1] || s.web)}` : ''}</span><span class="grow"></span>
       <button class="mini" data-a="cvSecUp" data-id="${esc(s.id)}" aria-label="Subir sección" ${si ? '' : 'disabled'}>${ic('up', 14)}</button><button class="mini" data-a="cvSecEdit" data-id="${esc(s.id)}" aria-label="Editar sección">${ic('lapiz', 14)}</button></div>
@@ -4320,27 +4320,29 @@ async function ghPreview() {
 const cvRepo = () => { const c = ghCfg(), cv = cvData() || {}; if (c.repo || cv.repo) return c.repo || cv.repo; const w = String(L2((cv.header || {}).web, 'es')).replace(/^https?:\/\//, '').replace(/\/.*$/, ''); const m = w.match(/^([\w-]+)\.github\.io$/i); return m ? `${m[1]}/${w}` : ''; };
 const cvCanon = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).filter(q => v[q] !== '' && v[q] !== false && v[q] != null || q === 'cv' || q === 'web' || q === 'syncWeb').sort().map(q => [q, v[q]])) : v));
 function cvDiff(a, b) {
-  const flat = cv => { const o = new Map(); for (const s of cv.sections || []) { o.set('§' + s.id, { n: L2(s.title, 'es') || L2(s.title, 'en'), v: cvCanon(Object.assign({}, s, { entries: (s.entries || []).map(e => e.id) })) }); for (const e of s.entries || []) o.set(s.id + '/' + e.id, { n: `${L2(s.title, 'es') || L2(s.title, 'en')}: ${(L2(e.title, 'es') || L2(e.title, 'en') || String(L2(e.desc, 'es') || L2(e.desc, 'en')).split('\n')[0]).replace(/\*/g, '').slice(0, 80)}`, v: cvCanon(e) }); } return o; };
+  const flat = cv => { const o = new Map(); for (const s of cv.sections || []) { o.set('§' + s.id, { n: L2(s.title, 'es') || L2(s.title, 'en'), v: cvCanon(Object.assign({}, s, { entries: 0 })), ord: (s.entries || []).map(e => e.id) }); for (const e of s.entries || []) o.set(s.id + '/' + e.id, { n: `${L2(s.title, 'es') || L2(s.title, 'en')}: ${(L2(e.title, 'es') || L2(e.title, 'en') || String(L2(e.desc, 'es') || L2(e.desc, 'en')).split('\n')[0]).replace(/\*/g, '').slice(0, 80)}`, v: cvCanon(e) }); } return o; };
   const A = flat(a), B = flat(b), out = [];
   for (const [k, x] of B) if (!A.has(k)) out.push(['Nuevo', x.n]); else if (A.get(k).v !== x.v) out.push(['Cambia', x.n]);
+    else if (x.ord && A.get(k).ord) { const a = A.get(k).ord.filter(i => x.ord.includes(i)), b = x.ord.filter(i => a.includes(i)); if (a.join() !== b.join()) out.push(['Cambia', x.n + ' (el orden)']); }
   for (const [k, x] of A) if (!B.has(k)) out.push(['Se quita', x.n]);
   if (cvCanon(Object.assign({}, a, { sections: 0 })) !== cvCanon(Object.assign({}, b, { sections: 0 }))) out.push(['Cambia', 'Datos personales y ajustes']);
   return out;
 }
 async function cvPull() {
   const repo = cvRepo(); if (!repo) return toast('No sé cuál es tu web: escríbela en Datos personales');
-  openSheet('<h2>Traer de mi web</h2><div class="spinner" aria-hidden="true"></div><p class="small muted">Mirando el CV que hay en tu web</p>');
+  openSheet(`<h2>${ic('sync', 18)} Traer de mi web</h2><div class="spinner" aria-hidden="true"></div><p class="small muted">Mirando el CV que hay en tu web…</p>`);
   try {
     const raw = await ghFile(repo, 'centralita/cv.json'); if (!raw) throw new Error('tu web todavía no tiene un CV de la Centralita');
     const cv = JSON.parse(raw); if (!cv || !Array.isArray(cv.sections)) throw new Error('el CV de la web no se puede leer');
     const d = cvDiff(cvData(), cv);
     if (!d.length) { closeSheet(); return toast('Ya son iguales: no hay nada que traer'); }
     ui.cvPulled = cv;
-    openSheet(`<h2>Traer de mi web</h2><p class="small" style="margin:0">El CV de tu web es distinto del que tienes aquí. Si lo traes, se queda como en la web:</p>
-      <ul class="small" style="margin:8px 0;padding-left:1.2em">${d.map(([t, n]) => `<li><b>${t}</b> · ${esc(n)}</li>`).join('')}</ul>
-      <p class="small muted" style="margin:0">Lo que hayas cambiado aquí en esos apartados y no hayas publicado se pierde.</p>
-      <div class="foot"><button class="btn" data-a="close">Dejarlo como está</button><span class="grow"></span><button class="btn pri" data-a="cvPullGo">Traer</button></div>`);
-  } catch (e) { openSheet(`<h2>Traer de mi web</h2><p class="small">No se ha podido: ${esc(e.message || String(e))}</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); }
+    const tag = { 'Nuevo': 'nuevo', 'Cambia': 'cambia', 'Se quita': 'quita' };
+    openSheet(`<h2>${ic('sync', 18)} Traer de mi web</h2><p class="small muted" style="margin:0">El CV de tu web no es igual que el de aquí. Si lo traes, la Centralita se queda como la web. Esto es lo que cambia:</p>
+      <ul class="cvdiff">${d.map(([t, n]) => `<li><span class="cvtag ${tag[t] || ''}">${t}</span><span>${esc(n)}</span></li>`).join('')}</ul>
+      <p class="small muted" style="margin:0">Si aquí tenías cambios sin publicar en esos apartados, se pierden. Después puedes deshacerlo.</p>
+      <div class="foot"><span class="grow"></span><button class="btn" data-a="close">Dejarlo como está</button><button class="btn pri" data-a="cvPullGo">Traer</button></div>`);
+  } catch (e) { openSheet(`<h2>${ic('sync', 18)} Traer de mi web</h2><p class="small" style="margin:0">${e.status === 401 ? 'El permiso de GitHub ha caducado: vuelve a conectar tu web.' : 'No se ha podido: ' + esc(e.message || String(e))}</p><div class="foot"><span class="grow"></span><button class="btn" data-a="close">Cerrar</button></div>`); }
 }
 function cvPullGo() {
   const cv = ui.cvPulled; if (!cv) return; const old = cvData(); ui.cvPulled = null;
