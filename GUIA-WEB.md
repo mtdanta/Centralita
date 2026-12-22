@@ -29,3 +29,8 @@ El token se guarda solo en ese dispositivo. Si caduca, la app te lo dirá: gener
 ## Si algo falla
 - Si una fórmula tiene un error de LaTeX, el aviso de «Publicando…» te enlaza al detalle. Corrígela y vuelve a publicar: tu web sigue como estaba hasta entonces.
 - El último `.tex` generado queda en `centralita/out/` de tu web, por si alguna vez quieres abrirlo en Overleaf.
+
+## Si el CV se cambia fuera de la Centralita
+Pulsa **Carrera → CV → Traer de mi web**. Te enseña qué es distinto y, si aceptas, el CV de la app se queda como el de la web.
+
+Si las secciones de tu web están marcadas como hechas a mano (`data-manual`), publicar solo cambia los PDF del CV: la página no se toca.
