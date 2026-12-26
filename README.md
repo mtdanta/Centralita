@@ -110,10 +110,10 @@ Salió de un segundo comité: un científico cognitivo, un diseñador de interac
 
 ## Etapa 6.2 · Seguridad (v6.2)
 - **Bloqueo con PIN, y huella o cara si el dispositivo lo permite.** Al activarlo, tus datos, la caché del correo, las sesiones de Google y Microsoft, el permiso de GitHub y las copias diarias se guardan cifrados en el dispositivo (AES-GCM 256).
-  - La clave sale de tu PIN (PBKDF2, 400 000 iteraciones) o de tu huella (WebAuthn PRF).
+  - La clave sale de tu PIN (PBKDF2, 600 000 iteraciones) o de tu huella (WebAuthn PRF).
   - Se vuelve a bloquear sola al volver a la app tras el tiempo que elijas.
   - Si fallas el PIN varias veces seguidas, hay que esperar cada vez más para volver a probar.
-- **Política de seguridad del navegador (CSP):** la app solo carga código de sí misma y de jsDelivr, y solo envía datos a Google, Microsoft, GitHub, arXiv y tu Worker de avisos.
+- **Política de seguridad del navegador (CSP):** la app solo carga código de sí misma y, de jsDelivr, las versiones exactas de KaTeX y del lector de fotos (Tesseract), y solo envía datos a Google, Microsoft, GitHub, arXiv y tu Worker de avisos.
 - **Verificación de integridad (SRI):** KaTeX y el lector de fotos solo se usan si coinciden byte a byte con la versión revisada.
 
 ## Etapa 6.3 · Correo y cuentas (v6.3)
