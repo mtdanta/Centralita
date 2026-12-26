@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.32.1';
+const VERSION = '6.32.2';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1299,6 +1299,7 @@ async function diagSheet() {
     <div class="foot"><button class="btn" data-a="diagClear">Borrar registro</button><span class="grow"></span><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="diagCopy">Copiar informe</button></div>`);
 }
 const CHANGELOG = [
+  ['6.32.2', 'Seguridad más ajustada', ['La app solo admite las versiones exactas de las dos librerías externas que usa (fórmulas y lector de fotos)', 'Con el bloqueo activado, también se cifra la lista de lo que falta por borrar en Google', 'La conexión con Google usa un código de comprobación más difícil de adivinar']],
   ['6.32', 'Traer el CV de tu web', ['Carrera → CV → «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es nuevo, qué cambia y qué se quita, y lo deja aquí igual que en la web (se puede deshacer)', 'Si tu web tiene secciones hechas a mano, publicar solo actualiza los PDF del CV y no toca esas secciones']],
   ['6.31.2', 'Mes más limpio', ['Los títulos de la vista mes ya no se cortan de golpe: en el ordenador acaban en «…» y en el móvil se difuminan dentro de su color', 'Las barras de varios días ya no chocan con los bordes del calendario: si siguen en la otra semana, lo indican con el borde recto y un margen']],
   ['6.31.1', 'Más sencillo', ['Fuera la barra de carga de las semanas (holgada, justa, pasada) y «Mi tiempo» / «Qué cuenta como ocupado»: buscar huecos juntos vuelve a funcionar como antes']],
@@ -1783,8 +1784,8 @@ function nextWeekday(from, days) { for (let i = 0; i < 7; i++) { const d = addDa
 
 /* ---------- borrar con deshacer ---------- */
 const PENDING = 'centralita.gpending';
-const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING) || '[]'); } catch (e) { return []; } };
-const addPending = x => { const p = pending(); p.push(x); localStorage.setItem(PENDING, JSON.stringify(p)); };
+const pending = () => { try { return JSON.parse(LS.get(PENDING) || '[]'); } catch (e) { return []; } };
+const addPending = x => { const p = pending(); p.push(x); LS.set(PENDING, JSON.stringify(p)); };
 const undos = []; // los últimos 20 borrados se pueden deshacer, uno tras otro
 function remove(col, id) {
   const i = db[col].findIndex(x => x.id === id); if (i < 0) return;
@@ -2181,7 +2182,7 @@ async function pushBlocks() {
   const g = gs();
   const t0 = targetCal(); const target = t0 && splitTarget(t0).src === 'g' ? splitTarget(t0).cal : (gs().cals.find(c => c.primary && c.writable) || {}).id;
   for (const x of pending().filter(x => x.t === 'event')) await G.cal.remove(x.cal, x.id);
-  localStorage.setItem(PENDING, JSON.stringify(pending().filter(x => x.t !== 'event')));
+  LS.set(PENDING, JSON.stringify(pending().filter(x => x.t !== 'event')));
   if (!g.blocks || !target) return;
   for (const t of db.tasks) {
     const want = !!(t.plan && t.time && !t.done);
@@ -2206,7 +2207,7 @@ async function mirrorTasks() {
   try { remote = await G.tasks.all(g.tasksList); }
   catch (e) { if (e.code !== 404) throw e; g.tasksList = await G.tasks.ensureList(); remote = await G.tasks.all(g.tasksList); }
   for (const x of pending().filter(x => x.t === 'task')) await G.tasks.remove(g.tasksList, x.id);
-  localStorage.setItem(PENDING, JSON.stringify(pending().filter(x => x.t !== 'task')));
+  LS.set(PENDING, JSON.stringify(pending().filter(x => x.t !== 'task')));
   const byG = new Map(remote.map(r => [r.id, r]));
   const list = db.tasks.slice();
   for (const t of list) {

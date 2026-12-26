@@ -50,7 +50,7 @@
 
   /** Lleva a Google para iniciar sesión (o renovar en silencio con silent=true) */
   function signIn({ clientId, silent, hint, extra }) {
-    const state = Math.random().toString(36).slice(2);
+    const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     sessionStorage.setItem(ST, JSON.stringify({ state, back: location.hash || '#hoy', silent: !!silent, extra: !!extra, hint: hint || '' }));
     const p = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri(), response_type: 'token', scope: extra ? SCOPES_X : SCOPES,
