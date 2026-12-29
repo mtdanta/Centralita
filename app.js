@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.33.0';
+const VERSION = '6.33.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1302,6 +1302,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.32.2', 'Seguridad más ajustada', ['La app solo admite las versiones exactas de las dos librerías externas que usa (fórmulas y lector de fotos)', 'Con el bloqueo activado, también se cifra la lista de lo que falta por borrar en Google', 'La conexión con Google usa un código de comprobación más difícil de adivinar']],
+  ['6.33.1', 'Botones de las listas', ['En el móvil, «Volver a la lista», «Quitar lo comprado» y «Empezar de nuevo» ya parecen botones (con el color de la lista), y los de abrir y editar se ven mejor']],
   ['6.33', 'Listas más cómodas', ['Toca el nombre de una lista (o ⤢) y se abre en grande, a pantalla completa, con la caja de añadir siempre abajo: escribe, Intro, y sigue escribiendo', 'Pega varias cosas a la vez (una por línea, con guiones o números) y se añaden todas', 'Fija una lista en Hoy, con su casilla de añadir, o arriba del todo en Listas: con la chincheta de la lista en grande o en su lápiz']],
   ['6.32', 'Traer el CV de tu web', ['Carrera → CV → «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es nuevo, qué cambia y qué se quita, y lo deja aquí igual que en la web (se puede deshacer)', 'Si tu web tiene secciones hechas a mano, publicar solo actualiza los PDF del CV y no toca esas secciones']],
   ['6.31.2', 'Mes más limpio', ['Los títulos de la vista mes ya no se cortan de golpe: en el ordenador acaban en «…» y en el móvil se difuminan dentro de su color', 'Las barras de varios días ya no chocan con los bordes del calendario: si siguen en la otra semana, lo indican con el borde recto y un margen']],

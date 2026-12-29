@@ -1192,3 +1192,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lfadd textarea{width:auto;height:44px;min-height:44px}
 .ldone summary::before{margin-right:4px}
 .panel form.lfadd{flex-direction:row;align-items:flex-end}
+/* 6.33.1: botones de las listas más claros en el móvil */
+.lacts .btn{background:color-mix(in srgb,var(--lc) 10%,var(--card));color:color-mix(in srgb,var(--lc) 72%,var(--ink));border:1px solid color-mix(in srgb,var(--lc) 26%,transparent);border-radius:99px;font-weight:600;min-height:36px;padding:0 14px}
+.lacts .btn:active{background:color-mix(in srgb,var(--lc) 18%,var(--card))}
+.lhead .mini{width:36px;height:36px;border:0;border-radius:50%;opacity:1;background:color-mix(in srgb,var(--lc) 10%,transparent);color:color-mix(in srgb,var(--lc) 70%,var(--ink));box-shadow:none}
+.lfhead .iconbtn{border-radius:50%}
+@media (hover:none){.litems .lx{opacity:.6}}
