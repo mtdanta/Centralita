@@ -1204,3 +1204,15 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lsinvb{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .lsinvb .pri{background:var(--lc);border-color:var(--lc)}
 @media (min-width:700px){.lsinv{grid-template-columns:auto 1fr auto}.lsinvb{grid-column:auto}}
+/* 6.34.1: lista en grande con teclado y nombres largos */
+.sheet.lfull .panel{height:var(--vvh,100dvh)}
+@media (min-width:900px){.sheet.lfull .panel{height:min(860px,calc(var(--vvh,100dvh) - 48px))}}
+.sheet.lfull{height:var(--vvh,100dvh);top:0;bottom:auto}
+.lfhead .iconbtn{flex:none;width:42px;height:42px}
+.lfhead .lfpin summary.iconbtn{width:42px;height:42px}
+.lfhead .lemo{flex:none}
+.lfhead h2{font-size:clamp(17px,4.6vw,20px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.lfhead>.grow .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lfhead{gap:8px}
+.lfhead .lfpin{flex:none}.lfhead>.grow{flex:1;min-width:0}
+@media (max-width:420px){.lfhead .lemo{width:34px;height:34px;font-size:18px;border-radius:10px}.lfhead .iconbtn,.lfhead .lfpin summary.iconbtn{width:38px;height:38px}.lfhead{gap:6px;padding-left:10px;padding-right:10px}}

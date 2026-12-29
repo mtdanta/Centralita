@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.34.0';
+const VERSION = '6.34.1';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1302,6 +1302,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.32.2', 'Seguridad más ajustada', ['La app solo admite las versiones exactas de las dos librerías externas que usa (fórmulas y lector de fotos)', 'Con el bloqueo activado, también se cifra la lista de lo que falta por borrar en Google', 'La conexión con Google usa un código de comprobación más difícil de adivinar']],
+  ['6.34.1', 'Lista en grande en el móvil', ['Con el teclado abierto, la caja de añadir se queda justo encima del teclado en vez de esconderse debajo', 'Los botones de arriba ya no se deforman con nombres largos, y el título largo ocupa como mucho dos líneas']],
   ['6.34', 'Compartir listas sin códigos', ['Si tenéis el calendario compartido elegido (Ajustes → Cuentas), «Compartir con mi pareja» la pone ahí y a tu pareja le aparece sola en Listas: «Añadir a mis listas» y listo. Sin Worker ni invitaciones que copiar', 'Lo que apunta o tacha uno le llega al otro; si los dos cambiáis algo a la vez, se juntan los cambios', 'La lista vive en un evento escondido del calendario compartido (el 1 de enero de 2000): si lo borras, deja de estar compartida', 'Botón de compartir también en la lista en grande']],
   ['6.33.1', 'Botones de las listas', ['En el móvil, «Volver a la lista», «Quitar lo comprado» y «Empezar de nuevo» ya parecen botones (con el color de la lista), y los de abrir y editar se ven mejor']],
   ['6.33', 'Listas más cómodas', ['Toca el nombre de una lista (o ⤢) y se abre en grande, a pantalla completa, con la caja de añadir siempre abajo: escribe, Intro, y sigue escribiendo', 'Pega varias cosas a la vez (una por línea, con guiones o números) y se añaden todas', 'Fija una lista en Hoy, con su casilla de añadir, o arriba del todo en Listas: con la chincheta de la lista en grande o en su lápiz']],
@@ -2883,6 +2884,9 @@ function editList(id) {
     <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
 }
 document.addEventListener('click', ev => { const d = document.querySelector('#panel .lfpin[open]'); if (d && !d.contains(ev.target)) d.open = false; }, true);
+// con el teclado abierto, la lista en grande se ajusta al hueco que queda (la caja de añadir no se queda debajo del teclado)
+if (window.visualViewport) { const vvSet = () => { const h = Math.round(visualViewport.height); document.documentElement.style.setProperty('--vvh', h + 'px'); if (sheet && sheet.classList.contains('lfull')) { const f = panel.querySelector('.lfadd textarea'); if (f && document.activeElement === f) { const b = panel.querySelector('.lfbody'); if (b) b.scrollTop = b.scrollHeight; } } };
+  visualViewport.addEventListener('resize', vvSet); vvSet(); }
 // en la lista en grande: Intro añade (Mayúsculas+Intro hace otra línea) y la caja crece con lo que escribes
 document.addEventListener('keydown', ev => { const t = ev.target; if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && t && t.matches && t.matches('.lfadd textarea')) { ev.preventDefault(); if (t.value.trim()) t.form.requestSubmit(); } }, true);
 document.addEventListener('input', ev => { const t = ev.target; if (t && t.matches && t.matches('.lfadd textarea')) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; } }, true);
