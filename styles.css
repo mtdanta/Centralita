@@ -1198,3 +1198,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .lhead .mini{width:36px;height:36px;border:0;border-radius:50%;opacity:1;background:color-mix(in srgb,var(--lc) 10%,transparent);color:color-mix(in srgb,var(--lc) 70%,var(--ink));box-shadow:none}
 .lfhead .iconbtn{border-radius:50%}
 @media (hover:none){.litems .lx{opacity:.6}}
+.lsinv{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-bottom:12px;box-shadow:var(--shadow),inset 4px 0 0 var(--lc)}
+.lsinv>.grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lsinv>.grow b{font-size:15px}
+.lsinvb{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.lsinvb .pri{background:var(--lc);border-color:var(--lc)}
+@media (min-width:700px){.lsinv{grid-template-columns:auto 1fr auto}.lsinvb{grid-column:auto}}

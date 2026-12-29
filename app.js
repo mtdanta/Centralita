@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.33.1';
+const VERSION = '6.34.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -1302,6 +1302,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.32.2', 'Seguridad más ajustada', ['La app solo admite las versiones exactas de las dos librerías externas que usa (fórmulas y lector de fotos)', 'Con el bloqueo activado, también se cifra la lista de lo que falta por borrar en Google', 'La conexión con Google usa un código de comprobación más difícil de adivinar']],
+  ['6.34', 'Compartir listas sin códigos', ['Si tenéis el calendario compartido elegido (Ajustes → Cuentas), «Compartir con mi pareja» la pone ahí y a tu pareja le aparece sola en Listas: «Añadir a mis listas» y listo. Sin Worker ni invitaciones que copiar', 'Lo que apunta o tacha uno le llega al otro; si los dos cambiáis algo a la vez, se juntan los cambios', 'La lista vive en un evento escondido del calendario compartido (el 1 de enero de 2000): si lo borras, deja de estar compartida', 'Botón de compartir también en la lista en grande']],
   ['6.33.1', 'Botones de las listas', ['En el móvil, «Volver a la lista», «Quitar lo comprado» y «Empezar de nuevo» ya parecen botones (con el color de la lista), y los de abrir y editar se ven mejor']],
   ['6.33', 'Listas más cómodas', ['Toca el nombre de una lista (o ⤢) y se abre en grande, a pantalla completa, con la caja de añadir siempre abajo: escribe, Intro, y sigue escribiendo', 'Pega varias cosas a la vez (una por línea, con guiones o números) y se añaden todas', 'Fija una lista en Hoy, con su casilla de añadir, o arriba del todo en Listas: con la chincheta de la lista en grande o en su lápiz']],
   ['6.32', 'Traer el CV de tu web', ['Carrera → CV → «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es nuevo, qué cambia y qué se quita, y lo deja aquí igual que en la web (se puede deshacer)', 'Si tu web tiene secciones hechas a mano, publicar solo actualiza los PDF del CV y no toca esas secciones']],
@@ -2811,7 +2812,7 @@ function liRow(l, x) {
 }
 function vListas() {
   return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">La compra, la maleta, papers, pelis, regalos…</span><button class="btn sm" data-a="lsJoinA">${ic('personas', 16)}Unirme</button><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
-    <div class="notes lists2">${db.lists.slice().sort((a, b) => !!(b.pin && b.pin.top) - !!(a.pin && a.pin.top)).map(l => {
+    ${lsInvCards()}<div class="notes lists2">${db.lists.slice().sort((a, b) => !!(b.pin && b.pin.top) - !!(a.pin && a.pin.top)).map(l => {
       const all = l.items || []; const done = all.filter(x => x.d); const keep = l.kind === 'check';
       const open = keep ? all : all.filter(x => !x.d); const pct = all.length ? Math.round(100 * done.length / all.length) : 0;
       const acts = l.kind === 'compra' && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">Volver a la lista</button><button class="btn sm ghost" data-a="liClear" data-id="${esc(l.id)}">Quitar lo comprado</button>`
@@ -2841,7 +2842,7 @@ function listFullHtml(l) {
       <details class="lfpin"><summary class="iconbtn ${pin.hoy || pin.top ? 'on' : ''}" aria-label="Fijar">${ic('pin')}</summary><div class="lfpinm"><b class="small">Fijar en…</b>
         <label class="srow check"><input type="checkbox" data-ch="lPin" data-id="${esc(l.id)}" data-k="hoy" ${pin.hoy ? 'checked' : ''}><span class="grow">Hoy <span class="small muted">(arriba, con su casilla de añadir)</span></span></label>
         <label class="srow check"><input type="checkbox" data-ch="lPin" data-id="${esc(l.id)}" data-k="top" ${pin.top ? 'checked' : ''}><span class="grow">Arriba en Listas</span></label></div></details>
-      <button class="iconbtn" data-a="listEditFull" data-id="${esc(l.id)}" aria-label="Editar lista">${ic('lapiz')}</button></div>
+      ${l.sh && !l.sh.gone ? '' : `<button class="iconbtn" data-a="lsShareQuick" data-id="${esc(l.id)}" aria-label="Compartir con mi pareja" title="Compartir con mi pareja">${ic('personas')}</button>`}<button class="iconbtn" data-a="listEditFull" data-id="${esc(l.id)}" aria-label="Editar lista">${ic('lapiz')}</button></div>
     ${all.length ? `<div class="lbar"><i style="width:${pct}%"></i></div>` : ''}
     <div class="lfbody">${open.length ? `<ul class="litems lbig">${open.map(x => liRow(l, x)).join('')}</ul>` : `<p class="empty">${all.length ? 'Todo hecho. 🎉' : 'Vacía: escribe abajo. Puedes pegar varias cosas a la vez, una por línea.'}</p>`}
       ${!keep && done.length ? `<details class="ldone" ${ui.open.has('ld' + l.id) ? 'open' : ''} data-lid="${esc(l.id)}"><summary>${l.kind === 'compra' ? 'En el carro · ' + done.length : done.length === 1 ? '1 hecha' : done.length + ' hechas'}</summary><ul class="litems lbig">${done.map(x => liRow(l, x)).join('')}</ul></details>` : ''}
@@ -2877,8 +2878,8 @@ function editList(id) {
     <div class="f">Icono <span class="small muted">(si no eliges, el del tipo)</span><div class="chips lemojis"><label class="chip"><input type="radio" name="emoji" value="" ${!l.emoji ? 'checked' : ''}>Del tipo</label>${LEMOJI.map(e => `<label class="chip"><input type="radio" name="emoji" value="${e}" ${l.emoji === e ? 'checked' : ''}>${e}</label>`).join('')}</div></div>
     <div class="f">Color<div class="chips"><label class="swatch swauto" title="El del tipo"><input type="radio" name="color" value="" ${!l.color ? 'checked' : ''} aria-label="Color del tipo"></label>${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${l.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
     ${id ? `<div class="f">Fijar<label class="srow check"><input type="checkbox" name="pinHoy" ${l.pin && l.pin.hoy ? 'checked' : ''}><span class="grow">En Hoy</span></label><label class="srow check"><input type="checkbox" name="pinTop" ${l.pin && l.pin.top ? 'checked' : ''}><span class="grow">Arriba en Listas</span></label></div>` : ''}
-    ${id ? `<div class="f">Compartir${l.sh && !l.sh.gone ? `<p class="small muted" style="margin:0">${l.sh.own ? 'La compartes tú, cifrada a través de tu servicio de avisos.' : 'Te la han compartido. Lo que cambies le llega a la otra persona.'}</p><div class="row" style="gap:8px">${l.sh.own ? '<button type="button" class="btn sm" data-a="lsInviteA">Enviar la invitación otra vez</button>' : ''}<button type="button" class="btn sm ghost danger" data-a="lsStopA">${l.sh.own ? 'Dejar de compartir' : 'Salir de la lista'}</button></div>`
-      : `<p class="small muted" style="margin:0">Tu pareja la verá en su Centralita y los dos podréis apuntar y tachar. Va cifrada: tu servicio de avisos guarda un bloque que no puede leer.</p><div><button type="button" class="btn sm" data-a="lsStartA">${ic('personas', 15)}Compartir con mi pareja</button></div>`}</div>` : ''}
+    ${id ? `<div class="f">Compartir${l.sh && !l.sh.gone ? `<p class="small muted" style="margin:0">${l.sh.via === 'cal' ? `Compartida a través de «${esc(lsCalName(l.sh.cal))}». ${l.sh.own ? 'La compartes tú.' : 'Te la ha compartido tu pareja.'} Lo que cambie uno le llega al otro.` : l.sh.own ? 'La compartes tú, cifrada a través de tu servicio de avisos.' : 'Te la han compartido. Lo que cambies le llega a la otra persona.'}</p><div class="row" style="gap:8px">${l.sh.own && l.sh.via !== 'cal' ? '<button type="button" class="btn sm" data-a="lsInviteA">Enviar la invitación otra vez</button>' : ''}<button type="button" class="btn sm ghost danger" data-a="lsStopA">${l.sh.own ? 'Dejar de compartir' : 'Salir de la lista'}</button></div>`
+      : `<p class="small muted" style="margin:0">${lsCalOk() ? `Se comparte a través de «${esc(lsCalName(pj().sharedCal))}», vuestro calendario compartido: a tu pareja le aparece sola en su Centralita para aceptarla, y los dos podréis apuntar y tachar.` : 'Tu pareja la verá en su Centralita y los dos podréis apuntar y tachar. Para hacerlo sin códigos, elige vuestro calendario compartido en Ajustes → Cuentas.'}</p><div><button type="button" class="btn sm" data-a="lsStartA">${ic('personas', 15)}Compartir con mi pareja</button></div>`}</div>` : ''}
     <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
 }
 document.addEventListener('click', ev => { const d = document.querySelector('#panel .lfpin[open]'); if (d && !d.contains(ev.target)) d.open = false; }, true);
@@ -2910,6 +2911,30 @@ async function lsSeal(k, obj) { const iv = crypto.getRandomValues(new Uint8Array
 async function lsOpen(k, t) { const [iv, ct] = String(t).split('.'); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await lsCrypt(k), unb64(ct)))); }
 const lsUrl = sh => sh.w + '/list/' + sh.id + '?s=' + sh.s;
 async function lsFetch(sh, opt) { const r = await fetch(lsUrl(sh), Object.assign({ cache: 'no-store' }, opt || {})); let j = {}; try { j = await r.json(); } catch (e) { /* sin cuerpo */ } return { st: r.status, j }; }
+// transporte: por el calendario compartido («Diario») o por el Worker (invitación con código)
+const LSCH = 1000;
+async function lsGet(sh) {
+  if (sh.via === 'cal') {
+    if (!sh.gid) return { st: 404 };
+    try { const e = await calApi(sh.src).lget(sh.cal, sh.gid); if (!e) return { st: 404 }; const n = +e.sh.cln || 0; let txt = ''; for (let i = 0; i < n; i++) txt += e.sh['cl' + i] || '';
+      return { st: 200, ver: e.etag, R: txt ? JSON.parse(txt) : null }; }
+    catch (er) { if (er.code === 404 || er.code === 410) return { st: 404 }; throw new Error(er.code === 'auth' ? 'Vuelve a conectar Google' : er.code === 'offline' ? 'Sin conexión' : (er.msg || 'Google respondió ' + er.code)); }
+  }
+  const res = await lsFetch(sh);
+  if (res.st === 200) return { st: 200, ver: res.j.ver, R: res.j.ct ? await lsOpen(sh.k, res.j.ct) : null };
+  if (res.st === 404) return { st: 404 }; throw new Error(res.j.error || 'El servicio de avisos respondió ' + res.st);
+}
+async function lsPut(sh, ver, merged, l) {
+  if (sh.via === 'cal') {
+    const txt = JSON.stringify(merged); const n = Math.ceil(txt.length / LSCH); if (n > 60) throw new Error('La lista es demasiado larga para compartirla por el calendario');
+    const props = { clapp: '1', clid: sh.id, cln: String(n) }; for (let i = 0; i < n; i++) props['cl' + i] = txt.slice(i * LSCH, (i + 1) * LSCH);
+    try { const r = await calApi(sh.src).lput(sh.cal, sh.gid || null, props, sh.gid ? ver : null, `${lEmoji(l)} ${l.name} · lista de la Centralita`); sh.gid = r.gid; return { st: 200, ver: r.etag }; }
+    catch (er) { if (er.code === 412) return { st: 409 }; if (er.code === 404 || er.code === 410) return { st: 404 }; throw new Error(er.code === 'auth' ? 'Vuelve a conectar Google' : (er.msg || 'Google respondió ' + er.code)); }
+  }
+  const put = await lsFetch(sh, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ver, ct: await lsSeal(sh.k, merged) }) });
+  if (put.st === 409) return { st: 409, cur: { st: put.j.ct ? 200 : 404, ver: put.j.ver, R: put.j.ct ? await lsOpen(sh.k, put.j.ct) : null } };
+  if (put.st !== 200) throw new Error(put.j.error || 'No se pudo guardar (' + put.st + ')'); return { st: 200, ver: put.j.ver };
+}
 const lsBusy = new Map();
 function lsSync(l) {
   if (!l || !l.sh || l.sh.gone) return Promise.resolve(false);
@@ -2924,12 +2949,11 @@ async function lsSync0(l) {
   const here = new Set(items.map(x => x.id)); for (const id of Object.keys(base)) if (!here.has(id)) tomb[id] = Math.max(tomb[id] || 0, now);
   let mu = sh.mu || 0; if (lsMeta(l) !== sh.bm) mu = now;
   const mine = { meta: JSON.parse(lsMeta(l)), mu, items, tomb };
-  let res = await lsFetch(sh);
-  if (res.st === 404 && !sh.own) { sh.gone = true; toast(`«${l.name}» ya no está compartida: te queda tu copia`); return true; }
-  if (res.st !== 200 && res.st !== 404) throw new Error(res.j.error || 'El servicio de avisos respondió ' + res.st);
+  let res = await lsGet(sh);
+  if (res.st === 404 && (!sh.own || (sh.via === 'cal' && sh.gid))) { sh.gone = true; toast(`«${l.name}» ya no está compartida: te queda tu copia`); return true; }
   for (let tries = 0; tries < 4; tries++) {
-    const ver = res.st === 200 ? res.j.ver : 0;
-    const R = res.st === 200 && res.j.ct ? await lsOpen(sh.k, res.j.ct) : { meta: mine.meta, mu: 0, items: [], tomb: {} };
+    const ver = res.st === 200 ? res.ver : 0;
+    const R = res.st === 200 && res.R ? res.R : { meta: mine.meta, mu: 0, items: [], tomb: {} };
     // 2) mezcla: por elemento gana la versión más reciente; una marca de borrado gana a lo anterior a ella
     const T2 = Object.assign({}, R.tomb || {}); for (const [id, t] of Object.entries(mine.tomb)) T2[id] = Math.max(T2[id] || 0, t);
     const rm = new Map((R.items || []).map(x => [x.id, x])); const out = [];
@@ -2940,10 +2964,10 @@ async function lsSync0(l) {
     const merged = { meta, mu: mu2, items: out, tomb: T2 };
     const same = JSON.stringify({ m: R.meta, mu: R.mu || 0, i: R.items || [], t: R.tomb || {} }) === JSON.stringify({ m: meta, mu: mu2, i: out, t: T2 });
     if (!same || res.st === 404) {
-      const put = await lsFetch(sh, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ver, ct: await lsSeal(sh.k, merged) }) });
-      if (put.st === 409) { res = { st: put.j.ct ? 200 : 404, j: put.j }; continue; }
-      if (put.st !== 200) throw new Error(put.j.error || 'No se pudo guardar (' + put.st + ')');
-      sh.ver = put.j.ver;
+      const put = await lsPut(sh, ver, merged, Object.assign({}, l, { name: meta.name || l.name, emoji: meta.emoji, kind: meta.kind }));
+      if (put.st === 409) { res = put.cur || await lsGet(sh); continue; }
+      if (put.st === 404) { sh.gone = true; toast(`«${l.name}» ya no está compartida: te queda tu copia`); return true; }
+      sh.ver = put.ver;
     } else sh.ver = ver;
     // 3) se aplica aquí y se recuerda cómo quedó, para saber qué cambias después
     const before = JSON.stringify([l.items, lsMeta(l)]);
@@ -2954,6 +2978,30 @@ async function lsSync0(l) {
   }
   throw new Error('La otra persona está cambiando la lista; prueba en un momento');
 }
+// invitaciones: listas que tu pareja ha puesto en el calendario compartido y aún no tienes
+let lsScanAt = 0;
+async function lsScan(force) {
+  if (!lsCalOk() || (!force && Date.now() - lsScanAt < 3 * 60000)) return; lsScanAt = Date.now();
+  let evs; try { evs = await calApi('g').lists(pj().sharedCal); } catch (e) { return; }
+  const have = new Set(db.lists.filter(l => l.sh).map(l => l.sh.id)); const hide = db.settings.lsHide || []; const me = (gs().email || '').toLowerCase();
+  const inv = [];
+  for (const e of evs) { const id = e.sh.clid; if (!id || have.has(id) || hide.includes(id) || (e.creator && e.creator.toLowerCase() === me)) continue;
+    let R = {}; try { const n = +e.sh.cln || 0; let t = ''; for (let i = 0; i < n; i++) t += e.sh['cl' + i] || ''; R = JSON.parse(t); } catch (er) { /* a medias */ }
+    const m = R.meta || {}; inv.push({ gid: e.gid, id, name: m.name || 'Lista', emoji: m.emoji || '', kind: m.kind || '', color: m.color || '', n: (R.items || []).filter(x => !x.d).length }); }
+  const old = new Set((ui.lsInv || []).map(x => x.id)); const fresh = inv.filter(x => !old.has(x.id));
+  ui.lsInv = inv; if (fresh.length) { toast(fresh.length === 1 ? `Tu pareja te ha compartido «${fresh[0].name}»` : `Tu pareja te ha compartido ${fresh.length} listas`, 'Ver', () => { location.hash = '#listas'; }); render(); }
+}
+async function lsAccept(id) {
+  const v = (ui.lsInv || []).find(x => x.id === id); if (!v) return;
+  const l = { id: uid(), name: v.name, kind: v.kind, items: [], sh: { via: 'cal', src: 'g', cal: pj().sharedCal, gid: v.gid, id: v.id, own: false, ver: 0, base: {}, bm: '' } };
+  if (v.emoji) l.emoji = v.emoji; if (v.color) l.color = v.color; l.sh.bm = lsMeta(l);
+  try { await lsSync(l); } catch (e) { toast('No se pudo abrir: ' + e.message); return; }
+  if (l.sh.gone) { ui.lsInv = ui.lsInv.filter(x => x !== v); render(); return; }
+  db.lists.push(l); ui.lsInv = ui.lsInv.filter(x => x !== v); commit(); toast(`Ya tienes «${l.name}»`);
+}
+function lsInvCards() {
+  return (ui.lsInv || []).map(v => `<section class="card lsinv" style="--lc:${esc(v.color || (LKINDS[v.kind] || LKINDS['']).c)}"><span class="lemo" aria-hidden="true">${esc(v.emoji || (LKINDS[v.kind] || LKINDS['']).e)}</span><div class="grow"><b>Tu pareja te comparte «${esc(v.name)}»</b><span class="small muted">${v.n ? v.n + ' pendiente' + (v.n === 1 ? '' : 's') + ' · ' : ''}a través de «${esc(lsCalName(pj().sharedCal))}»</span></div><div class="lsinvb"><button class="btn sm" data-a="lsNo" data-id="${esc(v.id)}">No, gracias</button><button class="btn sm pri" data-a="lsYes" data-id="${esc(v.id)}">${ic('mas1', 15)}Añadir a mis listas</button></div></section>`).join('');
+}
 let lsTimer = null;
 function lsSoon(ms = 700) { clearTimeout(lsTimer); lsTimer = setTimeout(lsAll, ms); }
 async function lsAll(force) {
@@ -2962,17 +3010,24 @@ async function lsAll(force) {
   for (const l of ls) { try { ch = (await lsSync(l)) || ch; } catch (e) { if (l.sh.err !== e.message) { l.sh.err = e.message; ch = true; } } }
   if (ch) { save(); render(); } else if (ls.length) save();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && lsShared().length) lsSoon(300); });
-setInterval(() => { if (!document.hidden && lsShared().length && ['listas', 'hoy'].includes(ui.view)) lsAll(); }, 30000);
-setTimeout(() => { if (lsShared().length) lsAll(true); }, 2500);
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (lsShared().length) lsSoon(300); lsScan(); });
+setInterval(() => { if (document.hidden || !['listas', 'hoy'].includes(ui.view)) return; if (lsShared().length) lsAll(); lsScan(); }, 30000);
+setTimeout(() => { if (lsShared().length) lsAll(true); lsScan(true); }, 2500);
 const lsCode = l => LSP + b64(new TextEncoder().encode(JSON.stringify({ w: l.sh.w, id: l.sh.id, s: l.sh.s, k: l.sh.k, n: l.name }))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function lsParse(txt) {
   const m = String(txt || '').match(/centralita-lista:([A-Za-z0-9_-]{40,})/); if (!m) return null;
   try { let t = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const o = JSON.parse(new TextDecoder().decode(unb64(t))); return o.w && o.id && o.s && o.k ? o : null; } catch (e) { return null; }
 }
+const lsCalOk = () => !!(pj().sharedCal && gOnline());
+const lsCalName = cal => ((gs().cals || []).find(c => c.id === cal) || {}).name || 'vuestro calendario compartido';
 async function lsStart(l) {
+  if (lsCalOk()) {
+    l.sh = { via: 'cal', src: 'g', cal: pj().sharedCal, gid: '', id: uid() + uid(), own: true, ver: 0, base: {}, bm: '' };
+    try { await lsSync(l); } catch (e) { delete l.sh; toast('No se pudo compartir: ' + e.message); return; }
+    commit(); toast(`Compartida en «${lsCalName(l.sh.cal)}»: a tu pareja le aparecerá en su Centralita para aceptarla`); return;
+  }
   const base = pushBase(); const tok = pushCfg().token;
-  if (!base || !tok) { toast('Para compartir listas hace falta el servicio de avisos (Ajustes → Avisos)'); return; }
+  if (!base || !tok) { toast('Para compartir, elige vuestro calendario compartido en Ajustes → Cuentas (o configura el servicio de avisos)'); return; }
   const id = uid() + uid(); let r;
   try { r = await fetch(base + '/list/' + id, { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { toast('No se pudo conectar con tu servicio de avisos'); return; }
   const j = await r.json().catch(() => ({}));
@@ -3007,7 +3062,8 @@ async function lsJoin(code) {
 }
 async function lsStop(l) {
   if (!l.sh) return; const sh = l.sh;
-  if (sh.own) { try { await lsFetch(sh, { method: 'DELETE' }); } catch (e) { /* caduca sola */ } }
+  if (sh.own) { try { if (sh.via === 'cal') { if (sh.gid) await calApi(sh.src).remove(sh.cal, sh.gid); } else await lsFetch(sh, { method: 'DELETE' }); } catch (e) { /* caduca sola */ } }
+  if (!sh.own && sh.via === 'cal') { db.settings.lsHide = (db.settings.lsHide || []).concat([sh.id]); }
   delete l.sh; commit(); toast(sh.own ? 'Ya no está compartida: tu pareja se queda con su copia' : 'Has salido: te quedas con tu copia');
 }
 
@@ -3130,10 +3186,13 @@ document.addEventListener('click', e => {
     editHabit: () => editHabit(id),
     habitDel: () => { const c = sheetCtx; closeSheet(); remove('habits', c.id); },
     listNew: () => editList(null), listEdit: () => editList(id),
-    listDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l && l.sh && l.sh.own && !l.sh.gone) lsFetch(l.sh, { method: 'DELETE' }).catch(() => {}); remove('lists', c.id); },
+    listDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l && l.sh && l.sh.own && !l.sh.gone) { if (l.sh.via === 'cal') { if (l.sh.gid) calApi(l.sh.src).remove(l.sh.cal, l.sh.gid).catch(() => {}); } else lsFetch(l.sh, { method: 'DELETE' }).catch(() => {}); } if (l && l.sh && !l.sh.own && l.sh.via === 'cal') db.settings.lsHide = (db.settings.lsHide || []).concat([l.sh.id]); remove('lists', c.id); },
     liDel: () => { const l = byId('lists', id); if (l) { l.items = l.items.filter(x => x.id !== b.dataset.i); commit(); } },
     liItem: () => editLiItem(id, b.dataset.i),
     listOpen: () => listOpen(id),
+    lsYes: () => lsAccept(id),
+    lsShareQuick: () => { const l = byId('lists', id); if (l) lsStart(l); },
+    lsNo: () => { db.settings.lsHide = (db.settings.lsHide || []).concat([id]); ui.lsInv = (ui.lsInv || []).filter(x => x.id !== id); commit(); },
     listEditFull: () => editList(id),
     lsJoinA: () => lsJoinSheet(''),
     lsStartA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l) lsStart(l); },

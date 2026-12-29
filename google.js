@@ -197,6 +197,21 @@
       const r = await api(`calendar/v3/calendars/${enc(c.id)}/events?singleEvents=true&maxResults=100&sharedExtendedProperty=${enc('ctkapp=1')}&timeMin=${enc(new Date(fromDs + 'T00:00:00').toISOString())}`);
       return (r.items || []).filter(e => e.status !== 'cancelled').map(e => Object.assign(toItem(e, c), { share: (e.extendedProperties && e.extendedProperties.shared) || {} }));
     },
+    // listas compartidas: viven en un evento oculto (1 ene 2000) del calendario compartido, troceadas en propiedades
+    async lists(calId) {
+      const r = await api(`calendar/v3/calendars/${enc(calId)}/events?maxResults=100&sharedExtendedProperty=${enc('clapp=1')}`);
+      return (r.items || []).filter(e => e.status !== 'cancelled').map(e => ({ gid: e.id, etag: e.etag, creator: (e.creator || {}).email || '', sh: (e.extendedProperties && e.extendedProperties.shared) || {} }));
+    },
+    async lget(calId, id) {
+      const e = await api(`calendar/v3/calendars/${enc(calId)}/events/${enc(id)}`);
+      return !e || e.status === 'cancelled' ? null : { gid: e.id, etag: e.etag, sh: (e.extendedProperties && e.extendedProperties.shared) || {} };
+    },
+    async lput(calId, id, props, etag, title) {
+      const b = { summary: title, description: 'Lista compartida de la Centralita. Si borras este evento, la lista deja de estar compartida.', start: { date: '2000-01-01' }, end: { date: '2000-01-02' }, transparency: 'transparent', reminders: { useDefault: false, overrides: [] }, extendedProperties: { shared: props } };
+      const e = id ? await api(`calendar/v3/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'PATCH', body: J(b), headers: etag ? { 'If-Match': etag } : {} })
+        : await api(`calendar/v3/calendars/${enc(calId)}/events`, { method: 'POST', body: J(b) });
+      return { gid: e.id, etag: e.etag };
+    },
     remove: (calId, id) => api(`calendar/v3/calendars/${enc(calId)}/events/${enc(id)}`, { method: 'DELETE' }).catch(e => { if (e.code !== 404 && e.code !== 410) throw e; }),
     toItem
   };
