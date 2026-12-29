@@ -5,7 +5,7 @@ const { parse, pad, ds, addMinutes } = window.CentralitaParse;
 const MD = window.CentralitaMD;
 const G = window.CentralitaGoogle;
 const MS = window.CentralitaMS;
-const VERSION = '6.32.2';
+const VERSION = '6.33.0';
 const REPO = 'https://github.com/mtdanta/Centralita/blob/main/';
 
 /* ---------- utilidades ---------- */
@@ -34,6 +34,7 @@ const safeUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + String(u || '').
 const host = u => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
 const I = {
+  pin: '<path d="M9 4h6l-1 6 4 4H6l4-4-1-6z"/><path d="M12 14v7"/>',
   campana: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   ojo: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   ojoNo: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.7 8.6 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -667,6 +668,7 @@ function render() {
   const ae = document.activeElement; const focusId = ae && ae.id;
   const val = focusId && ae.value !== undefined ? ae.value : null;
   $('#main').innerHTML = (loadBroken ? brokenBanner() : '') + v();
+  if (sheetCtx && sheetCtx.kind === 'listFull') lfRefresh();
   appBadge();
   if (ui.ajq && $('#ajq')) ajFilter();
   if (['cap', 'nt'].includes(focusId) && $('#' + focusId)) { const c = $('#' + focusId); c.value = val; c.focus(); if (focusId === 'cap') preview(); }
@@ -734,10 +736,10 @@ function vHoy() {
   const F = { paseo: pPaseo, habitos: pHabitos, enfoque: pEnfoque, agenda: pAgenda, tareas: pTareas, correo: pCorreo, pareja: pPareja, fechas: pFechas, proyectos: pProyectos, notas: pNotas, accesos: pAccesos, semana: pSemana };
   const st = lookNow().hoy || '';
   const hoySeg = `<div class="hoystyle"><span class="small muted">Estilo de Hoy</span><div class="seg">${[['', 'Tarjetas'], ['minimal', 'Minimal'], ['linea', 'Línea del día']].map(([k, n]) => `<button class="${st === k ? 'on' : ''}" data-a="look" data-k="hoy" data-v="${k}">${n}</button>`).join('')}</div></div>`;
-  if (st === 'minimal' || st === 'linea') return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' }))) + `<div>${capture()}</div>${clipChip()}${tkHoy()}` + (st === 'minimal' ? hoyMinimal() : hoyLinea()) + hoySeg;
+  if (st === 'minimal' || st === 'linea') return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' }))) + `<div>${capture()}</div>${clipChip()}${tkHoy()}` + (st === 'minimal' ? hoyMinimal() : hoyLinea()) + hoyPinned() + hoySeg;
   const panels = db.settings.panels.filter(p => p.on && F[p.id]).map(p => F[p.id]()).join('');
   return topbar(hello, cap(fmt(T(), { weekday: 'long', day: 'numeric', month: 'long' })))
-    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>${hoySeg}`;
+    + `<div>${capture()}</div>${goalLine()}${clipChip()}${tkHoy()}${hoyBanners()}${hoyPinned()}<div class="panels">${panels || '<div class="card"><p class="empty">No tienes paneles activos. Actívalos en <a href="#ajustes">Ajustes</a>.</p></div>'}</div><a class="hoymore" href="#ajustes/dia">Elegir qué sale en Hoy</a>${hoySeg}`;
 }
 // Hoy «Minimal»: lo que pasa ahora, lo siguiente y tres tareas
 function hoyMinimal() {
@@ -1300,6 +1302,7 @@ async function diagSheet() {
 }
 const CHANGELOG = [
   ['6.32.2', 'Seguridad más ajustada', ['La app solo admite las versiones exactas de las dos librerías externas que usa (fórmulas y lector de fotos)', 'Con el bloqueo activado, también se cifra la lista de lo que falta por borrar en Google', 'La conexión con Google usa un código de comprobación más difícil de adivinar']],
+  ['6.33', 'Listas más cómodas', ['Toca el nombre de una lista (o ⤢) y se abre en grande, a pantalla completa, con la caja de añadir siempre abajo: escribe, Intro, y sigue escribiendo', 'Pega varias cosas a la vez (una por línea, con guiones o números) y se añaden todas', 'Fija una lista en Hoy, con su casilla de añadir, o arriba del todo en Listas: con la chincheta de la lista en grande o en su lápiz']],
   ['6.32', 'Traer el CV de tu web', ['Carrera → CV → «Traer de mi web»: si el CV se ha cambiado fuera de la Centralita, te enseña qué es nuevo, qué cambia y qué se quita, y lo deja aquí igual que en la web (se puede deshacer)', 'Si tu web tiene secciones hechas a mano, publicar solo actualiza los PDF del CV y no toca esas secciones']],
   ['6.31.2', 'Mes más limpio', ['Los títulos de la vista mes ya no se cortan de golpe: en el ordenador acaban en «…» y en el móvil se difuminan dentro de su color', 'Las barras de varios días ya no chocan con los bordes del calendario: si siguen en la otra semana, lo indican con el borde recto y un margen']],
   ['6.31.1', 'Más sencillo', ['Fuera la barra de carga de las semanas (holgada, justa, pasada) y «Mi tiempo» / «Qué cuenta como ocupado»: buscar huecos juntos vuelve a funcionar como antes']],
@@ -1459,7 +1462,7 @@ function openSheet(html, ctx) {
     else if (!sheetHist) { sheetHist = Date.now(); try { history.pushState({ csheet: sheetHist }, ''); } catch (e) { sheetHist = 0; } }
   }
   lastFocus = document.activeElement; sheetCtx = ctx || {};
-  sheet.classList.remove('search'); panel.innerHTML = html; sheet.hidden = false; bgInert(true);
+  sheet.classList.remove('search', 'lfull'); panel.innerHTML = html; sheet.hidden = false; bgInert(true);
   { const h = panel.querySelector('h2'); if (h) { h.id = 'sheetTitle'; panel.setAttribute('aria-labelledby', 'sheetTitle'); panel.removeAttribute('aria-label'); } else { panel.removeAttribute('aria-labelledby'); panel.setAttribute('aria-label', 'Buscar'); } } // el fondo no recibe foco mientras hay una hoja abierta
   // el foco va al primer control, pero sin desplazar: el panel siempre se abre por arriba (antes, en «Novedades» saltaba al botón Cerrar del final)
   let f = panel.querySelector('[autofocus]') || panel.querySelector('input,textarea,select,summary,button');
@@ -1471,7 +1474,7 @@ function openSheet(html, ctx) {
 const bgInert = on => { for (const el of document.body.children) if (el !== sheet && el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = on; };
 function closeSheet(fromBack) {
   if (sheet.classList.contains('tkfull')) tkCleanup();
-  bgInert(false); sheet.classList.remove('search', 'wide', 'tkfull'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
+  bgInert(false); sheet.classList.remove('search', 'wide', 'tkfull', 'lfull'); sheet.hidden = true; panel.innerHTML = ''; sheetCtx = null; if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus();
   const id = sheetHist; sheetHist = 0;
   // cerrado con un botón: se quita su entrada del historial (salvo que enseguida se abra otro panel, que la aprovecha)
   if (!fromBack && id) setTimeout(() => { if (!sheet.hidden) return; if (history.state && history.state.csheet === id) { ignorePop = true; history.back(); } }, 0);
@@ -2807,17 +2810,63 @@ function liRow(l, x) {
 }
 function vListas() {
   return topbar('Listas') + `<div class="toolbar"><span class="small muted grow">La compra, la maleta, papers, pelis, regalos…</span><button class="btn sm" data-a="lsJoinA">${ic('personas', 16)}Unirme</button><button class="btn sm pri" data-a="listNew">${ic('mas1', 16)}Nueva lista</button></div>
-    <div class="notes lists2">${db.lists.map(l => {
+    <div class="notes lists2">${db.lists.slice().sort((a, b) => !!(b.pin && b.pin.top) - !!(a.pin && a.pin.top)).map(l => {
       const all = l.items || []; const done = all.filter(x => x.d); const keep = l.kind === 'check';
       const open = keep ? all : all.filter(x => !x.d); const pct = all.length ? Math.round(100 * done.length / all.length) : 0;
       const acts = l.kind === 'compra' && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">Volver a la lista</button><button class="btn sm ghost" data-a="liClear" data-id="${esc(l.id)}">Quitar lo comprado</button>`
         : keep && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">${ic('repe', 14)}Empezar de nuevo</button>` : '';
-      return `<section class="card lcard2" style="--lc:${esc(lColor(l))}"><div class="lhead"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}${l.sh && !l.sh.gone ? ` · <span class="lsh" title="Compartida y cifrada">${ic('personas', 13)}compartida</span>` : ''}${l.sh && l.sh.err ? ` · <span class="od" title="${esc(l.sh.err)}">sin sincronizar</span>` : ''}</span></div><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
+      return `<section class="card lcard2${l.pin && l.pin.top ? ' pinned' : ''}" style="--lc:${esc(lColor(l))}"><div class="lhead"><button class="lopen" data-a="listOpen" data-id="${esc(l.id)}" aria-label="Abrir ${esc(l.name)} en grande"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}${l.pin && (l.pin.top || l.pin.hoy) ? ` <span class="lpinb" title="Fijada">${ic('pin', 13)}</span>` : ''}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}${l.sh && !l.sh.gone ? ` · <span class="lsh" title="Compartida y cifrada">${ic('personas', 13)}compartida</span>` : ''}${l.sh && l.sh.err ? ` · <span class="od" title="${esc(l.sh.err)}">sin sincronizar</span>` : ''}</span></div></button><button class="mini" data-a="listOpen" data-id="${esc(l.id)}" aria-label="Abrir en grande">${ic('der', 16)}</button><button class="mini" data-a="listEdit" data-id="${esc(l.id)}" aria-label="Editar lista ${esc(l.name)}">${ic('lapiz', 15)}</button></div>
         ${all.length ? `<div class="lbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Hecho"><i style="width:${pct}%"></i></div>` : ''}
         <ul class="litems">${open.map(x => liRow(l, x)).join('')}</ul>
         <form class="ladd" data-f="liAdd" data-id="${esc(l.id)}"><span class="lplus" aria-hidden="true">${ic('mas1', 16)}</span><input name="t" placeholder="${esc(lk(l).ph)}" aria-label="Añadir a ${esc(l.name)}" enterkeyhint="done"></form>
         ${!keep && done.length ? `<details class="ldone" ${ui.open.has('ld' + l.id) ? 'open' : ''} data-lid="${esc(l.id)}"><summary>${l.kind === 'compra' ? 'En el carro' : done.length === 1 ? '1 hecha' : done.length + ' hechas'}${l.kind === 'compra' ? ' · ' + done.length : ''}</summary><ul class="litems">${done.map(x => liRow(l, x)).join('')}</ul></details>` : ''}
         ${acts ? `<div class="lacts">${acts}</div>` : ''}</section>`; }).join('') || '<p class="empty">Crea tu primera lista: la compra, la maleta, pelis para ver juntos…</p>'}</div>`;
+}
+// añadir uno o varios (una línea = un elemento; pegar una lista entera también vale)
+function liAddLines(l, raw) {
+  const lines = String(raw).split(/\r?\n/).map(x => x.replace(/^\s*(?:[-*•·]|\d+[.)]|\[ ?\])\s+/, '').trim()).filter(Boolean);
+  for (const v of lines) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url));
+    l.items = (l.items || []).concat([Object.assign({ id: uid(), d: false }, liParse(l.kind, t), url ? { url } : {}, LST[l.kind] ? { st: 'pendiente' } : {})]); }
+  if (lines.length > 1) toast(`Añadidos ${lines.length} a «${l.name}»`);
+}
+// Lista en grande: a pantalla completa, con la caja de añadir abajo y siempre a mano
+function listFullHtml(l) {
+  const all = l.items || []; const done = all.filter(x => x.d); const keep = l.kind === 'check'; const open = keep ? all : all.filter(x => !x.d);
+  const pct = all.length ? Math.round(100 * done.length / all.length) : 0; const pin = l.pin || {};
+  const acts = l.kind === 'compra' && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">Volver a la lista</button><button class="btn sm ghost" data-a="liClear" data-id="${esc(l.id)}">Quitar lo comprado</button>`
+    : keep && done.length ? `<button class="btn sm ghost" data-a="liUncheck" data-id="${esc(l.id)}">${ic('repe', 14)}Empezar de nuevo</button>` : '';
+  return `<div class="lfwrap" style="--lc:${esc(lColor(l))}">
+    <div class="lfhead"><button class="iconbtn" data-a="close" aria-label="Cerrar">${ic('izq')}</button><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${all.length ? `${done.length} de ${all.length}` : 'Vacía'}${l.kind ? ' · ' + esc(lk(l).n) : ''}${l.sh && !l.sh.gone ? ' · compartida' : ''}</span></div>
+      <details class="lfpin"><summary class="iconbtn ${pin.hoy || pin.top ? 'on' : ''}" aria-label="Fijar">${ic('pin')}</summary><div class="lfpinm"><b class="small">Fijar en…</b>
+        <label class="srow check"><input type="checkbox" data-ch="lPin" data-id="${esc(l.id)}" data-k="hoy" ${pin.hoy ? 'checked' : ''}><span class="grow">Hoy <span class="small muted">(arriba, con su casilla de añadir)</span></span></label>
+        <label class="srow check"><input type="checkbox" data-ch="lPin" data-id="${esc(l.id)}" data-k="top" ${pin.top ? 'checked' : ''}><span class="grow">Arriba en Listas</span></label></div></details>
+      <button class="iconbtn" data-a="listEditFull" data-id="${esc(l.id)}" aria-label="Editar lista">${ic('lapiz')}</button></div>
+    ${all.length ? `<div class="lbar"><i style="width:${pct}%"></i></div>` : ''}
+    <div class="lfbody">${open.length ? `<ul class="litems lbig">${open.map(x => liRow(l, x)).join('')}</ul>` : `<p class="empty">${all.length ? 'Todo hecho. 🎉' : 'Vacía: escribe abajo. Puedes pegar varias cosas a la vez, una por línea.'}</p>`}
+      ${!keep && done.length ? `<details class="ldone" ${ui.open.has('ld' + l.id) ? 'open' : ''} data-lid="${esc(l.id)}"><summary>${l.kind === 'compra' ? 'En el carro · ' + done.length : done.length === 1 ? '1 hecha' : done.length + ' hechas'}</summary><ul class="litems lbig">${done.map(x => liRow(l, x)).join('')}</ul></details>` : ''}
+      ${acts ? `<div class="lacts">${acts}</div>` : ''}</div>
+    <form class="ladd lfadd" data-f="liAdd" data-id="${esc(l.id)}"><textarea name="t" rows="1" placeholder="${esc(lk(l).ph)}" aria-label="Añadir a ${esc(l.name)}" enterkeyhint="send" autofocus></textarea><button class="btn pri sm" type="submit" aria-label="Añadir">${ic('mas1', 18)}</button></form></div>`;
+}
+function listOpen(id) {
+  const l = byId('lists', id); if (!l) return;
+  openSheet(listFullHtml(l), { kind: 'listFull', id }); sheet.classList.add('lfull');
+  if (l.sh && !l.sh.gone && typeof lsSync === 'function') lsSync(l).then(ch => { if (ch) { save(); render(); } }).catch(() => {});
+}
+function lfRefresh() {
+  if (!sheetCtx || sheetCtx.kind !== 'listFull' || sheet.hidden) return; const l = byId('lists', sheetCtx.id); if (!l) { closeSheet(); return; }
+  const ta = panel.querySelector('.lfadd textarea'); const val = ta ? ta.value : ''; const foc = document.activeElement === ta;
+  const body = panel.querySelector('.lfbody'); const sc = body ? body.scrollTop : 0; const pinOpen = !!panel.querySelector('.lfpin[open]');
+  panel.innerHTML = listFullHtml(l);
+  const ta2 = panel.querySelector('.lfadd textarea'); if (ta2) { ta2.value = val; if (val) { ta2.style.height = 'auto'; ta2.style.height = Math.min(ta2.scrollHeight, 160) + 'px'; } if (foc) ta2.focus(); }
+  const b2 = panel.querySelector('.lfbody'); if (b2) b2.scrollTop = sc; if (pinOpen) { const d = panel.querySelector('.lfpin'); if (d) d.open = true; }
+}
+// Listas fijadas en Hoy: compactas, con lo pendiente y su casilla de añadir
+function hoyPinned() {
+  const ls = db.lists.filter(l => l.pin && l.pin.hoy); if (!ls.length) return '';
+  return `<div class="hoypins">${ls.map(l => { const all = l.items || []; const open = l.kind === 'check' ? all.filter(x => !x.d) : all.filter(x => !x.d); const show = open.slice(0, 6);
+    return `<section class="card lcard2 lpinned" style="--lc:${esc(lColor(l))}"><div class="lhead"><button class="lopen" data-a="listOpen" data-id="${esc(l.id)}"><span class="lemo" aria-hidden="true">${esc(lEmoji(l))}</span><div class="grow"><h2>${esc(l.name)}</h2><span class="small muted">${open.length ? open.length + ' pendiente' + (open.length === 1 ? '' : 's') : 'Todo hecho'}</span></div></button><button class="mini" data-a="listOpen" data-id="${esc(l.id)}" aria-label="Abrir en grande">${ic('der', 16)}</button></div>
+      ${show.length ? `<ul class="litems">${show.map(x => liRow(l, x)).join('')}</ul>` : ''}${open.length > show.length ? `<button class="lmore small" data-a="listOpen" data-id="${esc(l.id)}">y ${open.length - show.length} más ›</button>` : ''}
+      <form class="ladd" data-f="liAdd" data-id="${esc(l.id)}"><span class="lplus" aria-hidden="true">${ic('mas1', 16)}</span><input name="t" placeholder="${esc(lk(l).ph)}" aria-label="Añadir a ${esc(l.name)}" enterkeyhint="done"></form></section>`; }).join('')}</div>`;
 }
 function editList(id) {
   const l = id ? byId('lists', id) : { name: '', kind: '' };
@@ -2826,10 +2875,15 @@ function editList(id) {
     <div class="f">Tipo<div class="lkinds">${Object.entries(LKINDS).map(([k, x]) => `<label class="lkind"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span class="lemo" style="--lc:${x.c}">${x.e}</span><span><b>${esc(x.n)}</b><span class="small muted">${esc(x.d)}</span></span></label>`).join('')}</div></div>
     <div class="f">Icono <span class="small muted">(si no eliges, el del tipo)</span><div class="chips lemojis"><label class="chip"><input type="radio" name="emoji" value="" ${!l.emoji ? 'checked' : ''}>Del tipo</label>${LEMOJI.map(e => `<label class="chip"><input type="radio" name="emoji" value="${e}" ${l.emoji === e ? 'checked' : ''}>${e}</label>`).join('')}</div></div>
     <div class="f">Color<div class="chips"><label class="swatch swauto" title="El del tipo"><input type="radio" name="color" value="" ${!l.color ? 'checked' : ''} aria-label="Color del tipo"></label>${COLORS.map(c => `<label class="swatch" style="background:${c}"><input type="radio" name="color" value="${c}" ${l.color === c ? 'checked' : ''} aria-label="Color"></label>`).join('')}</div></div>
+    ${id ? `<div class="f">Fijar<label class="srow check"><input type="checkbox" name="pinHoy" ${l.pin && l.pin.hoy ? 'checked' : ''}><span class="grow">En Hoy</span></label><label class="srow check"><input type="checkbox" name="pinTop" ${l.pin && l.pin.top ? 'checked' : ''}><span class="grow">Arriba en Listas</span></label></div>` : ''}
     ${id ? `<div class="f">Compartir${l.sh && !l.sh.gone ? `<p class="small muted" style="margin:0">${l.sh.own ? 'La compartes tú, cifrada a través de tu servicio de avisos.' : 'Te la han compartido. Lo que cambies le llega a la otra persona.'}</p><div class="row" style="gap:8px">${l.sh.own ? '<button type="button" class="btn sm" data-a="lsInviteA">Enviar la invitación otra vez</button>' : ''}<button type="button" class="btn sm ghost danger" data-a="lsStopA">${l.sh.own ? 'Dejar de compartir' : 'Salir de la lista'}</button></div>`
       : `<p class="small muted" style="margin:0">Tu pareja la verá en su Centralita y los dos podréis apuntar y tachar. Va cifrada: tu servicio de avisos guarda un bloque que no puede leer.</p><div><button type="button" class="btn sm" data-a="lsStartA">${ic('personas', 15)}Compartir con mi pareja</button></div>`}</div>` : ''}
     <div class="foot">${id ? '<button type="button" class="btn danger" data-a="listDel">Eliminar lista</button>' : ''}<span class="grow"></span><button type="button" class="btn" data-a="close">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`, { kind: 'list', id });
 }
+document.addEventListener('click', ev => { const d = document.querySelector('#panel .lfpin[open]'); if (d && !d.contains(ev.target)) d.open = false; }, true);
+// en la lista en grande: Intro añade (Mayúsculas+Intro hace otra línea) y la caja crece con lo que escribes
+document.addEventListener('keydown', ev => { const t = ev.target; if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && t && t.matches && t.matches('.lfadd textarea')) { ev.preventDefault(); if (t.value.trim()) t.form.requestSubmit(); } }, true);
+document.addEventListener('input', ev => { const t = ev.target; if (t && t.matches && t.matches('.lfadd textarea')) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px'; } }, true);
 // recordar si «N hechas» está abierto al volver a pintar
 document.addEventListener('toggle', ev => { const d = ev.target; if (d && d.classList && d.classList.contains('ldone')) { if (d.open) ui.open.add('ld' + d.dataset.lid); else ui.open.delete('ld' + d.dataset.lid); } }, true);
 function editLiItem(lid, iid) {
@@ -3078,6 +3132,8 @@ document.addEventListener('click', e => {
     listDel: () => { const c = sheetCtx; closeSheet(); const l = byId('lists', c.id); if (l && l.sh && l.sh.own && !l.sh.gone) lsFetch(l.sh, { method: 'DELETE' }).catch(() => {}); remove('lists', c.id); },
     liDel: () => { const l = byId('lists', id); if (l) { l.items = l.items.filter(x => x.id !== b.dataset.i); commit(); } },
     liItem: () => editLiItem(id, b.dataset.i),
+    listOpen: () => listOpen(id),
+    listEditFull: () => editList(id),
     lsJoinA: () => lsJoinSheet(''),
     lsStartA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l) lsStart(l); },
     lsInviteA: () => { const l = byId('lists', sheetCtx.id); closeSheet(); if (l && l.sh) lsInvite(l); },
@@ -3103,9 +3159,10 @@ document.addEventListener('submit', e => {
   const fd = new FormData(f);
   if (k === 'habitAdd') { if (v) { db.habits.push({ id: uid(), title: v, days: fd.getAll('days').map(Number), log: {}, color: COLORS[db.habits.length % COLORS.length] }); commit(); setTimeout(() => { const i = $('[data-f=habitAdd] input'); if (i) i.focus(); }, 0); } }
   else if (k === 'habit') { const h = byId('habits', sheetCtx.id); if (h) { h.title = String(fd.get('title') || '').trim() || h.title; h.days = fd.getAll('days').map(Number); h.color = fd.get('color') || h.color; h.min = String(fd.get('min') || '').trim(); h.steps = String(fd.get('steps') || '').split('\n').map(x => x.trim()).filter(Boolean); } closeSheet(); commit(); }
-  else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); if (v && l) { const url = (v.match(/https?:\/\/\S+/) || [])[0]; const arx = url && url.match(/arxiv\.org\/(?:abs|pdf)\/([\w.\/-]+?)(?:v\d+)?(?:\.pdf)?$/i); const t = (url ? v.replace(url, '').trim() : v) || (arx ? 'arXiv:' + arx[1] : host(url)); l.items = (l.items || []).concat([Object.assign({ id: uid(), d: false }, liParse(l.kind, t), url ? { url } : {}, LST[l.kind] ? { st: 'pendiente' } : {})]); commit(); setTimeout(() => { const i = $(`[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input`); if (i) i.focus(); }, 0); } }
+  else if (k === 'liAdd') { const l = byId('lists', f.dataset.id); const raw = String(fd.get('t') || '');
+    if (raw.trim() && l) { const inPanel = !!f.closest('#panel'); liAddLines(l, raw); commit(); setTimeout(() => { const i = $(`${inPanel ? '#panel ' : '#main '}[data-f=liAdd][data-id="${CSS.escape(l.id)}"] input, ${inPanel ? '#panel ' : '#main '}[data-f=liAdd][data-id="${CSS.escape(l.id)}"] textarea`); if (i) { i.value = ''; i.focus(); } }, 0); } }
   else if (k === 'listEdit') { const name = String(fd.get('name') || '').trim(); if (!name) return; const c = sheetCtx; const data = { name, kind: String(fd.get('kind') || ''), emoji: String(fd.get('emoji') || ''), color: String(fd.get('color') || '') };
-    if (c.id) { const l = byId('lists', c.id); Object.assign(l, data); if (LST[l.kind]) (l.items || []).forEach(x => { if (!x.st) x.st = x.d ? 'leido' : 'pendiente'; }); } else db.lists.push(Object.assign({ id: uid(), items: [] }, data)); closeSheet(); commit(); }
+    if (c.id) { const l = byId('lists', c.id); Object.assign(l, data); const pin = { hoy: !!fd.get('pinHoy'), top: !!fd.get('pinTop') }; if (pin.hoy || pin.top) l.pin = pin; else delete l.pin; if (LST[l.kind]) (l.items || []).forEach(x => { if (!x.st) x.st = x.d ? 'leido' : 'pendiente'; }); } else db.lists.push(Object.assign({ id: uid(), items: [] }, data)); closeSheet(); commit(); }
   else if (k === 'lsJoin') { lsJoin(String(fd.get('code') || '')); }
   else if (k === 'liItem') { const c = sheetCtx; const l = byId('lists', c.id); const x = l && l.items.find(y => y.id === c.i); if (!x) { closeSheet(); return; } const g = n => String(fd.get(n) || '').trim();
     x.t = g('t') || x.t; ['q', 'para', 'precio', 'url'].forEach(n => { if (f.elements[n]) { if (g(n)) x[n] = n === 'url' ? safeUrl(g(n)) : g(n); else delete x[n]; } });
@@ -3117,6 +3174,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.ch === 'plPick' && planState) { if (t.checked) planState.picks.add(t.dataset.id); else planState.picks.delete(t.dataset.id); renderPlan(); }
+  if (t.dataset.ch === 'lPin') { const l = byId('lists', t.dataset.id); if (l) { const p = Object.assign({}, l.pin || {}); p[t.dataset.k] = t.checked; if (p.hoy || p.top) l.pin = p; else delete l.pin; commit(); toast(t.checked ? (t.dataset.k === 'hoy' ? 'Fijada en Hoy' : 'Fijada arriba en Listas') : 'Ya no está fijada ahí'); } return; }
   if (t.dataset.ch === 'liChk') { const l = byId('lists', t.dataset.id); const x = l && l.items.find(x => x.id === t.dataset.i); if (x) { x.d = t.checked; if (LST[l.kind]) x.st = t.checked ? 'leido' : 'pendiente'; const li = t.closest('li'); if (li && l.kind !== 'check') { li.classList.add('going'); setTimeout(commit, 260); } else commit(); } }
   if (t.dataset.ch === 'liHide') { ui.liHide = t.checked; render(); }
 });
